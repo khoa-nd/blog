@@ -24,7 +24,7 @@ button{font-family:inherit;cursor:pointer}
 .tb{width:48px;height:48px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:var(--ink);font-size:22px;box-shadow:0 4px 12px rgba(0,0,0,.4)}
 .tb:active{transform:scale(.94)}
 .tb:disabled{opacity:.4}
-#tip{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,94vw);background:var(--card);border:2px solid var(--line);border-radius:16px;padding:9px 14px;font-weight:700;line-height:1.35;font-size:clamp(13px,3.4vw,16px);z-index:5;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+#tip{pointer-events:none;position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,94vw);background:var(--card);border:2px solid var(--line);border-radius:16px;padding:9px 14px;font-weight:700;line-height:1.35;font-size:clamp(13px,3.4vw,16px);z-index:5;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.4)}
 #tip b{font-family:var(--h);font-size:1.15em;color:var(--gold)}
 .cap{position:fixed;left:max(8px,env(safe-area-inset-left));z-index:4;font-size:clamp(18px,4.6vw,24px);letter-spacing:1px;background:rgba(10,6,30,.55);border-radius:10px;padding:2px 8px;min-height:30px;pointer-events:none;max-width:60vw}
 .cap:empty{display:none}
@@ -44,6 +44,7 @@ button{font-family:inherit;cursor:pointer}
 .pm button{font:800 20px var(--h);border-radius:14px;border:2px solid var(--line);background:rgba(255,255,255,.08);color:var(--ink);padding:14px 8px}
 .pm button:hover{border-color:var(--gold)}
 @media(max-width:600px){#tools{flex-direction:row;right:auto;left:50%;transform:translateX(-50%);top:calc(max(8px,env(safe-area-inset-top)) + 52px)}.tb{width:44px;height:44px;font-size:20px}#capB{top:calc(max(8px,env(safe-area-inset-top)) + 106px)}#capW{top:calc(max(8px,env(safe-area-inset-top)) + 142px)}}
+@media(max-height:520px){.tb{width:36px;height:36px;font-size:17px;border-radius:10px}#tools{gap:4px;top:50px}#status{padding:4px 14px}#tip{left:8px;transform:none;bottom:8px;width:min(300px,40vw);font-size:12px;padding:6px 10px}.cap{font-size:16px}#capB{top:50px}#capW{top:84px}}
 .big{font-size:60px;text-align:center;margin:0}
 .small{font-size:13px;color:var(--dim)}
 </style></head><body>
@@ -54,6 +55,7 @@ button{font-family:inherit;cursor:pointer}
  <button class="tb" id="bUndo" title="Take back my move">↩️</button>
  <button class="tb" id="bHint" title="Hint">💡</button>
  <button class="tb" id="bView" title="Change view">🎥</button>
+ <button class="tb" id="bZoom" title="Zoom in / out">🔍</button>
  <button class="tb" id="bHelp" title="Help">❓</button>
  <button class="tb" id="bSnd" title="Sound">🔊</button>
 </div>
@@ -325,8 +327,8 @@ const HEIGHT={p:1.1,r:1.3,n:1.4,b:1.5,q:1.45,k:1.6};
 function makePiece(type,color){const T=TEAM[color],sk=SKINS[(('pnbrqk'.indexOf(type))+(color==='w'?1:2))%4];
  const g=({p:buildPawn,r:buildRook,b:buildBishop,q:buildQueen,k:buildKing,n:buildKnight})[type](T,sk);
  const holder=new THREE.Group();holder.add(g);if(color==='w')g.rotation.y=Math.PI;     // white faces black
- const col=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,HEIGHT[type],8),new THREE.MeshBasicMaterial({visible:false}));col.position.y=HEIGHT[type]/2;col.userData.group=holder;holder.add(col);
- holder.userData={type,color,body:g,col};holder.position.y=BT;return holder}
+ const col=new THREE.Mesh(new THREE.CylinderGeometry(.2,.4,HEIGHT[type],10),new THREE.MeshBasicMaterial({visible:false}));col.position.y=HEIGHT[type]/2;col.userData.group=holder;holder.add(col);
+ holder.userData={type,color,body:g,col};holder.position.y=BT;holder.scale.setScalar(1.18);return holder}
 
 // ====================================================================
 //  game state + 3D sync
@@ -347,13 +349,14 @@ function showCaptured(){const order='qrbnp',srt=a=>a.slice().sort((x,y)=>order.i
 const hlMats={sel:new THREE.MeshBasicMaterial({color:0xffd93d,transparent:true,opacity:.55,depthWrite:false}),last:new THREE.MeshBasicMaterial({color:0xfff07a,transparent:true,opacity:.35,depthWrite:false}),
  move:new THREE.MeshBasicMaterial({color:0x35e08a,transparent:true,opacity:.75,depthWrite:false}),cap:new THREE.MeshBasicMaterial({color:0xff4d5e,transparent:true,opacity:.8,depthWrite:false,side:THREE.DoubleSide}),
  check:new THREE.MeshBasicMaterial({color:0xff2d3d,transparent:true,opacity:.6,depthWrite:false}),hint:new THREE.MeshBasicMaterial({color:0x35d7ff,transparent:true,opacity:.6,depthWrite:false})};
-const hlGeo={sq:new THREE.PlaneGeometry(.96,.96),dot:new THREE.CircleGeometry(.17,24),ring:new THREE.RingGeometry(.36,.46,32)};
+const hlGeo={sq:new THREE.PlaneGeometry(.96,.96),dot:new THREE.CircleGeometry(.24,28),ring:new THREE.RingGeometry(.33,.47,36)};
+hlMats.moveSq=new THREE.MeshBasicMaterial({color:0x35e08a,transparent:true,opacity:.28,depthWrite:false});hlMats.capSq=new THREE.MeshBasicMaterial({color:0xff4d5e,transparent:true,opacity:.3,depthWrite:false});
 const hintMeshes=[];
-function mark(i,kind,y=BT+.004){const g=kind==='move'?hlGeo.dot:kind==='cap'?hlGeo.ring:hlGeo.sq;const m=new THREE.Mesh(g,hlMats[kind]);m.rotation.x=-Math.PI/2;m.position.set(sqX(i),y,sqZ(i));markGroup.add(m);return m}
+function mark(i,kind,y=BT+.004){const g=kind==='move'?hlGeo.dot:kind==='cap'?hlGeo.ring:hlGeo.sq;if(kind==='moveSq'||kind==='capSq'){const q=new THREE.Mesh(hlGeo.sq,hlMats[kind]);q.rotation.x=-Math.PI/2;q.position.set(sqX(i),y,sqZ(i));markGroup.add(q);return q}const m=new THREE.Mesh(g,hlMats[kind]);m.rotation.x=-Math.PI/2;m.position.set(sqX(i),y,sqZ(i));markGroup.add(m);return m}
 function refreshMarks(){while(markGroup.children.length)markGroup.remove(markGroup.children[0]);hintMeshes.length=0;
  if(lastMove){mark(lastMove.from,'last');mark(lastMove.to,'last')}
  if(!over&&inCheck(S)){mark(kingSq(S.b,S.turn==='w'),'check',BT+.006)}
- if(sel>=0){mark(sel,'sel',BT+.008);if(SET.dots)for(const m of legal)if(m.from===sel&&(!m.promo||m.promo==='q'))mark(m.to,m.cap?'cap':'move',BT+.012)}
+ if(sel>=0){mark(sel,'sel',BT+.008);if(SET.dots)for(const m of legal)if(m.from===sel&&(!m.promo||m.promo==='q')){mark(m.to,m.cap?'capSq':'moveSq',BT+.007);mark(m.to,m.cap?'cap':'move',BT+.012)}}
  if(hint){hintMeshes.push(mark(hint.from,'hint',BT+.016),mark(hint.to,'hint',BT+.016))}}
 // ---- tweens
 function tween(dur,fn,done){let t=0;tweens.push(dt=>{t+=dt;const k=Math.min(1,t/dur);fn(k);if(k>=1){done&&done();return true}})}
@@ -368,7 +371,7 @@ const NAME={k:'King',q:'Queen',r:'Rook (castle)',b:'Bishop',n:'Knight (horse)',p
 const SHORT={k:'King',q:'Queen',r:'Rook',b:'Bishop',n:'Knight',p:'Pawn'};
 const TIPS={k:['👑','Moves 1 square in any direction. Keep him safe. If he is trapped, the game is lost!'],q:['👸','The strongest piece! Moves any distance in straight lines and diagonals.'],r:['🏰','Moves any distance forward, backward or sideways.'],b:['⛪','Moves any distance diagonally and always stays on the same colour.'],n:['🐴','Jumps in an L-shape: 2 squares one way and 1 to the side. It can jump over others!'],p:['💂','Moves 1 square forward (2 on its first move) and captures diagonally.']};
 const setStatus=(t,cls='')=>{const s=$('#status');s.innerHTML=t;s.className=cls};
-const setTip=h=>{const t=$('#tip');if(h){t.innerHTML=h;t.classList.remove('hide')}else t.classList.add('hide')};
+let tipT=0;const setTip=h=>{const t=$('#tip');clearTimeout(tipT);if(h){t.innerHTML=h;t.classList.remove('hide');tipT=setTimeout(()=>t.classList.add('hide'),5500)}else t.classList.add('hide')};
 function updateStatus(){if(over)return;
  if(S.turn==='w'){const c=inCheck(S);setStatus(c?'⚠️ <b>Check!</b> Your king is in danger. Protect him!':'🙂 Your turn (White). Tap a piece!',c?'warn':'good')}
  else setStatus('🤔 The computer (Black) is thinking…')}
@@ -432,29 +435,44 @@ ov.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!b.dat
  ({start:()=>newGame(level),help:showHelp,close:()=>{hideOv();if(!history.length&&!aiWait&&over===false&&busy&&!S.b.length)0},again:()=>showStart()})[b.dataset.act]()});
 $('#bNew').onclick=()=>{audio();showStart()};$('#bUndo').onclick=undo;$('#bHint').onclick=doHint;$('#bHelp').onclick=()=>{audio();showHelp()};
 $('#bSnd').onclick=()=>{SET.sound=!SET.sound;persist();$('#bSnd').textContent=SET.sound?'🔊':'🔇';audio();SFX.click()};$('#bSnd').textContent=SET.sound?'🔊':'🔇';
-const VIEWS=[{t:0,p:.95,n:'White side'},{t:0,p:.12,n:'From above'},{t:Math.PI,p:.95,n:'Black side'},{t:Math.PI/2,p:.6,n:'Side'}];let vi=0;
+const VIEWS=[{t:0,p:.5,n:'White side'},{t:0,p:.12,n:'From above'},{t:Math.PI,p:.95,n:'Black side'},{t:Math.PI/2,p:.6,n:'Side'}];let vi=0;
+$('#bZoom').onclick=()=>{audio();cam.tz=cam.tz<.9?1:.72};
 $('#bView').onclick=()=>{vi=(vi+1)%VIEWS.length;cam.tt=VIEWS[vi].t;cam.tp=VIEWS[vi].p;cam.tz=1;audio();setTip('🎥 View: '+VIEWS[vi].n);setTimeout(()=>setTip(null),1500)};
 
 // ====================================================================
 //  camera + input
 // ====================================================================
-const cam={t:0,p:.95,z:1,tt:0,tp:.95,tz:1};
+const cam={t:0,p:.5,z:1,tt:0,tp:.5,tz:1};
 function resize(){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 addEventListener('resize',resize);
-function placeCam(){const a=camera.aspect,vf=camera.fov*Math.PI/180,R=(a<1?6.4/(Math.tan(vf/2)*a):5.5/Math.tan(vf/2)*(a<1.5?1.05:1))*cam.z;
- const sp=Math.sin(cam.p),tgy=.35;camera.position.set(R*sp*Math.sin(cam.t),tgy+R*Math.cos(cam.p),R*sp*Math.cos(cam.t));camera.lookAt(0,tgy,0)}
+const FITP=[[4.45,0,4.6],[-4.45,0,4.6],[4.45,0,-4.6],[-4.45,0,-4.6],[4,1.9,4],[-4,1.9,4],[4,1.9,-4],[-4,1.9,-4]],_v=new THREE.Vector3();
+function placeCam(){const W=innerWidth,H=innerHeight,topPx=W<=600?122:H<=520?52:64,botPx=10,shift=(topPx-botPx)/2,yLim=(H-topPx-botPx)/H*.98,xLim=.97,tgy=.3,sp=Math.sin(cam.p);
+ camera.setViewOffset(W,H,0,-shift,W,H);
+ const at=R=>{camera.position.set(R*sp*Math.sin(cam.t),tgy+R*Math.cos(cam.p),R*sp*Math.cos(cam.t));camera.lookAt(0,tgy,0);camera.updateMatrixWorld(true);
+  for(const p of FITP){_v.set(p[0],p[1],p[2]).project(camera);if(Math.abs(_v.x)>xLim||Math.abs(_v.y)>yLim)return false}return true};
+ let lo=6,hi=70;for(let k=0;k<14;k++){const m=(lo+hi)/2;if(at(m))hi=m;else lo=m}
+ at(hi*cam.z)}
 const ptr=new Map();let down=null,pinch=0;
 cv.addEventListener('pointerdown',e=>{audio();cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});if(ptr.size===1)down={x:e.clientX,y:e.clientY,t:performance.now(),moved:false};else{down=null;pinch=[...ptr.values()].reduce((a,p,i,arr)=>i?Math.hypot(a.x-p.x,a.y-p.y):a,[...ptr.values()][0])}});
 cv.addEventListener('pointermove',e=>{const p=ptr.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
  if(ptr.size===2){const v=[...ptr.values()],d=Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y);if(pinch>0){cam.tz=cam.z=Math.max(.45,Math.min(1.7,cam.z*pinch/d))}pinch=d;return}
- if(down){if(!down.moved&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>7)down.moved=true;if(down.moved){cam.t-=dx*.008;cam.p=Math.max(.12,Math.min(1.45,cam.p-dy*.006));cam.tt=cam.t;cam.tp=cam.p}}});
-const rel=e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch=0;if(e.type==='pointerup'&&down&&!down.moved&&performance.now()-down.t<700)pickAt(e.clientX,e.clientY);if(ptr.size===0)down=null};
+ if(down){if(!down.moved&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>(e.pointerType==='touch'?16:10))down.moved=true;if(down.moved){cam.t-=dx*.008;cam.p=Math.max(.12,Math.min(1.45,cam.p-dy*.006));cam.tt=cam.t;cam.tp=cam.p}}});
+const rel=e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch=0;if(e.type==='pointerup'&&down&&!down.moved&&performance.now()-down.t<1200)pickAt(e.clientX,e.clientY);if(ptr.size===0)down=null};
 cv.addEventListener('pointerup',rel);cv.addEventListener('pointercancel',rel);
 cv.addEventListener('wheel',e=>{e.preventDefault();cam.tz=cam.z=Math.max(.45,Math.min(1.7,cam.z*(1+e.deltaY*.001)))},{passive:false});
 const ray=new THREE.Raycaster(),v2=new THREE.Vector2();
-function pickAt(x,y){const r=cv.getBoundingClientRect();v2.set((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1);ray.setFromCamera(v2,camera);
+function scr(i,dx=0,h=BT){const v=new THREE.Vector3(sqX(i)+dx,h,sqZ(i)).project(camera),r=cv.getBoundingClientRect();return{x:(v.x+1)/2*r.width+r.left,y:(1-v.y)/2*r.height+r.top}}
+function pickAt(x,y){const r=cv.getBoundingClientRect();
+ if(sel>=0&&!busy&&!over){let best=-1,bd=1e9;for(const m of legal){if(m.from!==sel)continue;const c=scr(m.to),sz=Math.abs(scr(m.to,.5).x-c.x)*2,d=Math.hypot(x-c.x,y-c.y);if(d<sz*.5&&d<bd){bd=d;best=m.to}}
+  if(best>=0){pickSquare(best);return}}v2.set((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1);ray.setFromCamera(v2,camera);
  const targets=tiles.slice();for(const g of pieceGroup.children)targets.push(g.userData.col);
- const hit=ray.intersectObjects(targets,false)[0];if(!hit)return;const o=hit.object,sq=o.userData.group?o.userData.group.userData.sq:o.userData.sq;if(sq!==undefined)pickSquare(sq)}
+ const hits=ray.intersectObjects(targets,false);if(!hits.length)return;
+ const sqOf=o=>o.userData.group?o.userData.group.userData.sq:o.userData.sq,isP=o=>!!o.userData.group;
+ // walk along the ray: take the first thing that is a legal target, or one of my pieces that can really move (so overlapping figures never block a tap)
+ for(const h of hits){const sq=sqOf(h.object);if(sq===undefined)continue;
+  if(sel>=0&&legal.some(m=>m.from===sel&&m.to===sq)){pickSquare(sq);return}
+  if(isP(h.object)){const p=S.b[sq];if(p&&isW(p)&&legal.some(m=>m.from===sq)){pickSquare(sq);return}}}
+ const sq=sqOf(hits[0].object);if(sq!==undefined)pickSquare(sq)}
 addEventListener('keydown',e=>{if(e.key==='u')undo();if(e.key==='h')doHint()});
 
 // ====================================================================
@@ -470,5 +488,5 @@ function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;const t=now/
  placeCam();renderer.render(scene,camera);requestAnimationFrame(frame)}
 resize();syncPieces();placeCam();$('#tools').classList.remove('hide');setStatus('Welcome!');
 showStart();requestAnimationFrame(frame);
-window.__c={setFEN(f){S=fromFEN(f);history=[];keys=[posKey(S)];sel=-1;over=false;lastMove=null;hint=null;hideOv();syncPieces();legal=gen(S);busy=false;refreshMarks();updateStatus()},get S(){return S},pick:pickSquare,gen,newGame,get busy(){return busy},get over(){return over},cam,doHint,undo,get history(){return history},apply,result,sqName,chooseMove};
+window.__c={scr,pickAt,ray,tiles,pieceGroup,setFEN(f){S=fromFEN(f);history=[];keys=[posKey(S)];sel=-1;over=false;lastMove=null;hint=null;hideOv();syncPieces();legal=gen(S);busy=false;refreshMarks();updateStatus()},get S(){return S},pick:pickSquare,gen,newGame,get busy(){return busy},get over(){return over},cam,doHint,undo,get history(){return history},apply,result,sqName,chooseMove};
 </script></body></html>
