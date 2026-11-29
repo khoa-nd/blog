@@ -134,7 +134,9 @@ function bookCard(b) {
     ? `<img src="${esc(b.cover)}" alt="" loading="lazy">`
     : esc(initials);
   const tags = (b.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join("");
-  const rating = b.rating ? `<span class="book-rating">${"★".repeat(b.rating)}${"☆".repeat(5 - b.rating)}</span>` : "";
+  const rightMeta = b.progress
+    ? `<span class="book-rating">${esc(b.progress)}</span>`
+    : (b.rating ? `<span class="book-rating">${"★".repeat(b.rating)}${"☆".repeat(5 - b.rating)}</span>` : "");
   const cta = b.url ? `<span class="book-cta">${esc(b.cta || "Open book")} &rarr;</span>` : "";
   const tag = b.url ? "a" : "article";
   const href = b.url ? ` href="${esc(b.url)}"` : "";
@@ -148,7 +150,7 @@ function bookCard(b) {
 <div class="tags">${tags}</div>
 ${cta}
 </div>
-<div class="book-side"><span class="book-status" data-status="${esc(b.status)}">${esc(b.status)}</span>${rating}</div>
+<div class="book-side"><span class="book-status" data-status="${esc(b.status)}">${esc(b.status)}</span>${rightMeta}</div>
 </${tag}>`;
 }
 

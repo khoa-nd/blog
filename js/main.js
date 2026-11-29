@@ -304,7 +304,9 @@
       ]),
       el("div", { class: "book-side" }, [
         el("span", { class: "book-status", "data-status": b.status, text: b.status }),
-        b.rating ? el("span", { class: "book-rating", text: "\u2605".repeat(b.rating) + "\u2606".repeat(5 - b.rating) }) : null,
+        b.progress
+          ? el("span", { class: "book-rating", text: b.progress })
+          : (b.rating ? el("span", { class: "book-rating", text: "\u2605".repeat(b.rating) + "\u2606".repeat(5 - b.rating) }) : null),
       ]),
     ]);
   }
