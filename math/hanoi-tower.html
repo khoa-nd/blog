@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Tower of Hanoi 3D – Disc Quest</title>
+<style>
+:root{--bg1:#1a1446;--bg2:#2c2a7c;--soft:rgba(255,255,255,.12);--gold:#ffd23f;--mint:#34d399}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#1a1446;color:#fff;font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 50% 28%,#4a47b8 0,var(--bg2) 40%,var(--bg1) 100%)}
+header{display:flex;align-items:center;gap:8px;padding:8px 10px 4px;flex-wrap:wrap}
+h1{font-size:19px;margin:0 6px 0 0;white-space:nowrap}h1 span{color:var(--gold)}
+.seg{display:flex;background:var(--soft);border-radius:999px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;color:#d9d6ff;font:700 13px inherit;font-family:inherit;padding:5px 10px;border-radius:999px;cursor:pointer;min-height:32px}
+.seg button.on{background:var(--gold);color:#2a2160}
+.seg button small{display:block;font-size:9px;font-weight:600;opacity:.8;line-height:1}
+.sp{flex:1}
+.ib{border:0;background:var(--soft);color:#fff;border-radius:50%;width:38px;height:38px;font-size:18px;cursor:pointer}
+#stats{display:flex;gap:6px;padding:0 10px 2px;font-weight:700;font-size:13px;flex-wrap:wrap}
+.pill{background:var(--soft);border-radius:999px;padding:4px 10px;white-space:nowrap}
+#stage{position:relative;flex:1;min-height:0}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#bubble{position:absolute;left:8px;right:8px;bottom:6px;display:flex;gap:8px;align-items:flex-end;pointer-events:none}
+#bubble .owl{font-size:34px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
+#bubble .say{background:#fff;color:#2a2160;border-radius:16px 16px 16px 4px;padding:8px 12px;font-weight:700;font-size:14px;line-height:1.3;max-width:600px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#bubble .say b{color:#c0267a}
+#dock{padding:6px 8px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px;background:rgba(10,8,40,.4)}
+#tools{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.tool{border:0;border-radius:14px;padding:8px 12px;font:800 14px inherit;font-family:inherit;color:#2a2160;background:#fff;cursor:pointer;min-height:42px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.tool:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
+.tool.hint{background:var(--gold)}.tool.new{background:var(--mint)}.tool.solve{background:#ffb4cf}
+.tool.pulse{animation:pulse 1s ease-in-out infinite}
+.tool:disabled{opacity:.45}
+@keyframes pulse{50%{transform:scale(1.08);box-shadow:0 0 0 6px rgba(255,210,63,.35)}}
+#pegs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:640px;margin:0 auto;width:100%}
+#pegs button{border:0;border-radius:16px;padding:10px 6px;font:900 17px inherit;font-family:inherit;color:#fff;cursor:pointer;min-height:50px;box-shadow:0 4px 0 rgba(0,0,0,.3);text-shadow:0 1px 2px rgba(0,0,0,.35)}
+#pegs button:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
+#pegs button small{display:block;font-size:11px;font-weight:700;opacity:.9}
+#win,#how{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(10,8,40,.72);z-index:20;padding:16px}
+#win.show,#how.show{display:flex}
+.card{background:linear-gradient(160deg,#fff,#eef0ff);color:#2a2160;border-radius:22px;padding:20px 22px;max-width:480px;width:100%;text-align:center;box-shadow:0 14px 50px rgba(0,0,0,.5);max-height:92vh;overflow:auto}
+.card h2{margin:0 0 6px;font-size:26px}.card p{margin:6px 0;font-size:15px;line-height:1.4}
+.stars{font-size:40px;letter-spacing:4px;margin:4px 0}
+.card .row{display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+.card ol{text-align:left;margin:8px 0 0;padding-left:22px;font-size:15px;line-height:1.45}.card ol li{margin-bottom:6px}
+.fey{background:#fff7d6;border:2px solid #ffd23f;border-radius:14px;padding:8px 12px;font-size:14px;text-align:left;margin-top:8px}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:30}
+@media(max-width:640px){h1{font-size:16px}#bubble .say{font-size:13px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🗼 Tower of <span>Hanoi</span></h1>
+    <div class="seg" id="lvlSeg"></div>
+    <div class="sp"></div>
+    <button class="ib" id="btnSound" title="Sound">🔊</button>
+    <button class="ib" id="btnHow" title="How to play">❓</button>
+  </header>
+  <div id="stats"><span class="pill" id="sMoves">🔄 0 moves</span><span class="pill" id="sBest">🎯 perfect: 7</span><span class="pill" id="sHints">💡 0 hints</span><span class="pill" id="sTime">⏱ 0:00</span><span class="pill" id="sStars">⭐ best: –</span></div>
+  <div id="stage">
+    <canvas id="gl"></canvas>
+    <div id="bubble"><div class="owl">🦉</div><div class="say" id="say"></div></div>
+  </div>
+  <div id="dock">
+    <div id="tools">
+      <button class="tool new" id="bNew">🔄 Restart</button>
+      <button class="tool hint" id="bHint">💡 Hint</button>
+      <button class="tool" id="bUndo">↩️ Undo</button>
+      <button class="tool solve" id="bSolve">🪄 Show me</button>
+    </div>
+    <div id="pegs"></div>
+  </div>
+</div>
+<div id="how"><div class="card">
+  <h2>🗼 How to play</h2>
+  <ol>
+    <li><b>Goal:</b> move the whole tower from peg <b>A</b> to peg <b>C</b>.</li>
+    <li><b>Rule 1:</b> move only <b>one disc</b> at a time, always the <b>top</b> one.</li>
+    <li><b>Rule 2:</b> never put a <b>bigger disc on a smaller disc</b>.</li>
+    <li><b>To move:</b> tap the peg you take a disc <b>from</b>, then tap the peg you move it <b>to</b>. You can also use the big A / B / C buttons.</li>
+    <li><b>Look around:</b> drag the empty space.</li>
+    <li><b>Stuck?</b> Tap <b>💡 Hint</b>: it shows the disc, then the way, then moves it for you.</li>
+  </ol>
+  <div class="row"><button class="tool new" id="hOk">Let’s play!</button></div>
+</div></div>
+<div id="win"><div class="card">
+  <h2 id="wTitle">🎉 Tower moved!</h2>
+  <div class="stars" id="wStars">⭐⭐⭐</div>
+  <p id="wText"></p>
+  <div class="fey" id="wFey"></div>
+  <div class="row"><button class="tool new" id="wNext">Next level ▶</button><button class="tool" id="wAgain">Play again</button><button class="tool" id="wClose">Close</button></div>
+</div></div>
+<canvas id="fx"></canvas>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+const $=s=>document.querySelector(s);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let SET=Object.assign({n:3,sound:true,seen:false,stars:{}},store.get('hanoi-v1',{}));
+const save=()=>store.set('hanoi-v1',SET);
+const PEGC=['#3b82f6','#ec4899','#10b981'],PEGN=['A','B','C'];
+const LEVELS=[3,4,5,6,7,8];
+const optimal=n=>Math.pow(2,n)-1;
+
+/* ---------- sound ---------- */
+let AC=null;function audio(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume()}
+function beep(f,d=.1,type='sine',v=.07,slide=0){if(!SET.sound||!AC)return;try{const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.linearRampToValueAtTime(Math.max(40,f+slide),t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d)}catch(e){}}
+const SFX={pick(){beep(520,.07,'triangle',.07)},drop(){beep(240,.1,'triangle',.09,-60)},bad(){beep(160,.18,'sawtooth',.06,-50)},hint(){beep(660,.12);setTimeout(()=>beep(880,.12),90)},win(){[523,659,784,1047,1319].forEach((f,i)=>setTimeout(()=>beep(f,.24,'triangle',.09),i*130))}};
+
+/* ---------- three.js ---------- */
+const cv=$('#gl');let renderer;
+try{renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true})}catch(e){renderer=null}
+if(!renderer){$('#say').textContent='Sorry, your browser cannot show 3D graphics.';throw new Error('no webgl')}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(30,1,.1,100);
+scene.add(new THREE.HemisphereLight(0xffffff,0x7a86c8,.75));
+const sun=new THREE.DirectionalLight(0xffffff,.7);sun.position.set(6,12,8);scene.add(sun);
+const rim=new THREE.DirectionalLight(0x9fb8ff,.3);rim.position.set(-8,4,-6);scene.add(rim);
+const world=new THREE.Group();scene.add(world);        // pegs + discs (rebuilt per level)
+const fxGroup=new THREE.Group();scene.add(fxGroup);    // hint visuals
+
+const SP=4.4,H=.46,BASE_TOP=.5;
+let theta=.28,phi=.46,camR=22,look=new THREE.Vector3(0,2,0),camGoal=null;
+function placeCam(){camera.position.set(look.x+camR*Math.cos(phi)*Math.sin(theta),look.y+camR*Math.sin(phi),look.z+camR*Math.cos(phi)*Math.cos(theta));camera.lookAt(look)}
+let N=SET.n,pegH=4;
+function resize(){const r=$('#stage').getBoundingClientRect();const w=Math.max(100,r.width),h=Math.max(100,r.height);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+  const t=Math.tan(camera.fov*Math.PI/360),halfW=SP+2.6,halfH=(pegH+BASE_TOP+1.6)/2;
+  camR=Math.max(halfH/t,halfW/(t*camera.aspect))*1.12+4;look.set(0,pegH/2-.2,0);placeCam()}
+window.addEventListener('resize',resize);
+
+/* ---------- model ---------- */
+let pegs=[[],[],[]],discs=[],pegMeshes=[],ringMeshes=[],hitMeshes=[];
+const pegX=p=>(p-1)*SP;
+const discY=idx=>BASE_TOP+H*idx+H/2;
+function discGeo(R,r){const pts=[],rad=.12,hh=H/2;
+  pts.push(new THREE.Vector2(r,-hh));pts.push(new THREE.Vector2(R-rad,-hh));
+  for(let i=0;i<=5;i++){const a=-Math.PI/2+i*(Math.PI/2)/5;pts.push(new THREE.Vector2(R-rad+Math.cos(a)*rad,-hh+rad+Math.sin(a)*rad))}
+  for(let i=0;i<=5;i++){const a=i*(Math.PI/2)/5;pts.push(new THREE.Vector2(R-rad+Math.cos(a)*rad,hh-rad+Math.sin(a)*rad))}
+  pts.push(new THREE.Vector2(r,hh));pts.push(new THREE.Vector2(r,-hh));
+  return new THREE.LatheGeometry(pts,56)}
+function labelTex(txt,col){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.fillStyle=col;x.beginPath();x.arc(64,64,58,0,7);x.fill();x.lineWidth=8;x.strokeStyle='#fff';x.stroke();x.fillStyle='#fff';x.font='bold 78px Trebuchet MS,Arial';x.textAlign='center';x.textBaseline='middle';x.fillText(txt,64,70);return new THREE.CanvasTexture(c)}
+function build(n){
+  while(world.children.length)world.remove(world.children[0]);
+  N=n;pegH=Math.max(3.6,n*H+1.1);discs=[];pegMeshes=[];ringMeshes=[];hitMeshes=[];
+  // table / base
+  const base=new THREE.Mesh(new THREE.BoxGeometry(3*SP+.6,BASE_TOP,4.6),new THREE.MeshPhongMaterial({color:0x8a5a35,shininess:25}));base.position.y=BASE_TOP/2;world.add(base);
+  const top=new THREE.Mesh(new THREE.BoxGeometry(3*SP+.2,.08,4.2),new THREE.MeshPhongMaterial({color:0xb98258,shininess:20}));top.position.y=BASE_TOP+.01;world.add(top);
+  for(let p=0;p<3;p++){
+    const peg=new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,pegH,20),new THREE.MeshPhongMaterial({color:0xe9e4d6,shininess:60}));peg.position.set(pegX(p),BASE_TOP+pegH/2,0);world.add(peg);
+    const cap=new THREE.Mesh(new THREE.SphereGeometry(.26,16,12),new THREE.MeshPhongMaterial({color:new THREE.Color(PEGC[p]),shininess:80}));cap.position.set(pegX(p),BASE_TOP+pegH+.02,0);world.add(cap);
+    const ring=new THREE.Mesh(new THREE.RingGeometry(1.0,2.0,48),new THREE.MeshBasicMaterial({color:0xffe066,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.set(pegX(p),BASE_TOP+.1,0);world.add(ring);ringMeshes.push(ring);
+    const lab=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:labelTex(PEGN[p],PEGC[p]),transparent:true}));lab.position.set(pegX(p),BASE_TOP+.02,2.55);lab.rotation.x=-Math.PI/2.6;world.add(lab);
+    const hit=new THREE.Mesh(new THREE.CylinderGeometry(2.1,2.1,pegH+1.2,12),new THREE.MeshBasicMaterial({visible:false}));hit.position.set(pegX(p),BASE_TOP+pegH/2+.4,0);hit.userData.peg=p;world.add(hit);hitMeshes.push(hit);
+  }
+  pegs=[[],[],[]];
+  const minR=.66,maxR=1.9;
+  for(let i=1;i<=n;i++){
+    const R=n===1?maxR:minR+(maxR-minR)*(i-1)/(n-1);
+    const col=new THREE.Color().setHSL(((i-1)/Math.max(n,6))*.88,.82,.55);
+    const m=new THREE.Mesh(discGeo(R,.3),new THREE.MeshPhongMaterial({color:col,shininess:90,specular:0x555555}));m.userData={disc:i,base:col.clone()};world.add(m);discs[i]=m;
+  }
+  for(let i=n;i>=1;i--)pegs[0].push(i);
+  layoutAll();resize();
+}
+function layoutAll(){for(let p=0;p<3;p++)pegs[p].forEach((d,idx)=>{discs[d].position.set(pegX(p),discY(idx),0)})}
+
+/* ---------- optimal hint ---------- */
+function nextMove(){ // optimal next move from the current state toward peg C
+  const pos={};for(let p=0;p<3;p++)pegs[p].forEach(d=>pos[d]=p);
+  let k=N,tgt=2;
+  while(k>=1){if(pos[k]===tgt){k--;continue}
+    const from=pos[k],spare=3-from-tgt;let all=true;for(let d=1;d<k;d++)if(pos[d]!==spare){all=false;break}
+    if(all)return{disc:k,from,to:tgt,big:k};
+    tgt=spare;k--}
+  return null}
+function reason(m){const top=m.disc;
+  if(m.disc===1)return 'The smallest disc is the helper: it can go anywhere.';
+  if(m.to===2&&pegs[2].length===N-1)return 'Now the biggest disc has a free path. Place it!';
+  return 'We make room: the small discs must get out of the way for a bigger disc.'}
+
+/* ---------- moves & animation ---------- */
+let busy=false,selected=null,history=[],moves=0,hints=0,hintStage=0,hintM=null,state='idle',t0=0,tNow=0,solving=false,lastAct=performance.now();
+const ease=k=>k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+function tween(ms,fn,end){const t1=performance.now();(function s(){const k=Math.min(1,(performance.now()-t1)/ms);fn(ease(k));if(k<1)requestAnimationFrame(s);else if(end)end()})()}
+const liftY=()=>BASE_TOP+pegH+H*.9;
+function liftDisc(p,up,cb){const d=pegs[p][pegs[p].length-1];if(!d){cb&&cb();return}const m=discs[d];const y0=m.position.y,y1=up?liftY():discY(pegs[p].length-1);
+  tween(190,k=>{m.position.y=y0+(y1-y0)*k;},cb);glow(m,up)}
+function glow(m,on){m.material.emissive.setHex(on?0x555555:0x000000)}
+function legal(from,to){const a=pegs[from],b=pegs[to];if(!a.length||from===to)return false;return !b.length||a[a.length-1]<b[b.length-1]}
+function doMove(from,to,src,cb){
+  busy=true;const d=pegs[from].pop(),m=discs[d];const y0=m.position.y,x0=m.position.x,x1=pegX(to);pegs[to].push(d);const y2=discY(pegs[to].length-1);
+  const fast=src==='solve',ty=liftY();const up=Math.max(0,ty-y0);
+  const durUp=fast?160:260*(up>0.01?1:0),durMv=fast?240:420,durDn=fast?170:260;
+  const afterUp=()=>tween(durMv,k=>{m.position.x=x0+(x1-x0)*k;},()=>tween(durDn,k=>{m.position.y=ty+(y2-ty)*k;},()=>{m.position.set(x1,y2,0);glow(m,false);busy=false;if(src!=='undo'){SFX.drop()}fin()}));
+  const fin=()=>{moveDone(from,to,src);cb&&cb()};
+  if(durUp>0)tween(durUp,k=>{m.position.y=y0+up*k;},afterUp);else afterUp();
+}
+function moveDone(from,to,src){
+  if(src==='undo'){moves=Math.max(0,moves-1)}else{history.push({from,to});moves++;if(!t0)t0=performance.now()}
+  if(src==='undo')hintStage=0;else hintStage=0;clearFx();selected=null;lastAct=performance.now();updateStats();
+  if(src==='solve'){if(pegs[2].length!==N){const m=nextMove();if(m)setTimeout(()=>doMove(m.from,m.to,'solve'),120);return}solving=false}
+  if(pegs[2].length===N&&state==='playing')win();
+}
+function bad(from,to){ // illegal move: shake and explain
+  SFX.bad();const a=pegs[from],b=pegs[to];const da=a[a.length-1],db=b[b.length-1];
+  say(`🙅 Oops! Disc ${da} is <b>bigger</b> than disc ${db}. A bigger disc can’t sit on a smaller one. Try another peg!`);
+  const m=discs[da];const x=m.position.x;busy=true;tween(280,k=>{m.position.x=x+Math.sin(k*18)*.18*(1-k)},()=>{m.position.x=x;liftDisc(from,false,()=>{busy=false;selected=null})})}
+function tapPeg(p){
+  audio();if(busy||state!=='playing'||solving)return;lastAct=performance.now();
+  if(hintStage>0){hintStage=0;clearFx()}
+  if(selected===null){if(!pegs[p].length){say('That peg is empty. Tap a peg that has discs, then tap where to put the <b>top disc</b>.');return}
+    busy=true;selected=p;SFX.pick();liftDisc(p,true,()=>{busy=false});
+    say(`Picked up the <b>top disc</b> of peg ${PEGN[p]}. Now tap the peg where it should go.`);return}
+  if(selected===p){busy=true;liftDisc(p,false,()=>{busy=false;selected=null});say('Put it back. Tap any peg to start again.');return}
+  const from=selected;
+  if(legal(from,p)){doMove(from,p,'user');say('Nice move! 👍')}else bad(from,p)}
+function doUndo(){audio();if(busy||state!=='playing'||solving||!history.length)return;
+  if(selected!==null){const s=selected;busy=true;liftDisc(s,false,()=>{busy=false;selected=null});return}
+  const h=history.pop();hintStage=0;clearFx();doMove(h.to,h.from,'undo');say('Undone ↩️')}
+
+/* ---------- hints ---------- */
+function clearFx(){while(fxGroup.children.length)fxGroup.remove(fxGroup.children[0]);ringMeshes.forEach(r=>r.material.opacity=0);hintM=null;for(let i=1;i<=N;i++)if(discs[i])glow(discs[i],false)}
+function arrowArc(m){
+  const x0=pegX(m.from),x1=pegX(m.to),y0=BASE_TOP+pegH+1.1,yp=y0+1.5;
+  const curve=new THREE.CatmullRomCurve3([new THREE.Vector3(x0,y0,.3),new THREE.Vector3((x0+x1)/2,yp,.3),new THREE.Vector3(x1,y0+.35,.3)]);
+  const mat=new THREE.MeshBasicMaterial({color:0xff2d75,depthTest:false,transparent:true,opacity:.96});
+  const tube=new THREE.Mesh(new THREE.TubeGeometry(curve,32,.1,8,false),mat);tube.renderOrder=10;
+  const end=curve.getPoint(1),tan=curve.getTangent(1);const cone=new THREE.Mesh(new THREE.ConeGeometry(.3,.7,16),mat);cone.renderOrder=10;cone.position.copy(end);
+  cone.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),tan);const g=new THREE.Group();g.add(tube,cone);return g}
+function say(h){$('#say').innerHTML=h}
+function doHint(){
+  audio();if(state!=='playing'||busy||solving)return;
+  if(selected!==null){const s=selected;busy=true;liftDisc(s,false,()=>{busy=false;selected=null;doHint()});return}
+  const m=nextMove();if(!m)return;hintM=m;
+  if(hintStage===0){hints++;hintStage=1;clearFx();hintM=m;ringMeshes[m.from].material.opacity=.55;glow(discs[pegs[m.from][pegs[m.from].length-1]],true);SFX.hint();
+    say(`💡 Look at peg <b>${PEGN[m.from]}</b>: take its <b>top disc</b>. ${reason(m)} Tap 💡 again to see where it goes.`)}
+  else if(hintStage===1){hintStage=2;ringMeshes[m.to].material.opacity=.45;fxGroup.add(arrowArc(m));SFX.hint();
+    say(`💡 Move it from peg <b>${PEGN[m.from]}</b> to peg <b>${PEGN[m.to]}</b> (follow the <b>pink arrow</b>). Tap 💡 once more and I will do it.`)}
+  else{hints++;hintStage=0;clearFx();say(`Watch! 🪄 Disc moves from ${PEGN[m.from]} to ${PEGN[m.to]}.`);doMove(m.from,m.to,'hint')}
+  updateStats()}
+function doSolve(){audio();if(state!=='playing'||busy||solving)return;if(!confirm('Watch the tower solve itself? (You will get fewer stars.)'))return;
+  if(selected!==null){busy=true;liftDisc(selected,false,()=>{busy=false;selected=null;doSolve2()});return}doSolve2()}
+function doSolve2(){hints+=4;solving=true;hintStage=0;clearFx();say('🪄 Watch the pattern. Notice how the <b>smallest disc</b> moves every second turn!');const m=nextMove();if(m)doMove(m.from,m.to,'solve');updateStats()}
+
+/* ---------- picking, orbit ---------- */
+const ray=new THREE.Raycaster(),pv=new THREE.Vector2();let drag=null;
+function pickPeg(e){const r=cv.getBoundingClientRect();pv.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(pv,camera);
+  const hs=ray.intersectObjects(world.children,false);for(const h of hs){if(h.object.userData.peg!==undefined)return h.object.userData.peg;if(h.object.userData.disc){const d=h.object.userData.disc;for(let p=0;p<3;p++)if(pegs[p].includes(d))return p}}
+  // nearest peg by x when clicking the base
+  return -1}
+cv.addEventListener('pointerdown',e=>{audio();cv.setPointerCapture(e.pointerId);camGoal=null;drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false}});
+cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>9)drag.moved=true;
+  if(drag.moved){theta-=dx*.008;phi=Math.max(.05,Math.min(1.35,phi+dy*.008));drag.x=e.clientX;drag.y=e.clientY;placeCam()}});
+cv.addEventListener('pointerup',e=>{if(!drag||drag.id!==e.pointerId)return;const was=drag;drag=null;if(!was.moved){const p=pickPeg(e);if(p>=0)tapPeg(p)}});
+cv.addEventListener('pointercancel',()=>{drag=null});
+
+/* ---------- UI ---------- */
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+function updateStats(){const t=state==='won'?tNow:(t0?(performance.now()-t0)/1000:0);
+  $('#sMoves').textContent='🔄 '+moves+' move'+(moves===1?'':'s');$('#sBest').textContent='🎯 perfect: '+optimal(N);$('#sHints').textContent='💡 '+hints+' hint'+(hints===1?'':'s');$('#sTime').textContent='⏱ '+fmt(t);
+  const b=SET.stars[N]||0;$('#sStars').textContent='⭐ best: '+(b?'★'.repeat(b)+'☆'.repeat(3-b):'–');
+  $('#bHint').disabled=state!=='playing'||solving;$('#bUndo').disabled=state!=='playing'||solving||(!history.length&&selected===null);$('#bSolve').disabled=state!=='playing'||solving}
+setInterval(()=>{if(state==='playing'&&t0)updateStats();$('#bHint').classList.toggle('pulse',state==='playing'&&!solving&&hintStage===0&&performance.now()-lastAct>40000)},500);
+function buildLevels(){const s=$('#lvlSeg');s.innerHTML='';LEVELS.forEach(n=>{const b=document.createElement('button');b.dataset.n=n;b.className=n===SET.n?'on':'';const st=SET.stars[n]||0;b.innerHTML=`${n}<small>discs${st?' '+'★'.repeat(st):''}</small>`;s.appendChild(b)})}
+$('#lvlSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;audio();SET.n=+b.dataset.n;save();buildLevels();start()});
+const pegBox=$('#pegs');PEGN.forEach((n,i)=>{const b=document.createElement('button');b.style.background=PEGC[i];b.innerHTML=`Peg ${n}<small>${i===0?'start':i===2?'goal':'helper'}</small>`;b.onclick=()=>tapPeg(i);pegBox.appendChild(b)});
+$('#bNew').onclick=()=>{audio();start()};$('#bHint').onclick=doHint;$('#bUndo').onclick=doUndo;$('#bSolve').onclick=doSolve;
+$('#btnSound').onclick=()=>{SET.sound=!SET.sound;save();$('#btnSound').textContent=SET.sound?'🔊':'🔇';audio();SFX.pick()};
+$('#btnHow').onclick=()=>{audio();$('#how').classList.add('show')};
+$('#hOk').onclick=()=>{$('#how').classList.remove('show');SET.seen=true;save()};
+window.addEventListener('keydown',e=>{const k=e.key.toUpperCase();if(k==='1'||k==='A')tapPeg(0);else if(k==='2'||k==='B')tapPeg(1);else if(k==='3'||k==='C')tapPeg(2);else if(k==='H')doHint();else if(k==='Z')doUndo();else if(k==='R')start()});
+
+function start(){
+  clearTimeout(winT);$('#win').classList.remove('show');busy=false;selected=null;history=[];moves=0;hints=0;hintStage=0;solving=false;t0=0;state='playing';clearFx();build(SET.n);updateStats();
+  say(`Move all <b>${N} discs</b> from peg <b>A</b> to peg <b>C</b>. Only the <b>top</b> disc moves, and a big disc never goes on a small one!`)}
+let winT=0;
+function win(){
+  state='won';tNow=(performance.now()-(t0||performance.now()))/1000;const opt=optimal(N),eff=opt/moves;
+  const stars=(eff>=.8&&hints===0)?3:(eff>=.5&&hints<=3)?2:1;if(stars>(SET.stars[N]||0)){SET.stars[N]=stars;save()}
+  buildLevels();updateStats();clearFx();SFX.win();confetti();
+  $('#wStars').textContent='★'.repeat(stars)+'☆'.repeat(3-stars);
+  $('#wTitle').textContent=moves===opt?'🏆 PERFECT! The fewest moves!':stars===3?'🎉 Amazing!':'🎉 Tower moved!';
+  $('#wText').innerHTML=`You moved the tower in <b>${moves}</b> moves. The perfect score for ${N} discs is <b>${opt}</b>. You used <b>${hints}</b> hint${hints===1?'':'s'}.`;
+  const rows=[1,2,3,4,5,6,7,8].map(k=>`${k}→${optimal(k)}`).join(' · ');
+  $('#wFey').innerHTML=`🧠 <b>The secret:</b> each extra disc <b>doubles</b> the work, then adds 1. To move ${N} discs you move ${N-1} discs away, move the big one, then move ${N-1} discs back on top. Perfect moves: ${rows}. So the rule is <b>2<sup>discs</sup> − 1</b>.`;
+  say('🎉 <b>You did it!</b> The whole tower is on peg C.');winT=setTimeout(()=>$('#win').classList.add('show'),800)}
+$('#wNext').onclick=()=>{audio();const i=LEVELS.indexOf(SET.n);if(i<LEVELS.length-1){SET.n=LEVELS[i+1];save();buildLevels()}start()};
+$('#wAgain').onclick=()=>{audio();start()};$('#wClose').onclick=()=>$('#win').classList.remove('show');
+
+/* ---------- confetti ---------- */
+const fx=$('#fx'),fctx=fx.getContext('2d');let parts=[],fxRun=false;
+function confetti(){fx.width=innerWidth;fx.height=innerHeight;const cs=['#ffd23f','#ff5d8f','#34d399','#60a5fa','#fb923c','#fff'];
+  for(let i=0;i<160;i++)parts.push({x:innerWidth/2+(Math.random()-.5)*200,y:innerHeight*.42,vx:(Math.random()-.5)*14,vy:-Math.random()*13-3,g:.28+Math.random()*.15,s:5+Math.random()*7,c:cs[i%cs.length],r:Math.random()*6,vr:(Math.random()-.5)*.4,life:140+Math.random()*60});
+  if(!fxRun){fxRun=true;requestAnimationFrame(fxLoop)}}
+function fxLoop(){fctx.clearRect(0,0,fx.width,fx.height);parts=parts.filter(p=>p.life>0&&p.y<fx.height+20);
+  for(const p of parts){p.x+=p.vx;p.y+=p.vy;p.vy+=p.g;p.vx*=.99;p.r+=p.vr;p.life--;fctx.save();fctx.translate(p.x,p.y);fctx.rotate(p.r);fctx.fillStyle=p.c;fctx.fillRect(-p.s/2,-p.s/3,p.s,p.s*.6);fctx.restore()}
+  if(parts.length)requestAnimationFrame(fxLoop);else{fxRun=false;fctx.clearRect(0,0,fx.width,fx.height)}}
+
+/* ---------- loop & start ---------- */
+function loop(t){requestAnimationFrame(loop);
+  if(hintM&&hintStage>0){const a=.4+.2*Math.sin(t/220);ringMeshes.forEach((r,i)=>{if(r.material.opacity>0)r.material.opacity=a})}
+  if(selected!==null)ringMeshes[selected].material.opacity=.35;else if(!hintM)ringMeshes.forEach(r=>{r.material.opacity=0});
+  renderer.render(scene,camera)}
+$('#btnSound').textContent=SET.sound?'🔊':'🔇';
+buildLevels();start();requestAnimationFrame(loop);
+if(!SET.seen)$('#how').classList.add('show');
+window.__h={get pegs(){return pegs},get state(){return state},get moves(){return moves},get hints(){return hints},get busy(){return busy},tapPeg,doHint,nextMove,get N(){return N}};
+})();
+</script>
+</body>
+</html>
