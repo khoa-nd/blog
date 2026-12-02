@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Cube Quest – 3D Rubik's Cube</title>
+<style>
+:root{--bg1:#1b1647;--bg2:#2b2a7a;--ink:#fff;--soft:rgba(255,255,255,.12);--gold:#ffd23f;--pink:#ff5d8f;--mint:#34d399}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#1b1647;color:var(--ink);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 50% 30%,#3d3ba8 0,var(--bg2) 38%,var(--bg1) 100%)}
+header{display:flex;align-items:center;gap:8px;padding:8px 10px 4px;flex-wrap:wrap}
+h1{font-size:19px;margin:0 6px 0 0;letter-spacing:.3px;white-space:nowrap}
+h1 span{color:var(--gold)}
+.seg{display:flex;background:var(--soft);border-radius:999px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;color:#d9d6ff;font:700 13px inherit;font-family:inherit;padding:6px 11px;border-radius:999px;cursor:pointer;min-height:32px}
+.seg button.on{background:var(--gold);color:#2a2160}
+.seg button small{display:block;font-size:9px;font-weight:600;opacity:.8;line-height:1}
+.sp{flex:1}
+.ib{border:0;background:var(--soft);color:#fff;border-radius:50%;width:38px;height:38px;font-size:18px;cursor:pointer}
+#stats{display:flex;gap:6px;padding:0 10px 2px;font-weight:700;font-size:13px;flex-wrap:wrap;align-items:center}
+.pill{background:var(--soft);border-radius:999px;padding:4px 10px;white-space:nowrap}
+#stage{position:relative;flex:1;min-height:0}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#net{position:absolute;right:8px;top:6px;background:rgba(10,8,40,.55);border-radius:10px;padding:5px;pointer-events:none}
+#bubble{position:absolute;left:8px;right:8px;bottom:6px;display:flex;gap:8px;align-items:flex-end;pointer-events:none}
+#bubble .owl{font-size:34px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
+#bubble .say{background:#fff;color:#2a2160;border-radius:16px 16px 16px 4px;padding:8px 12px;font-weight:700;font-size:14px;line-height:1.3;max-width:560px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#bubble .say b{color:#c0267a}
+#dock{padding:6px 8px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px;background:rgba(10,8,40,.4)}
+#tools{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.tool{border:0;border-radius:14px;padding:8px 12px;font:800 14px inherit;font-family:inherit;color:#2a2160;background:#fff;cursor:pointer;min-height:42px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.tool:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
+.tool.hint{background:var(--gold)}
+.tool.new{background:var(--mint)}
+.tool.solve{background:#ffb4cf}
+.tool.pulse{animation:pulse 1s ease-in-out infinite}
+.tool:disabled{opacity:.45}
+@keyframes pulse{50%{transform:scale(1.08);box-shadow:0 0 0 6px rgba(255,210,63,.35)}}
+#pad{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;max-width:760px;margin:0 auto;width:100%}
+.fc{background:var(--soft);border-radius:12px;padding:4px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.fc .nm{font-size:11px;font-weight:800;display:flex;align-items:center;gap:4px}
+.fc .nm i{width:11px;height:11px;border-radius:3px;display:inline-block;border:1px solid rgba(0,0,0,.35)}
+.fc div{display:flex;gap:3px;width:100%}
+.fc button{flex:1;border:0;border-radius:9px;font-size:18px;font-weight:900;padding:5px 0;cursor:pointer;color:#2a2160;background:#fff;min-height:36px;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.fc button:active{transform:translateY(2px);box-shadow:none}
+@media(max-width:640px){#pad{grid-template-columns:repeat(3,1fr)}h1{font-size:16px}#bubble .say{font-size:13px}}
+#win,#how{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(10,8,40,.72);z-index:20;padding:16px}
+#win.show,#how.show{display:flex}
+.card{background:linear-gradient(160deg,#fff,#eef0ff);color:#2a2160;border-radius:22px;padding:20px 22px;max-width:460px;width:100%;text-align:center;box-shadow:0 14px 50px rgba(0,0,0,.5)}
+.card h2{margin:0 0 6px;font-size:26px}
+.card p{margin:6px 0;font-size:15px;line-height:1.4}
+.stars{font-size:40px;letter-spacing:4px;margin:4px 0}
+.card .row{display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+.card ol{text-align:left;margin:8px 0 0;padding-left:22px;font-size:15px;line-height:1.45}
+.card ol li{margin-bottom:6px}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:30}
+#toast{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#fff;color:#2a2160;font-weight:800;border-radius:999px;padding:8px 16px;opacity:0;transition:opacity .3s;pointer-events:none;font-size:14px}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🧊 Cube <span>Quest</span></h1>
+    <div class="seg" id="sizeSeg"><button data-n="2" class="on">2×2<small>easy</small></button><button data-n="3">3×3<small>classic</small></button></div>
+    <div class="seg" id="lvlSeg"></div>
+    <div class="sp"></div>
+    <button class="ib" id="btnSound" title="Sound">🔊</button>
+    <button class="ib" id="btnHow" title="How to play">❓</button>
+  </header>
+  <div id="stats"><span class="pill" id="sTime">⏱ 0:00</span><span class="pill" id="sMoves">🔄 0 turns</span><span class="pill" id="sHints">💡 0 hints</span><span class="pill" id="sBest">⭐ best: –</span></div>
+  <div id="stage">
+    <canvas id="gl"></canvas>
+    <canvas id="net"></canvas>
+    <div id="toast"></div>
+    <div id="bubble"><div class="owl">🦉</div><div class="say" id="say">Hi! Make every side of the cube ONE colour. Drag on the cube to turn a layer!</div></div>
+  </div>
+  <div id="dock">
+    <div id="tools">
+      <button class="tool new" id="bNew">🔀 New puzzle</button>
+      <button class="tool hint" id="bHint">💡 Hint</button>
+      <button class="tool" id="bUndo">↩️ Undo</button>
+      <button class="tool" id="bNet">🗺️ Map</button>
+      <button class="tool solve" id="bSolve">🪄 Show me</button>
+    </div>
+    <div id="pad"></div>
+  </div>
+</div>
+<div id="how"><div class="card">
+  <h2>🧊 How to play</h2>
+  <ol>
+    <li><b>Goal:</b> make each side of the cube show <b>one colour</b>.</li>
+    <li><b>Turn a layer:</b> put your finger on the cube and <b>drag along a row or column</b>. Or use the buttons: <b>↻</b> turns clockwise, <b>↺</b> turns the other way.</li>
+    <li><b>Look around:</b> drag on the empty space around the cube.</li>
+    <li><b>Stuck?</b> Tap <b>💡 Hint</b>. First it glows the layer, then it shows the way to turn, then it turns it for you.</li>
+    <li>The <b>🗺️ Map</b> shows all six sides at once.</li>
+  </ol>
+  <div class="row"><button class="tool new" id="hOk">Let’s play!</button></div>
+</div></div>
+<div id="win"><div class="card">
+  <h2 id="wTitle">🎉 You solved it!</h2>
+  <div class="stars" id="wStars">⭐⭐⭐</div>
+  <p id="wText"></p>
+  <div class="row"><button class="tool new" id="wNext">Next puzzle ▶</button><button class="tool" id="wAgain">Play this level again</button><button class="tool" id="wClose">Close</button></div>
+</div></div>
+<canvas id="fx"></canvas>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+const $=s=>document.querySelector(s);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+/* ============ constants ============ */
+const COL={U:0xf4f4f4,D:0xffd500,F:0x10a64a,B:0x1f5fd8,R:0xe63530,L:0xff8a1f};
+const CSSC={U:'#f4f4f4',D:'#ffd500',F:'#10a64a',B:'#1f5fd8',R:'#e63530',L:'#ff8a1f'};
+const AX=['x','y','z'];
+const FACES=[{k:'U',ax:1,s:1},{k:'D',ax:1,s:-1},{k:'F',ax:2,s:1},{k:'B',ax:2,s:-1},{k:'R',ax:0,s:1},{k:'L',ax:0,s:-1}];
+const FNAME={U:'Top',D:'Bottom',F:'Front',B:'Back',R:'Right',L:'Left'};
+const unit=(a,s=1)=>{const v=new THREE.Vector3();v.setComponent(a,s);return v};
+const LEVELS=[{name:'Baby',turns:[2,2]},{name:'Easy',turns:[3,4]},{name:'Medium',turns:[5,7]},{name:'Hard',turns:[8,12]},{name:'Master',turns:[12,20]}];
+
+/* ============ settings ============ */
+let SET=Object.assign({n:2,lvl:0,sound:true,net:true,seen:false,stars:{}},store.get('cubequest-v1',{}));
+const save=()=>store.set('cubequest-v1',SET);
+
+/* ============ sound ============ */
+let AC=null;
+function audio(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume()}
+function beep(f,d=.1,type='sine',v=.07,slide=0){if(!SET.sound||!AC)return;try{const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.linearRampToValueAtTime(Math.max(40,f+slide),t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d)}catch(e){}}
+const SFX={turn(){beep(260,.07,'triangle',.08,60)},hint(){beep(660,.12,'sine',.07);setTimeout(()=>beep(880,.12,'sine',.07),90)},win(){[523,659,784,1047,1319].forEach((f,i)=>setTimeout(()=>beep(f,.24,'triangle',.09),i*130))},click(){beep(520,.04,'sine',.05)}};
+
+/* ============ three.js scene ============ */
+const cv=$('#gl');let renderer;
+try{renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true})}catch(e){renderer=null}
+if(!renderer){$('#say').textContent='Sorry, your browser cannot show 3D graphics.';throw new Error('no webgl')}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(28,1,.1,100);
+scene.add(new THREE.AmbientLight(0xffffff,.62));
+const key=new THREE.DirectionalLight(0xffffff,.75);key.position.set(5,9,7);scene.add(key);
+const rim=new THREE.DirectionalLight(0x9fb8ff,.35);rim.position.set(-6,-3,-5);scene.add(rim);
+const root=new THREE.Group();scene.add(root);
+const hintGroup=new THREE.Group();scene.add(hintGroup);
+
+// soft blob shadow under the cube
+const blob=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');const g=x.createRadialGradient(64,64,4,64,64,62);g.addColorStop(0,'rgba(0,0,0,.55)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,128,128);
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));m.rotation.x=-Math.PI/2;scene.add(m);return m})();
+
+// camera orbit
+let theta=.72,phi=.5,camR=9,camTarget=null;
+function placeCam(){camera.position.set(camR*Math.cos(phi)*Math.sin(theta),camR*Math.sin(phi),camR*Math.cos(phi)*Math.cos(theta));camera.lookAt(0,0,0)}
+function resize(){const r=$('#stage').getBoundingClientRect();const w=Math.max(100,r.width),h=Math.max(100,r.height);renderer.setSize(w,h,false);camera.aspect=w/h;
+ const fov=camera.fov*Math.PI/180,need=(N*0.5*1.75+.35);const dv=need/Math.tan(fov/2),dh=need/(Math.tan(fov/2)*camera.aspect);camR=Math.max(dv,dh)*1.04;camera.updateProjectionMatrix();placeCam();drawNet()}
+window.addEventListener('resize',resize);
+
+/* ============ cube model ============ */
+let N=SET.n,OFF=(N-1)/2;
+let cubies=[];
+const bodyMat=new THREE.MeshPhongMaterial({color:0x121218,shininess:30});
+const bodyGeo=new THREE.BoxGeometry(.97,.97,.97);
+const stMat={};for(const k in COL)stMat[k]=new THREE.MeshPhongMaterial({color:COL[k],shininess:70,specular:0x444444});
+function rr(w,r){const s=new THREE.Shape(),h=w/2;s.moveTo(-h+r,-h);s.lineTo(h-r,-h);s.quadraticCurveTo(h,-h,h,-h+r);s.lineTo(h,h-r);s.quadraticCurveTo(h,h,h-r,h);s.lineTo(-h+r,h);s.quadraticCurveTo(-h,h,-h,h-r);s.lineTo(-h,-h+r);s.quadraticCurveTo(-h,-h,-h+r,-h);return new THREE.ShapeGeometry(s,5)}
+const stGeo=rr(.84,.16);
+const Z=new THREE.Vector3(0,0,1);
+function buildCube(n){
+  if(curAnim)curAnim.abort();
+  while(root.children.length){root.remove(root.children[0])}
+  N=n;OFF=(N-1)/2;cubies=[];
+  for(let ix=0;ix<N;ix++)for(let iy=0;iy<N;iy++)for(let iz=0;iz<N;iz++){
+    const g=new THREE.Group();g.position.set(ix-OFF,iy-OFF,iz-OFF);
+    const body=new THREE.Mesh(bodyGeo,bodyMat);body.userData.cubie=g;g.add(body);
+    const idx=[ix,iy,iz];g.userData.stickers=[];
+    for(const f of FACES){
+      if(idx[f.ax]!==(f.s>0?N-1:0))continue;
+      const m=new THREE.Mesh(stGeo,stMat[f.k]);const nv=unit(f.ax,f.s);
+      m.quaternion.setFromUnitVectors(Z,nv);m.position.copy(nv).multiplyScalar(.487);
+      m.userData={cubie:g,n:nv,col:f.k};g.add(m);g.userData.stickers.push(m);
+    }
+    g.userData.home=g.position.clone();root.add(g);cubies.push(g);
+  }
+  blob.scale.set(N*1.9,N*1.9,1);blob.position.y=-(N/2)-.75;
+  resize();
+}
+function resetCube(){for(const c of cubies){c.position.copy(c.userData.home);c.quaternion.identity()}}
+const snapPos=c=>{c.position.set(Math.round(c.position.x+OFF)-OFF,Math.round(c.position.y+OFF)-OFF,Math.round(c.position.z+OFF)-OFF)};
+const snapRot=c=>{const m=new THREE.Matrix4().makeRotationFromQuaternion(c.quaternion),e=m.elements;for(let i=0;i<16;i++)e[i]=Math.round(e[i]);c.quaternion.setFromRotationMatrix(m)};
+const layerOf=(c,ax)=>Math.round(c.position.getComponent(ax)+OFF);
+
+/* ---- state helpers: stickers per face ---- */
+function faceGrid(){ // returns {U:[...],..} each array of colour keys with row/col layout for the net
+  const G={};for(const f of FACES)G[f.k]=new Array(N*N).fill('?');
+  for(const c of cubies){const ix=layerOf(c,0),iy=layerOf(c,1),iz=layerOf(c,2);
+    for(const s of c.userData.stickers){const nv=s.userData.n.clone().applyQuaternion(c.quaternion);
+      const ax=Math.abs(nv.x)>.5?0:Math.abs(nv.y)>.5?1:2;const sg=nv.getComponent(ax)>0?1:-1;
+      const fk=FACES.find(f=>f.ax===ax&&f.s===sg).k;let col,row;
+      switch(fk){case'U':col=ix;row=iz;break;case'D':col=ix;row=N-1-iz;break;case'F':col=ix;row=N-1-iy;break;case'B':col=N-1-ix;row=N-1-iy;break;case'R':col=N-1-iz;row=N-1-iy;break;case'L':col=iz;row=N-1-iy;break}
+      G[fk][row*N+col]=s.userData.col}}
+  return G}
+function isSolved(){const G=faceGrid();return FACES.every(f=>G[f.k].every(x=>x===G[f.k][0]))}
+
+/* ============ moves ============ */
+let queue=[],busy=false,stack=[],history=[],moves=0,hints=0,hintStage=0,state='idle',t0=0,tNow=0,solving=false,lvlTurns=0;
+const norm4=q=>{q=((q%4)+4)%4;return q===3?-1:q};
+function pushStack(m){const t=stack[stack.length-1];
+  if(t&&t.ax===m.ax&&t.layer===m.layer){const q=norm4(t.q+m.q);stack.pop();if(q!==0)stack.push({ax:m.ax,layer:m.layer,q})}
+  else stack.push({ax:m.ax,layer:m.layer,q:m.q})}
+const inv=m=>({ax:m.ax,layer:m.layer,q:m.q===2?2:-m.q});
+function moveName(m){ // {face, clockwise(bool|null)}
+  const outer=m.layer===0||m.layer===N-1;
+  if(outer){const s=m.layer===N-1?1:-1;const f=FACES.find(f=>f.ax===m.ax&&f.s===s);const cw=(m.q===-s);return{face:FNAME[f.k],key:f.k,cw,half:m.q===2,outer:true}}
+  const f=FACES.find(f=>f.ax===m.ax&&f.s===1);return{face:'middle layer',key:f.k,cw:m.q===-1,half:m.q===2,outer:false,ref:FNAME[f.k]}}
+function enqueue(m,src){queue.push({m,src});pump()}
+function pump(){if(busy||!queue.length)return;busy=true;const {m,src}=queue.shift();animate(m,src,()=>{busy=false;done(m,src);pump()})}
+let curAnim=null;
+function animate(m,src,cb){
+  root.updateMatrixWorld(true);
+  const pivot=new THREE.Group();root.add(pivot);
+  const sel=cubies.filter(c=>layerOf(c,m.ax)===m.layer);sel.forEach(c=>pivot.attach(c));
+  const total=m.q*Math.PI/2,q2=Math.abs(m.q)===2;
+  const dur=(src==='scramble'?(q2?150:105):(queue.length?150:250))*(q2&&src!=='scramble'?1.4:1);
+  const a={aborted:false};curAnim=a;
+  const finish=()=>{pivot.rotation[AX[m.ax]]=total;pivot.updateMatrixWorld(true);sel.forEach(c=>{root.attach(c);snapPos(c);snapRot(c)});root.remove(pivot)};
+  a.abort=()=>{a.aborted=true;finish();curAnim=null};
+  const t1=performance.now();if(src!=='scramble')SFX.turn();
+  (function step(){if(a.aborted)return;const k=Math.min(1,(performance.now()-t1)/dur),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;pivot.rotation[AX[m.ax]]=total*e;
+    if(k<1){requestAnimationFrame(step);return}
+    finish();curAnim=null;cb()})();
+}
+function done(m,src){
+  pushStack(m);
+  if(src==='user'){history.push(m);moves++;if(!t0)t0=performance.now();hintStage=0;clearHint()}
+  else if(src==='hint'||src==='solve'){moves++;history=[];hintStage=0;clearHint();if(!t0)t0=performance.now()}
+  else if(src==='undo'){moves=Math.max(0,moves-1);hintStage=0;clearHint()}
+  updateStats();drawNet();
+  if(src==='scramble'){if(!queue.length&&state==='scrambling'){if(isSolved()){startPuzzle();return}state='playing';say('Your turn! Make every side <b>one colour</b>. Stuck? Tap <b>💡 Hint</b>.');t0=0;lastAct=performance.now();updateStats()}return}
+  lastAct=performance.now();
+  if(solving){if(stack.length&&!isSolved())enqueue(inv(stack[stack.length-1]),'solve');else{solving=false}}
+  if(state==='playing'&&isSolved()&&!queue.length)win();
+}
+
+/* ============ picking & dragging ============ */
+const ray=new THREE.Raycaster(),ptr2=new THREE.Vector2();
+let drag=null;
+function setPtr(e){const r=cv.getBoundingClientRect();ptr2.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);return r}
+function pickCube(e){setPtr(e);ray.setFromCamera(ptr2,camera);const hs=ray.intersectObjects(root.children,true);
+  for(const h of hs){const c=h.object.userData.cubie;if(!c)continue;const nv=h.face.normal.clone().transformDirection(h.object.matrixWorld);
+    const ax=Math.abs(nv.x)>.7?0:Math.abs(nv.y)>.7?1:Math.abs(nv.z)>.7?2:-1;if(ax<0)continue;
+    return{cubie:c,ax,sg:nv.getComponent(ax)>0?1:-1,point:h.point.clone()}}return null}
+function toScreen(v){const p=v.clone().project(camera),r=cv.getBoundingClientRect();return{x:(p.x+1)/2*r.width,y:(1-p.y)/2*r.height}}
+function interactive(){return state==='playing'&&!solving&&queue.length<3}
+cv.addEventListener('pointerdown',e=>{audio();cv.setPointerCapture(e.pointerId);camTarget=null;
+  const hit=interactive()?pickCube(e):null;drag={id:e.pointerId,x:e.clientX,y:e.clientY,mode:hit?'cube':'orbit',hit,done:false};cv.style.cursor='grabbing'});
+cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(drag.mode==='orbit'){theta-=dx*.0085;phi=Math.max(-1.35,Math.min(1.35,phi+dy*.0085));drag.x=e.clientX;drag.y=e.clientY;placeCam();return}
+  if(drag.done)return;if(Math.hypot(dx,dy)<14)return;drag.done=true;const m=dragToMove(drag.hit,dx,dy);if(m){if(interactive())enqueue(m,'user')}});
+const endDrag=e=>{if(drag&&drag.id===e.pointerId){drag=null;cv.style.cursor='grab'}};
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+function dragToMove(hit,dx,dy){
+  const tang=[0,1,2].filter(a=>a!==hit.ax);const p0=toScreen(hit.point);const dl=Math.hypot(dx,dy);let best=null;
+  for(const a of tang){const p1=toScreen(hit.point.clone().addScaledVector(unit(a),.5));let sx=p1.x-p0.x,sy=p1.y-p0.y;const sl=Math.hypot(sx,sy)||1;const dot=(sx*dx+sy*dy)/(sl*dl);
+    if(!best||Math.abs(dot)>Math.abs(best.dot))best={a,dot}}
+  const a=best.a,sgn=best.dot>=0?1:-1,t=unit(a,sgn);const r=tang.find(x=>x!==a);const nvec=unit(hit.ax,hit.sg);
+  const cross=new THREE.Vector3().crossVectors(unit(r),nvec);const sigma=cross.dot(t)>0?1:-1;
+  return{ax:r,layer:layerOf(hit.cubie,r),q:sigma}}
+
+/* ============ face buttons ============ */
+const pad=$('#pad');
+for(const f of FACES){const d=document.createElement('div');d.className='fc';
+  d.innerHTML=`<div class="nm"><i style="background:${CSSC[f.k]}"></i>${FNAME[f.k]}</div><div><button data-k="${f.k}" data-d="cw" title="${FNAME[f.k]} clockwise">↻</button><button data-k="${f.k}" data-d="ccw" title="${FNAME[f.k]} the other way">↺</button></div>`;pad.appendChild(d)}
+pad.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;audio();faceTurn(b.dataset.k,b.dataset.d==='cw')});
+function faceTurn(k,cw){if(!interactive())return;const f=FACES.find(f=>f.k===k);enqueue({ax:f.ax,layer:f.s>0?N-1:0,q:cw?-f.s:f.s},'user')}
+window.addEventListener('keydown',e=>{const k=e.key.toUpperCase();if('UDLRFB'.includes(k)&&k.length===1){audio();faceTurn(k,!e.shiftKey)}
+  else if(k==='H')doHint();else if(k==='Z')doUndo();else if(k==='N')startPuzzle()});
+
+/* ============ hints ============ */
+function clearHint(){while(hintGroup.children.length){const o=hintGroup.children[0];hintGroup.remove(o)}hintMove=null}
+let hintMove=null;
+function arrowFor(m){
+  const g=new THREE.Group();const R=N*.5*1.2+.55;const arc=Math.PI*1.5;
+  const mat=new THREE.MeshBasicMaterial({color:0xff2d75,side:THREE.DoubleSide,transparent:true,opacity:.95,depthTest:false});
+  const tor=new THREE.Mesh(new THREE.TorusGeometry(R,.075,10,48,arc),mat);tor.renderOrder=10;g.add(tor);
+  const cone=new THREE.Mesh(new THREE.ConeGeometry(.24,.5,16),mat);cone.renderOrder=10;
+  cone.position.set(R*Math.cos(arc),R*Math.sin(arc),0);cone.rotation.z=arc;g.add(cone); // tip points along +theta
+  const wrap=new THREE.Group();wrap.add(g);
+  if(m.q<0)g.scale.x=-1;
+  if(m.ax===0)wrap.rotation.y=Math.PI/2;else if(m.ax===1)wrap.rotation.x=-Math.PI/2;
+  wrap.position.setComponent(m.ax,m.layer-OFF);return wrap}
+function slabFor(m){
+  const dims=[N+.1,N+.1,N+.1];dims[m.ax]=1.07;const geo=new THREE.BoxGeometry(dims[0],dims[1],dims[2]);
+  const g=new THREE.Group();
+  const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xffe066,transparent:true,opacity:.2,depthWrite:false,side:THREE.DoubleSide}));
+  const edges=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0xffc400}));
+  g.add(mesh,edges);g.position.setComponent(m.ax,m.layer-OFF);g.userData.pulse=mesh;return g}
+function faceToCamera(m){ // turn the camera so the layer's face is visible
+  const outer=m.layer===0||m.layer===N-1;let nv;if(outer){nv=unit(m.ax,m.layer===N-1?1:-1)}else return;
+  const d=camera.position.clone().normalize();if(d.dot(nv)>.35)return;
+  const v=nv.clone().multiplyScalar(1).add(d.multiplyScalar(.55)).normalize();
+  camTarget={theta:Math.atan2(v.x,v.z),phi:Math.max(-1.2,Math.min(1.2,Math.asin(v.y)))}}
+function say(html){$('#say').innerHTML=html}
+function doHint(){
+  audio();if(state!=='playing'||busy||queue.length||solving)return;
+  if(!stack.length)return;
+  const m=inv(stack[stack.length-1]);const nm=moveName(m);hintMove=m;
+  const dirTxt=nm.half?'a <b>half turn</b> (turn it twice, either way)':(nm.outer?(nm.cw?`<b>clockwise ↻</b> (like a clock, when you look straight at the ${nm.face} side)`:`<b>the other way ↺</b> (anti-clockwise, when you look straight at the ${nm.face} side)`):(nm.cw?`the same way as the <b>${nm.ref}</b> side turns clockwise ↻`:`the same way as the <b>${nm.ref}</b> side turns the other way ↺`));
+  if(hintStage===0){hints++;hintStage=1;clearHint();hintMove=m;hintGroup.add(slabFor(m));faceToCamera(m);SFX.hint();
+    say(`💡 Try the <b>${nm.face}</b> ${nm.outer?'layer':''}. Look at the <b>glowing</b> layer! Tap 💡 again to see which way to turn.`)}
+  else if(hintStage===1){hintStage=2;hintGroup.add(arrowFor(m));SFX.hint();
+    say(`💡 Turn the glowing layer ${dirTxt}. Follow the <b>pink arrow</b>. Tap 💡 once more and I will do it for you.`)}
+  else{hints++;hintStage=0;clearHint();say(`Here I go! 🪄 Watch the <b>${nm.face}</b> layer turn.`);enqueue(m,'hint')}
+  updateStats();
+}
+function doUndo(){audio();if(state!=='playing'||busy||queue.length||solving||!history.length)return;const m=history.pop();enqueue({ax:m.ax,layer:m.layer,q:m.q===2?2:-m.q},'undo')}
+function doSolve(){audio();if(state!=='playing'||busy||queue.length||solving||!stack.length)return;
+  if(!confirm('Watch the cube solve itself? (You will get fewer stars.)'))return;
+  hints+=4;solving=true;clearHint();hintStage=0;say('🪄 Watch carefully, then try the next one yourself!');enqueue(inv(stack[stack.length-1]),'solve');updateStats()}
+
+/* ============ net (flat map of all sides) ============ */
+const netCv=$('#net'),nctx=netCv.getContext('2d');
+const NETPOS={U:[1,0],L:[0,1],F:[1,1],R:[2,1],B:[3,1],D:[1,2]};
+function drawNet(){
+  if(!SET.net){netCv.style.display='none';return}netCv.style.display='block';
+  const small=window.innerWidth<640;const cell=Math.floor((small?92:140)/(N*4));const fs=cell*N,gap=3,W=fs*4+gap*3,H=fs*3+gap*2,dpr=Math.min(window.devicePixelRatio||1,2);
+  netCv.width=W*dpr;netCv.height=H*dpr;netCv.style.width=W+'px';netCv.style.height=H+'px';nctx.setTransform(dpr,0,0,dpr,0,0);nctx.clearRect(0,0,W,H);
+  const G=faceGrid();
+  for(const f of FACES){const [px,py]=NETPOS[f.k];const ox=px*(fs+gap),oy=py*(fs+gap);
+    for(let r=0;r<N;r++)for(let c=0;c<N;c++){const col=G[f.k][r*N+c];nctx.fillStyle=CSSC[col]||'#555';nctx.fillRect(ox+c*cell+.5,oy+r*cell+.5,cell-1,cell-1)}
+    nctx.strokeStyle='rgba(255,255,255,.35)';nctx.strokeRect(ox+.5,oy+.5,fs-1,fs-1)}
+}
+
+/* ============ stats / UI ============ */
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const bestKey=()=>SET.n+'-'+SET.lvl;
+function updateStats(){const t=state==='won'?tNow:(t0?(performance.now()-t0)/1000:0);
+  $('#sTime').textContent='⏱ '+fmt(t);$('#sMoves').textContent='🔄 '+moves+' turn'+(moves===1?'':'s');$('#sHints').textContent='💡 '+hints+' hint'+(hints===1?'':'s');
+  const b=SET.stars[bestKey()]||0;$('#sBest').textContent='⭐ best: '+(b?'★'.repeat(b)+'☆'.repeat(3-b):'–');
+  $('#bHint').disabled=state!=='playing'||solving;$('#bUndo').disabled=state!=='playing'||!history.length||solving;$('#bSolve').disabled=state!=='playing'||solving||!stack.length}
+setInterval(()=>{if(state==='playing'&&t0)updateStats();
+  // gentle nudge if the player seems stuck
+  if(state==='playing'&&!solving&&performance.now()-lastAct>40000&&hintStage===0){$('#bHint').classList.add('pulse')}else $('#bHint').classList.remove('pulse')},500);
+let lastAct=performance.now();
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),1800)}
+
+function buildLevelSeg(){const s=$('#lvlSeg');s.innerHTML='';LEVELS.forEach((l,i)=>{const b=document.createElement('button');b.dataset.l=i;b.className=i===SET.lvl?'on':'';const st=SET.stars[SET.n+'-'+i]||0;b.innerHTML=`${i+1}<small>${l.name}${st?' '+'★'.repeat(st):''}</small>`;s.appendChild(b)})}
+$('#lvlSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;audio();SET.lvl=+b.dataset.l;save();buildLevelSeg();startPuzzle()});
+$('#sizeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;audio();const n=+b.dataset.n;if(n===SET.n)return;SET.n=n;save();syncSize();buildCube(n);buildLevelSeg();startPuzzle()});
+function syncSize(){document.querySelectorAll('#sizeSeg button').forEach(b=>b.classList.toggle('on',+b.dataset.n===SET.n))}
+$('#bNew').onclick=()=>{audio();startPuzzle()};$('#bHint').onclick=doHint;$('#bUndo').onclick=doUndo;$('#bSolve').onclick=doSolve;
+$('#bNet').onclick=()=>{audio();SET.net=!SET.net;save();drawNet()};
+$('#btnSound').onclick=()=>{SET.sound=!SET.sound;save();$('#btnSound').textContent=SET.sound?'🔊':'🔇';audio();SFX.click()};
+$('#btnHow').onclick=()=>{audio();$('#how').classList.add('show')};
+$('#hOk').onclick=()=>{$('#how').classList.remove('show');SET.seen=true;save()};
+
+/* ============ puzzle lifecycle ============ */
+function startPuzzle(){
+  $('#win').classList.remove('show');
+  if(curAnim)curAnim.abort();
+  queue=[];busy=false;solving=false;stack=[];history=[];moves=0;hints=0;hintStage=0;t0=0;clearHint();resetCube();drawNet();
+  const L=LEVELS[SET.lvl];lvlTurns=L.turns[SET.n===2?0:1];state='scrambling';updateStats();
+  say('🌀 Mixing up the cube…');
+  const seq=genScramble(lvlTurns,SET.lvl);for(const m of seq)enqueue(m,'scramble');
+}
+function genScramble(n,lvl){const out=[];let last=null;
+  while(out.length<n){const f=FACES[Math.floor(Math.random()*6)];const layer=f.s>0?N-1:0;
+    if(last&&last.ax===f.ax&&last.layer===layer)continue;
+    if(last&&out.length>1){const p=out[out.length-2];if(p.ax===f.ax&&last.ax===f.ax)continue}
+    let q=Math.random()<.5?1:-1;if(lvl>=2&&Math.random()<.18)q=2;
+    const m={ax:f.ax,layer,q};out.push(m);last=m}
+  return out}
+function win(){
+  state='won';tNow=(performance.now()-(t0||performance.now()))/1000;
+  const stars=hints===0?3:hints<=3?2:1;const old=SET.stars[bestKey()]||0;if(stars>old){SET.stars[bestKey()]=stars;save()}
+  buildLevelSeg();updateStats();clearHint();SFX.win();confetti();
+  $('#wStars').textContent='★'.repeat(stars)+'☆'.repeat(3-stars);
+  $('#wTitle').textContent=stars===3?'🎉 Amazing! You solved it!':stars===2?'🎉 Great job!':'🎉 You did it!';
+  $('#wText').innerHTML=`You solved it in <b>${moves}</b> turn${moves===1?'':'s'} and <b>${fmt(tNow)}</b>. You used <b>${hints}</b> hint${hints===1?'':'s'}.<br>${stars===3?'No hints at all. Wow!':'Try again with fewer hints to win three stars!'}`;
+  setTimeout(()=>$('#win').classList.add('show'),700);
+  say('🎉 <b>Solved!</b> Every side is one colour!');
+}
+$('#wNext').onclick=()=>{audio();if(SET.lvl<LEVELS.length-1){SET.lvl++;save();buildLevelSeg()}startPuzzle()};
+$('#wAgain').onclick=()=>{audio();startPuzzle()};
+$('#wClose').onclick=()=>$('#win').classList.remove('show');
+
+/* ============ confetti ============ */
+const fx=$('#fx'),fctx=fx.getContext('2d');let parts=[],fxRun=false;
+function confetti(){fx.width=innerWidth;fx.height=innerHeight;const cs=['#ffd23f','#ff5d8f','#34d399','#60a5fa','#fb923c','#fff'];
+  for(let i=0;i<160;i++)parts.push({x:innerWidth/2+(Math.random()-.5)*200,y:innerHeight*.42,vx:(Math.random()-.5)*14,vy:-Math.random()*13-3,g:.28+Math.random()*.15,s:5+Math.random()*7,c:cs[i%cs.length],r:Math.random()*6,vr:(Math.random()-.5)*.4,life:140+Math.random()*60});
+  if(!fxRun){fxRun=true;requestAnimationFrame(fxLoop)}}
+function fxLoop(){fctx.clearRect(0,0,fx.width,fx.height);parts=parts.filter(p=>p.life>0&&p.y<fx.height+20);
+  for(const p of parts){p.x+=p.vx;p.y+=p.vy;p.vy+=p.g;p.vx*=.99;p.r+=p.vr;p.life--;fctx.save();fctx.translate(p.x,p.y);fctx.rotate(p.r);fctx.fillStyle=p.c;fctx.fillRect(-p.s/2,-p.s/3,p.s,p.s*.6);fctx.restore()}
+  if(parts.length)requestAnimationFrame(fxLoop);else{fxRun=false;fctx.clearRect(0,0,fx.width,fx.height)}}
+
+/* ============ render loop ============ */
+function wrapA(a){while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a}
+function loop(t){requestAnimationFrame(loop);
+  if(camTarget&&!drag){const dt=wrapA(camTarget.theta-theta),dp=camTarget.phi-phi;theta+=dt*.1;phi+=dp*.1;if(Math.abs(dt)<.01&&Math.abs(dp)<.01)camTarget=null;placeCam()}
+  for(const o of hintGroup.children){if(o.userData.pulse)o.userData.pulse.material.opacity=.18+.14*Math.sin(t/220)}
+  if(hintMove&&hintGroup.children.length>1){hintGroup.children[1].scale.setScalar(1+.03*Math.sin(t/260))}
+  renderer.render(scene,camera)}
+
+/* ============ start ============ */
+$('#btnSound').textContent=SET.sound?'🔊':'🔇';
+syncSize();buildCube(SET.n);buildLevelSeg();
+requestAnimationFrame(loop);
+setTimeout(()=>{startPuzzle();if(!SET.seen)$('#how').classList.add('show')},120);
+
+// debug hook (used by the automated tests)
+window.__r={get N(){return N},get state(){return state},get stack(){return stack},get moves(){return moves},get hints(){return hints},cubies:()=>cubies,isSolved,faceGrid,enqueue,doHint,doUndo,startPuzzle,
+  camera,toScreen,pickCube,dragToMove,setCam:(t,p)=>{theta=t;phi=p;placeCam()},get queue(){return queue},get busy(){return busy},get history(){return history},get hintStage(){return hintStage},
+  scrambleTo(seq){state='scrambling';for(const m of seq)enqueue(m,'scramble')},setLevel(l){SET.lvl=l}};
+})();
+</script>
+</body>
+</html>
