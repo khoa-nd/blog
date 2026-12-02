@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LLM &amp; AI Agent Practical Best Practices — Nguyễn Đăng Khoa</title>
+<meta name="description" content="68 practical best practices for building with LLMs and AI agents, each with a short why: append-only context for KV-cache reuse, tool design, orchestration, cost, memory, evals, reliability, security, human-in-the-loop, observability, RAG and shipping.">
+<meta name="theme-color" content="#0B1220">
+<meta property="og:type" content="article">
+<meta property="og:title" content="LLM &amp; AI Agent Practical Best Practices">
+<meta property="og:description" content="68 field-tested practices for shipping LLM features and agents, starting with append-only context to keep the KV cache warm.">
+<meta property="og:image" content="https://nguyendangkhoa.info/blogs/thumbs/llm-and-agent-practical-best-practices.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>◈</text></svg>">
+<style>
+:root{--ink:#0B1220;--ink2:#121B2C;--panel:#16213A;--line:#24314E;--fg:#E8EDF7;--fg2:#9AA9C4;--fg3:#6F7F9B;
+ --amber:#F2A93B;--rose:#E2725B;--violet:#8B7FD4;--cyan:#3FB8C4;--green:#5FB88A;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--ink);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:16.5px;line-height:1.65}
+.wrap{max-width:1040px;margin:0 auto;padding-inline:16px}
+a{color:var(--amber);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--amber) 40%,transparent)}
+a:hover{border-bottom-color:var(--amber)}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.back{display:inline-block;margin-top:22px;font-size:13px;color:var(--fg2);border:0}
+header{padding-block:28px 22px}
+.kicker{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--fg3);margin:0 0 12px}.kicker b{color:var(--amber)}
+h1{font-size:clamp(30px,5.5vw,50px);line-height:1.06;margin:0 0 14px;letter-spacing:-.02em}h1 em{font-style:italic;color:var(--amber)}
+.lede{color:var(--fg2);font-size:18.5px;max-width:74ch;margin:0 0 16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px}
+.kpi{background:var(--ink2);border:1px solid var(--line);border-radius:7px;padding:12px 14px}
+.kpi b{display:block;font-size:24px;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--c,#fff)}
+.kpi span{font-size:12.5px;color:var(--fg2)}
+nav.toc{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--ink) 93%,transparent);backdrop-filter:blur(6px);border-block:1px solid var(--line);margin-top:24px}
+nav.toc .wrap{display:flex;gap:6px;overflow-x:auto;padding-block:9px}
+nav.toc a{flex:none;font-size:12.5px;border:1px solid var(--line);border-radius:99px;padding:4px 11px;color:var(--fg2);background:var(--ink2)}
+nav.toc a.on{color:var(--ink);background:var(--amber);border-color:var(--amber)}
+section{padding-block:46px 6px;scroll-margin-top:52px}
+h2{font-size:clamp(23px,3.8vw,31px);margin:0 0 6px;letter-spacing:-.01em;line-height:1.2}h2 .n{color:var(--fg3);font-weight:500;margin-right:10px}
+.sub{color:var(--fg2);margin:0 0 22px;max-width:78ch}
+p{margin:0 0 12px}strong{color:#fff}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:#F6D9A8}
+.card{background:var(--ink2);border:1px solid var(--line);border-radius:8px;padding:18px;margin-bottom:16px}
+.callout{border-left:3px solid var(--amber);background:var(--ink2);padding:13px 17px;border-radius:0 6px 6px 0;margin:0 0 18px;color:var(--fg2)}.callout b{color:var(--fg)}
+.callout.cyan{border-left-color:var(--cyan)}.callout.rose{border-left-color:var(--rose)}.callout.green{border-left-color:var(--green)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.bp{background:var(--ink2);border:1px solid var(--line);border-top:3px solid var(--c,var(--line));border-radius:8px;padding:14px 16px}
+.bp h3{font-size:16px;margin:0 0 8px;line-height:1.35}
+.bp h3 .id{display:inline-block;min-width:34px;color:var(--c,var(--fg3));font-variant-numeric:tabular-nums;font-weight:700}
+.bp p{font-size:14.5px;color:var(--fg2);margin:0 0 8px}.bp p:last-child{margin-bottom:0}
+.bp ul,.bp ol{font-size:14.5px;color:var(--fg2);margin:0 0 8px;padding-left:20px}
+.bp.wide{grid-column:1/-1}
+.hero-bp{border-top-width:4px}
+.tag{display:inline-block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);border:1px solid color-mix(in srgb,var(--amber) 50%,transparent);border-radius:99px;padding:0 8px;margin-left:6px;vertical-align:2px}
+figure{margin:16px 0 6px}
+figure svg{width:100%;height:auto;display:block;background:var(--ink);border:1px solid var(--line);border-radius:8px}
+figcaption{font-size:13px;color:var(--fg3);margin-top:8px}
+.phases{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.phases div{background:var(--panel);border-radius:7px;padding:10px 14px;font-size:14px;color:var(--fg2)}
+.phases b{display:block;color:var(--fg);font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:2px}
+.order{counter-reset:o;list-style:none;padding:0;margin:0 0 8px;display:grid;gap:6px}
+.order li{counter-increment:o;position:relative;padding:6px 12px 6px 40px;background:var(--panel);border-radius:6px;font-size:14px;color:var(--fg2)}
+.order li::before{content:counter(o);position:absolute;left:10px;top:6px;width:20px;height:20px;border-radius:50%;background:var(--c,var(--amber));color:#0B1220;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th,.tbl td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)}
+.tbl th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--fg3);font-weight:600}
+.tbl td:first-child{color:var(--fg);font-weight:600;white-space:nowrap}
+.tbl td{color:var(--fg2)}
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--ink2)}
+.check{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.check label{display:flex;gap:10px;align-items:flex-start;background:var(--ink2);border:1px solid var(--line);border-radius:7px;padding:9px 12px;cursor:pointer;font-size:14.5px;color:var(--fg2)}
+.check input{margin-top:5px;accent-color:var(--amber)}
+.check b{color:var(--fg)}
+.progress{display:flex;align-items:center;gap:12px;margin:0 0 12px;font-size:13px;color:var(--fg2)}
+.progress .track{flex:1;height:8px;background:var(--panel);border-radius:99px;overflow:hidden}
+.progress .fill{height:100%;width:0;background:var(--amber);transition:width .25s}
+footer{padding-block:40px 60px}
+@media (max-width:640px){.phases{grid-template-columns:1fr}.grid{grid-template-columns:1fr}body{font-size:16px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<a class="back" href="./">← All posts</a>
+<header>
+ <p class="kicker"><b>Field notes</b> · LLM engineering · 2 Dec 2026</p>
+ <h1>LLM &amp; AI agent <em>best practices</em>, in practice</h1>
+ <p class="lede">An LLM call is <strong>expensive, slow, non-deterministic, and only as good as its context</strong>. Every practice below fixes one of those four. Each comes with a short <em>why</em>, because a rule you understand is a rule you can adapt.</p>
+ <div class="kpis">
+  <div class="kpi" style="--c:var(--amber)"><b>68</b><span>Practices across 13 layers of an LLM system</span></div>
+  <div class="kpi" style="--c:var(--green)"><b>#1</b><span>Append-only context, so the KV cache is reused</span></div>
+  <div class="kpi" style="--c:var(--cyan)"><b>4 levers</b><span>Lower cost, lower latency, less randomness, better context</span></div>
+  <div class="kpi" style="--c:var(--rose)"><b>1 rule</b><span>When this page and your evals disagree, trust your evals</span></div>
+ </div>
+</header>
+</div>
+
+<nav class="toc" aria-label="Sections"><div class="wrap">
+ <a href="#context">1 · Context &amp; KV cache</a>
+ <a href="#prompting">2 · Prompting</a>
+ <a href="#tools">3 · Tools</a>
+ <a href="#orchestration">4 · Orchestration</a>
+ <a href="#cost">5 · Cost &amp; latency</a>
+ <a href="#memory">6 · Memory</a>
+ <a href="#evals">7 · Evals &amp; QA</a>
+ <a href="#reliability">8 · Reliability</a>
+ <a href="#security">9 · Security</a>
+ <a href="#hitl">10 · Human in the loop</a>
+ <a href="#observability">11 · Observability</a>
+ <a href="#rag">12 · Retrieval</a>
+ <a href="#shipping">13 · Shipping</a>
+ <a href="#checklist">Checklist</a>
+</div></nav>
+
+<main class="wrap">
+
+<!-- 1 -->
+<section id="context">
+ <h2><span class="n">01</span>Context engineering &amp; the KV cache</h2>
+ <p class="sub">What the model sees, and in what order, drives both quality and cost. Start here.</p>
+
+ <div class="bp hero-bp wide" style="--c:var(--amber);margin-bottom:12px">
+  <h3><span class="id">1.1</span>Append to the context. Don't edit it. <span class="tag">Biggest impact</span></h3>
+  <p>Every LLM request runs in two phases:</p>
+  <div class="phases">
+   <div><b>Prefill</b>The model reads the <em>whole</em> prompt and computes attention keys and values (the <strong>KV cache</strong>) for every input token. Cost and time grow with prompt length.</div>
+   <div><b>Decode</b>The model generates output tokens one at a time, reusing the KV cache.</div>
+  </div>
+  <p>In an agent loop the prompt grows every turn: system prompt, tools, history, tool results. If you prefill the whole thing again each turn, you pay repeatedly for tokens the model has already read.</p>
+  <p><strong>Prefix caching</strong> fixes that. Inference engines and API providers reuse the KV cache for any prefix that <em>exactly</em> matches a recent request, token for token, starting from the first token. Change one token and the cache is invalid from that point to the end.</p>
+  <p>So: <strong>append new messages and tool results to the end.</strong> Don't edit, reorder or insert earlier in the prompt. The old prefix keeps its KV cache, and each turn only prefills the new tokens.</p>
+  <figure>
+   <svg viewBox="0 0 960 250" role="img" aria-labelledby="kvT kvD">
+    <title id="kvT">Append-only versus editing the middle of the context</title>
+    <desc id="kvD">In the append-only row, every block is a cache hit except the newest turn. In the edited row, everything from the edited tool definitions onward must be prefilled again.</desc>
+    <style>
+     .lbl{font:600 13px system-ui,sans-serif;fill:#E8EDF7}.blk{font:12.5px system-ui,sans-serif;fill:#0B1220;font-weight:600}
+     .cap{font:12px system-ui,sans-serif;fill:#9AA9C4}
+    </style>
+    <text x="20" y="30" class="lbl">Append-only: cache hit</text>
+    <g transform="translate(20,42)">
+     <rect width="160" height="44" rx="6" fill="#5FB88A"/><text x="80" y="27" text-anchor="middle" class="blk">System prompt</text>
+     <rect x="170" width="160" height="44" rx="6" fill="#5FB88A"/><text x="250" y="27" text-anchor="middle" class="blk">Tool definitions</text>
+     <rect x="340" width="160" height="44" rx="6" fill="#5FB88A"/><text x="420" y="27" text-anchor="middle" class="blk">Turn 1</text>
+     <rect x="510" width="160" height="44" rx="6" fill="#5FB88A"/><text x="590" y="27" text-anchor="middle" class="blk">Tool result 1</text>
+     <rect x="680" width="220" height="44" rx="6" fill="#F2A93B"/><text x="790" y="27" text-anchor="middle" class="blk">Turn 2 (new) → prefill</text>
+    </g>
+    <text x="20" y="152" class="lbl">Edit in the middle: cache miss</text>
+    <g transform="translate(20,164)">
+     <rect width="160" height="44" rx="6" fill="#5FB88A"/><text x="80" y="27" text-anchor="middle" class="blk">System prompt</text>
+     <rect x="170" width="160" height="44" rx="6" fill="#E2725B"/><text x="250" y="27" text-anchor="middle" class="blk">Tools (edited)</text>
+     <rect x="340" width="160" height="44" rx="6" fill="#E2725B"/><text x="420" y="27" text-anchor="middle" class="blk">Turn 1</text>
+     <rect x="510" width="160" height="44" rx="6" fill="#E2725B"/><text x="590" y="27" text-anchor="middle" class="blk">Tool result 1</text>
+     <rect x="680" width="220" height="44" rx="6" fill="#E2725B"/><text x="790" y="27" text-anchor="middle" class="blk">Turn 2 (new)</text>
+    </g>
+    <g transform="translate(20,232)">
+     <rect width="12" height="12" rx="2" fill="#5FB88A"/><text x="18" y="11" class="cap">cached prefix (cheap, fast)</text>
+     <rect x="210" width="12" height="12" rx="2" fill="#F2A93B"/><text x="228" y="11" class="cap">new tokens to prefill</text>
+     <rect x="390" width="12" height="12" rx="2" fill="#E2725B"/><text x="408" y="11" class="cap">prefilled again (paid twice)</text>
+    </g>
+   </svg>
+   <figcaption>One edit near the start of the context makes every token after it a cache miss. On long agent sessions that can be most of the bill and most of the time to first token.</figcaption>
+  </figure>
+ </div>
+
+ <div class="grid">
+  <div class="bp" style="--c:var(--amber)">
+   <h3><span class="id">1.2</span>Stable content first, changing content last</h3>
+   <ol class="order" style="--c:var(--amber)">
+    <li>System prompt and policies</li><li>Tool definitions</li><li>Static reference material</li><li>Conversation history</li><li>Latest message or tool result</li>
+   </ol>
+   <p>A common mistake is <code>Current time: 10:41:07</code> at the top of the system prompt. It changes every request, so every request is a cache miss. Put the time near the end, or round it to the day.</p>
+  </div>
+  <div class="bp" style="--c:var(--amber)">
+   <h3><span class="id">1.3</span>Keep the tool list fixed during a session</h3>
+   <p>Adding or removing tools rewrites a block near the start of the context: the cache is invalidated, and the model gets confused when earlier turns mention tools that no longer exist. To narrow what's allowed, <strong>restrict rather than remove</strong>: use <code>tool_choice</code> settings, or have the tool reject calls that aren't allowed in the current state, with a clear message.</p>
+  </div>
+  <div class="bp" style="--c:var(--amber)">
+   <h3><span class="id">1.4</span>Serialize deterministically</h3>
+   <p>Sort JSON keys, keep formatting stable, and keep random IDs out of the prefix. Two prompts that mean the same thing but order their keys differently are two different token sequences, so they produce two cache misses.</p>
+  </div>
+  <div class="bp" style="--c:var(--amber)">
+   <h3><span class="id">1.5</span>Compact on purpose, not every turn</h3>
+   <p>Summarizing history rewrites the prefix, which costs one full cache miss. Do it rarely, at natural boundaries such as the end of a subtask, not as a small rewrite on every turn.</p>
+  </div>
+  <div class="bp" style="--c:var(--amber)">
+   <h3><span class="id">1.6</span>Use the file system as extended memory</h3>
+   <p>Don't put a 40,000-token log or API response into the context. Save it to a file and give the model a <strong>reference</strong> (path, URL or ID) plus a short summary. The model can read the relevant part on demand. Nothing is lost; it's just outside the window.</p>
+  </div>
+  <div class="bp" style="--c:var(--amber)">
+   <h3><span class="id">1.7</span>More context isn't always better</h3>
+   <p>Quality drops as the context grows ("context rot"): irrelevant text competes for attention and the key instruction gets lost. Give the model the <strong>smallest set of high-signal tokens</strong> it needs, and retrieve more only when it's needed.</p>
+  </div>
+  <div class="bp" style="--c:var(--amber)">
+   <h3><span class="id">1.8</span>Long documents first, question last</h3>
+   <p>With long inputs, put the documents first and the instructions or question at the end, nearest to where the answer starts. This ordering is also cache-friendly: the documents are the stable part.</p>
+  </div>
+  <div class="bp" style="--c:var(--amber)">
+   <h3><span class="id">1.9</span>Restate the plan at the end</h3>
+   <p>In long tasks, have the agent keep a short <code>todo</code> list and update it near the end of the context. That keeps the goal in recent attention instead of 100k tokens back, and cheaply reduces drift.</p>
+  </div>
+  <div class="bp" style="--c:var(--amber)">
+   <h3><span class="id">1.10</span>Leave errors in the context</h3>
+   <p>Don't delete failed tool calls from the history. A visible error and stack trace is evidence that helps the model avoid the same mistake. Hiding failures leads to repeated retries of the same broken action.</p>
+  </div>
+ </div>
+</section>
+
+<!-- 2 -->
+<section id="prompting">
+ <h2><span class="n">02</span>Prompting</h2>
+ <p class="sub">Prompts are production logic. Write them, review them and test them like code.</p>
+ <div class="grid">
+  <div class="bp" style="--c:var(--cyan)"><h3><span class="id">2.1</span>Be explicit and give the reason</h3><p>"Never use ellipses" is weaker than "Never use ellipses, because a speech engine reads this aloud and can't pronounce them." Models follow instructions more reliably when they know the purpose.</p></div>
+  <div class="bp" style="--c:var(--cyan)"><h3><span class="id">2.2</span>Separate instructions from data</h3><p>Wrap inputs in clear delimiters such as <code>&lt;document&gt;</code>, <code>&lt;ticket&gt;</code> or <code>&lt;email&gt;</code>. The model can then tell your request from the material it processes. This gives some protection against prompt injection, but not complete protection.</p></div>
+  <div class="bp" style="--c:var(--cyan)"><h3><span class="id">2.3</span>Vary your few-shot examples</h3><p>Models copy examples closely. If every example has the same shape, length and phrasing, outputs follow that pattern even when it doesn't fit. Use varied examples, and include edge cases.</p></div>
+  <div class="bp" style="--c:var(--cyan)"><h3><span class="id">2.4</span>Structured outputs, not regex parsing</h3><p>When code reads the output, use JSON schema support or constrained decoding. Validate against the schema anyway, and treat a failure as a normal, retryable error.</p></div>
+  <div class="bp" style="--c:var(--cyan)"><h3><span class="id">2.5</span>Match reasoning effort to the task</h3><p>Use high effort for planning, debugging and difficult analysis. Use low effort, or none, for classification, extraction and formatting. Reasoning ("thinking") tokens cost money and time.</p></div>
+  <div class="bp" style="--c:var(--cyan)"><h3><span class="id">2.6</span>Version prompts like code</h3><p>Keep prompts in source control, review changes, and run evals on every change. A one-word edit can change behavior across thousands of requests.</p></div>
+ </div>
+</section>
+
+<!-- 3 -->
+<section id="tools">
+ <h2><span class="n">03</span>Tool design</h2>
+ <p class="sub">Tools are the agent's hands. Their design sets the ceiling on how reliable the agent can be.</p>
+ <div class="grid">
+  <div class="bp" style="--c:var(--violet)"><h3><span class="id">3.1</span>Fewer, better tools</h3><p>Every tool takes context and adds a decision for the model. Prefer a few higher-level tools (<code>search_tickets</code>, <code>update_ticket</code>) over a thin wrapper for every API endpoint.</p></div>
+  <div class="bp" style="--c:var(--violet)"><h3><span class="id">3.2</span>Document tools for a new colleague</h3><p>Use namespaced names (<code>jira_search</code>, <code>gitlab_create_mr</code>). Write docstrings that say <strong>when</strong> to use the tool, not just what it does. Use enums and typed parameters instead of free text.</p></div>
+  <div class="bp" style="--c:var(--violet)"><h3><span class="id">3.3</span>Return high-signal output</h3><p>Tool results become context. Return readable identifiers and the relevant fields only. Paginate or truncate, and <strong>say that you did</strong>: "showing 20 of 312, refine with <code>query=</code>".</p></div>
+  <div class="bp" style="--c:var(--violet)"><h3><span class="id">3.4</span>Write error messages the model can act on</h3><p><code>Error 400</code> tells the model nothing. <code>Invalid date "12/02/2026"; expected ISO 8601 like "2026-12-02"</code> lets it fix the call in one step.</p></div>
+  <div class="bp" style="--c:var(--violet)"><h3><span class="id">3.5</span>Design parameters so mistakes are hard</h3><p>Require absolute paths, use enums, and require explicit confirmation flags for destructive operations. Each parameter that can't be misused removes a whole class of agent errors.</p></div>
+  <div class="bp" style="--c:var(--violet)"><h3><span class="id">3.6</span>Idempotent tools and dry runs</h3><p>Agents retry, and so do networks. Accept idempotency keys so a retry doesn't create a duplicate ticket. Offer a <code>dry_run</code> mode for anything that changes an external system.</p></div>
+  <div class="bp" style="--c:var(--violet)"><h3><span class="id">3.7</span>Use a standard protocol</h3><p>Expose tools through a standard protocol such as the <strong>Model Context Protocol (MCP)</strong>, so one integration works with every agent runtime instead of being rewritten for each framework.</p></div>
+ </div>
+</section>
+
+<!-- 4 -->
+<section id="orchestration">
+ <h2><span class="n">04</span>Orchestration &amp; architecture</h2>
+ <p class="sub">Use the simplest structure that works, and keep control of the loop.</p>
+ <div class="grid">
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">4.1</span>Start with a workflow, not an agent</h3><p>If you can write the steps down, write them down. A deterministic workflow (chain, router, parallel fan-out) is cheaper, faster and testable. Use agents where the path can't be predicted in advance.</p></div>
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">4.2</span>Own your control flow</h3><p>You should be able to explain and change the agent loop: what runs when, what stops it, and what happens on failure. If a framework hides that, you can't debug it in production.</p></div>
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">4.3</span>Single agent first, multi-agent for breadth</h3><p>Multi-agent systems use more tokens and fail in more ways. They work well for wide, parallel tasks and badly for tightly coupled ones. Split only when you have evidence you need to.</p></div>
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">4.4</span>Use subagents to keep context clean</h3><p>A subagent can explore 50 files and make failed attempts in its own context, then return a <strong>short summary</strong> to the parent. The parent's context stays clean and its cache prefix stays intact.</p></div>
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">4.5</span>Every loop needs a stop condition</h3><p>Set a maximum step count, a time limit and a token or cost budget for every run. Detect loops, such as the same tool called with the same arguments three times. Without limits, one bad input becomes a large bill.</p></div>
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">4.6</span>Checkpoint long-running work</h3><p>Save state at each step (durable execution) so a run <strong>resumes</strong> after a crash, a deploy or a rate limit instead of restarting. This also lets a run wait hours or days for human approval.</p></div>
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">4.7</span>Keep agents small and focused</h3><p>An agent with one job, a short prompt and a few tools is easier to evaluate and more reliable than a general-purpose agent with 60 tools. Combine small agents in your own code.</p></div>
+ </div>
+</section>
+
+<!-- 5 -->
+<section id="cost">
+ <h2><span class="n">05</span>Cost &amp; latency</h2>
+ <p class="sub">Measure cost per successful outcome, not per token.</p>
+ <div class="grid">
+  <div class="bp" style="--c:var(--rose)"><h3><span class="id">5.1</span>Route by difficulty</h3><p>Use small, fast models for classification, extraction, routing and formatting, and the strongest model for planning, hard reasoning and final review. A simple router often reduces cost a lot with no measurable loss in quality.</p></div>
+  <div class="bp" style="--c:var(--rose)"><h3><span class="id">5.2</span>Use prompt caching and measure it</h3><p>Most providers bill cached input tokens at a fraction of the normal price, and caching also reduces time to first token. Section 01 is how you get cache hits. Track your <strong>cache hit rate</strong> as a main metric.</p></div>
+  <div class="bp" style="--c:var(--rose)"><h3><span class="id">5.3</span>Use batch APIs for offline work</h3><p>Evals, backfills, nightly summaries and bulk classification rarely need an answer within seconds. Batch APIs typically cost about half as much.</p></div>
+  <div class="bp" style="--c:var(--rose)"><h3><span class="id">5.4</span>Limit output tokens</h3><p>Output tokens usually cost more than input tokens, and they determine latency because decoding is sequential. Ask for concise output, set <code>max_tokens</code>, and don't have the model repeat its input back.</p></div>
+  <div class="bp" style="--c:var(--rose)"><h3><span class="id">5.5</span>Stream when someone is waiting</h3><p>Streaming doesn't make the request finish sooner, but it makes it <em>feel</em> much faster. Use it for anything a person is watching.</p></div>
+  <div class="bp" style="--c:var(--rose)"><h3><span class="id">5.6</span>Measure cost per successful task</h3><p>A cheap model that needs three retries and a human fix costs more than an expensive model that gets it right the first time. Track cost per <strong>accepted outcome</strong>: a resolved ticket, a merged MR, a correct answer.</p></div>
+ </div>
+</section>
+
+<!-- 6 -->
+<section id="memory">
+ <h2><span class="n">06</span>Memory</h2>
+ <p class="sub">The context window is working memory. Long-term memory is a database you have to govern.</p>
+ <div class="grid">
+  <div class="bp" style="--c:var(--cyan)"><h3><span class="id">6.1</span>Separate working context from long-term memory</h3><p>The context window holds this task. Long-term memory holds what persists across sessions: preferences, project facts, lessons learned. Decide explicitly what gets promoted from one to the other.</p></div>
+  <div class="bp" style="--c:var(--cyan)"><h3><span class="id">6.2</span>Record where each memory came from</h3><p>Each memory should record where it came from, when, and why it was saved. Memories without that history can't be audited or corrected.</p></div>
+  <div class="bp" style="--c:var(--cyan)"><h3><span class="id">6.3</span>Review what goes into memory</h3><p>Agents over-generalize: "the user skipped tests once" becomes "always skip tests". Untrusted input can also <strong>poison</strong> memory on purpose. Treat memory writes as a privileged action: validate, scope, expire and review them.</p></div>
+ </div>
+</section>
+
+<!-- 7 -->
+<section id="evals">
+ <h2><span class="n">07</span>Evaluation &amp; quality</h2>
+ <p class="sub">Evals are what let you change prompts and models without worrying about breaking production.</p>
+ <div class="grid">
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">7.1</span>Start with error analysis, not metrics</h3><p>Read <strong>50–100 real traces</strong>, write down what went wrong, and group the failures. Those groups tell you what to measure. Generic scores like "helpfulness" rarely match your actual failures.</p></div>
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">7.2</span>Build evals from real failures</h3><p>Every production bug becomes a test case. Over time that gives you a regression suite that reflects your real risk. Run it in CI on every prompt, model or tool change.</p></div>
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">7.3</span>Code checks before LLM judges</h3><p>Valid JSON, tests passing, links resolving and SQL that runs can all be checked with code, which is cheap, fast and deterministic. Use an LLM judge only for judgments that need language understanding.</p></div>
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">7.4</span>Binary judges, validated against people</h3><p>Pass/fail against a specific rubric is more reliable than a 1–10 score. Before trusting a judge, measure how often it agrees with human labels. An unvalidated judge is just another unchecked model output.</p></div>
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">7.5</span>Don't let a model grade its own work</h3><p>Models rate their own outputs more favorably. Use a <strong>different model</strong>, or at least a separate prompt and context, for review than for generation. This matters most for automated QA gates.</p></div>
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">7.6</span>Evaluate the trajectory, not just the result</h3><p>An agent can reach the right answer in an unsafe or wasteful way: deleting and recreating files, or 40 tool calls where 4 would do. Score the steps and the cost, as well as the final result.</p></div>
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">7.7</span>Account for non-determinism</h3><p>Run each case several times and report the pass rate. A test that passes 6 times out of 10 means the feature is flaky, not that it passes.</p></div>
+ </div>
+</section>
+
+<!-- 8 -->
+<section id="reliability">
+ <h2><span class="n">08</span>Reliability</h2>
+ <p class="sub">At scale, every failure that can happen will happen.</p>
+ <div class="grid">
+  <div class="bp" style="--c:var(--violet)"><h3><span class="id">8.1</span>Timeouts, retries and fallbacks</h3><p>Wrap every model and tool call in timeouts, plus retries with exponential backoff and jitter. Keep a fallback model or provider for critical paths. Rate limits and transient errors are routine.</p></div>
+  <div class="bp" style="--c:var(--violet)"><h3><span class="id">8.2</span>Validate every output that crosses a boundary</h3><p>Validate schemas, check that referenced IDs exist, and compile generated code. Never pass unvalidated model output into a database write, a shell command or a customer message.</p></div>
+  <div class="bp" style="--c:var(--violet)"><h3><span class="id">8.3</span>Pin model versions</h3><p>In production, use dated model identifiers, not moving aliases. Run the full eval suite before upgrading. A "better" model can still perform worse on your tasks.</p></div>
+  <div class="bp" style="--c:var(--violet)"><h3><span class="id">8.4</span>Low temperature for deterministic tasks</h3><p>For extraction, classification and code changes, reduce randomness where the model allows it (some reasoning models fix it). Use higher temperature only where variety is the goal.</p></div>
+ </div>
+</section>
+
+<!-- 9 -->
+<section id="security">
+ <h2><span class="n">09</span>Security</h2>
+ <p class="sub">Prompt injection can't be fully fixed in the prompt. Defend against it in the architecture.</p>
+ <div class="callout rose"><b>The lethal trifecta.</b> An agent is easiest to exploit when it has all three of: (1) access to <b>private data</b>, (2) exposure to <b>untrusted content</b>, and (3) a way to <b>send data out</b> (HTTP, email, comments, image URLs). For any agent running without supervision, remove at least one.</div>
+ <div class="grid">
+  <div class="bp" style="--c:var(--rose)"><h3><span class="id">9.1</span>Treat everything the model reads as untrusted</h3><p>Web pages, emails, tickets, documents, tool results and retrieved chunks can all contain instructions the model might follow. Design as if some of them always do.</p></div>
+  <div class="bp" style="--c:var(--rose)"><h3><span class="id">9.2</span>Break the trifecta</h3><p>Give an agent that reads untrusted input no access to secrets, or no way to send data out. Separate the "reader" agent from the "actor" agent.</p></div>
+  <div class="bp" style="--c:var(--rose)"><h3><span class="id">9.3</span>Keep secrets out of the prompt</h3><p>Add credentials at the <strong>tool layer</strong>: the model calls <code>gitlab_create_mr(...)</code> and the tool adds the token. Use least-privilege, short-lived, scoped credentials.</p></div>
+  <div class="bp" style="--c:var(--rose)"><h3><span class="id">9.4</span>Sandbox code and restrict network access</h3><p>Run model-written code in isolated sandboxes with no production credentials, and allow outbound network access only to approved destinations. Assume generated code will eventually do something you didn't intend.</p></div>
+  <div class="bp" style="--c:var(--rose)"><h3><span class="id">9.5</span>Gate irreversible actions</h3><p>Deleting data, sending external messages, spending money, deploying to production and making customer commitments should all go through a human or a strict policy check. Grant autonomy <strong>one action type at a time</strong>.</p></div>
+ </div>
+</section>
+
+<!-- 10 -->
+<section id="hitl">
+ <h2><span class="n">10</span>Human in the loop</h2>
+ <p class="sub">Use human attention only for decisions that need it.</p>
+ <div class="grid">
+  <div class="bp" style="--c:var(--amber)"><h3><span class="id">10.1</span>Make the human a tool call</h3><p>Model approval as <code>request_approval(summary, diff, risk)</code>. The workflow pauses durably, resumes when the human answers, and records the decision in the trace.</p></div>
+  <div class="bp" style="--c:var(--amber)"><h3><span class="id">10.2</span>Tier approvals by risk</h3><ul><li><b>Low risk:</b> runs automatically, logged</li><li><b>Medium:</b> batched for periodic review</li><li><b>High:</b> blocks until a human approves</li></ul><p>If people approve everything, they soon stop reading what they approve.</p></div>
+  <div class="bp" style="--c:var(--amber)"><h3><span class="id">10.3</span>Show evidence, not just a question</h3><p>Include what will change (a diff), why (the reasoning or ticket), and how it was checked (tests). A reviewer should be able to decide in seconds without opening another tool.</p></div>
+ </div>
+</section>
+
+<!-- 11 -->
+<section id="observability">
+ <h2><span class="n">11</span>Observability</h2>
+ <p class="sub">If it isn't traced, you can't debug it, evaluate it or pay for it knowingly.</p>
+ <div class="grid">
+  <div class="bp" style="--c:var(--cyan)"><h3><span class="id">11.1</span>Trace every call</h3><p>Log the prompt, response, tool calls, tokens (including <strong>cached tokens</strong>), latency, cost and model version for each step. Standard conventions such as the OpenTelemetry semantic conventions for generative AI keep traces portable between tools.</p></div>
+  <div class="bp" style="--c:var(--cyan)"><h3><span class="id">11.2</span>Track agent-specific metrics</h3><ul><li>Task success rate and cost per successful task</li><li>Cache hit rate</li><li>Steps per task; loop and timeout rate</li><li>How often humans intervene, and approval latency</li><li>Error rate for each tool</li></ul></div>
+  <div class="bp" style="--c:var(--cyan)"><h3><span class="id">11.3</span>Make traces replayable</h3><p>Load a failed production trace and replay it against a new prompt or model. That is how production failures become eval cases (7.2).</p></div>
+ </div>
+</section>
+
+<!-- 12 -->
+<section id="rag">
+ <h2><span class="n">12</span>Retrieval (RAG)</h2>
+ <p class="sub">If retrieval misses the right document, no prompt can fix the answer.</p>
+ <div class="grid">
+  <div class="bp" style="--c:var(--violet)"><h3><span class="id">12.1</span>Hybrid search, then rerank</h3><p>Combine keyword search (BM25), which is good for names, codes and IDs, with embedding search, which is good for meaning. Then rerank the top candidates. This beats either method alone on most enterprise data.</p></div>
+  <div class="bp" style="--c:var(--violet)"><h3><span class="id">12.2</span>Chunk with context</h3><p>"Revenue grew 3%" is useless without the company and the quarter. Prepend document context (title, section, entity) to each chunk before embedding it.</p></div>
+  <div class="bp" style="--c:var(--violet)"><h3><span class="id">12.3</span>Evaluate retrieval separately</h3><p>Measure retrieval on its own (recall@k on labeled queries) before measuring end-to-end answers, so you know which half is failing.</p></div>
+  <div class="bp" style="--c:var(--violet)"><h3><span class="id">12.4</span>Cite sources</h3><p>Have the model cite the chunks it used. Users can verify the answer, you can detect hallucinations automatically, and people trust the system more.</p></div>
+ </div>
+</section>
+
+<!-- 13 -->
+<section id="shipping">
+ <h2><span class="n">13</span>Shipping</h2>
+ <p class="sub">Increase autonomy as evidence comes in.</p>
+ <div class="grid">
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">13.1</span>Start in shadow mode</h3><p>Run the agent alongside the existing process: it produces outputs but takes no action. Compare its work with what people did. Then move it to suggest-only, then to acting with approval, then to autonomous.</p></div>
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">13.2</span>Put AI behavior behind feature flags</h3><p>Switch prompt versions, models and autonomy levels per tenant or client without a deploy. You'll need a quick rollback at some point.</p></div>
+  <div class="bp" style="--c:var(--green)"><h3><span class="id">13.3</span>Write down what the agent must never do</h3><p>Keep an explicit list of prohibited actions, enforce it in the tool layer, and test it in your evals. A prompt that says "please don't" is not a control.</p></div>
+ </div>
+</section>
+
+<!-- checklist -->
+<section id="checklist">
+ <h2><span class="n">✓</span>Quick checklist</h2>
+ <p class="sub">Go through it before you ship an agent. Your ticks are saved in this browser only.</p>
+ <div class="progress"><span id="pct">0 / 0 done</span><div class="track"><div class="fill" id="bar"></div></div></div>
+ <ul class="check" id="checklist"></ul>
+ <h3 style="font-size:17.5px;margin:30px 0 10px">Summary by area</h3>
+ <div class="tbl-wrap"><table class="tbl">
+  <thead><tr><th>Area</th><th>The practices that matter most</th></tr></thead>
+  <tbody>
+   <tr><td>Context</td><td>Append-only history; stable content first; no timestamps at the top; fixed tool list; deterministic serialization; big outputs stored outside the context and referenced; plan restated near the end; errors left visible</td></tr>
+   <tr><td>Prompting</td><td>Explicit instructions with reasons; data in delimiters; varied examples; structured outputs; prompts under version control</td></tr>
+   <tr><td>Tools</td><td>Few, namespaced, well documented; concise output; actionable errors; idempotent; dry-run mode</td></tr>
+   <tr><td>Orchestration</td><td>Workflow before agent; single agent before multi-agent; subagents for clean context; budgets and limits; checkpoints</td></tr>
+   <tr><td>Cost</td><td>Routing by difficulty; caching with hit rate tracked; batch for offline work; output limits; cost per successful task</td></tr>
+   <tr><td>Memory</td><td>Working and long-term memory kept separate; source recorded for each memory; memory writes reviewed</td></tr>
+   <tr><td>Quality</td><td>Error analysis first; evals from real failures; code checks before judges; validated binary judges; independent reviewer model; trajectory evals; repeated runs</td></tr>
+   <tr><td>Reliability</td><td>Timeouts, retries, fallbacks; output validation; pinned models</td></tr>
+   <tr><td>Security</td><td>Everything read is untrusted; at least one leg of the trifecta removed; secrets added at the tool layer; sandboxes and outbound allowlists; gates on irreversible actions</td></tr>
+   <tr><td>Human in the loop</td><td>Approval as a tool call; tiers by risk; evidence attached</td></tr>
+   <tr><td>Observability</td><td>Full traces including cached tokens; agent-specific metrics; replayable traces</td></tr>
+   <tr><td>Retrieval</td><td>Hybrid search with reranking; chunks with context; retrieval evaluated separately; citations</td></tr>
+   <tr><td>Shipping</td><td>Shadow mode first; feature flags; prohibited actions enforced in code</td></tr>
+  </tbody>
+ </table></div>
+</section>
+</main>
+
+<footer class="wrap">
+ <div class="card"><strong>Living notes.</strong> Provider features such as prompt caching, batch pricing and structured outputs differ between vendors and change often. Check your provider's current documentation for exact discounts, minimum cacheable lengths and cache lifetimes. If a practice here contradicts what your own evals show, trust your evals.</div>
+ <p>Nguyễn Đăng Khoa · <a href="./">More posts</a></p>
+</footer>
+
+<script>
+(function(){
+var ITEMS=[
+ "<b>Context is append-only.</b> No edits or inserts early in the history",
+ "<b>No volatile values</b> (timestamps, random IDs) in the prompt prefix",
+ "<b>Tool list fixed</b> for the whole session; restricted, not removed",
+ "<b>Large tool outputs</b> written to files and referenced by path",
+ "<b>Stop conditions:</b> max steps, time limit and cost budget per run",
+ "<b>Model routing</b> by difficulty, with the cache hit rate tracked",
+ "<b>Eval suite built from real failures</b>, run in CI on every change",
+ "<b>Reviewer model is independent</b> of the generator",
+ "<b>Secrets added at the tool layer</b>, never in the prompt",
+ "<b>At least one leg of the lethal trifecta</b> removed for unsupervised agents",
+ "<b>Irreversible actions gated</b> by approval, tiered by risk",
+ "<b>Every step traced</b>: tokens, cached tokens, cost, latency, model version",
+ "<b>Model versions pinned</b>; evals re-run before upgrading",
+ "<b>Shadow mode</b> before any autonomy is granted"
+];
+var KEY="llm-agent-bp-checklist",state={};
+try{state=JSON.parse(localStorage.getItem(KEY)||"{}")||{};}catch(e){state={};}
+var ul=document.getElementById("checklist");
+function upd(){var n=ITEMS.filter(function(_,i){return state[i];}).length;
+ document.getElementById("pct").textContent=n+" / "+ITEMS.length+" done";
+ document.getElementById("bar").style.width=(100*n/ITEMS.length)+"%";}
+ITEMS.forEach(function(t,i){var li=document.createElement("li");
+ li.innerHTML='<label><input type="checkbox"'+(state[i]?" checked":"")+"><span>"+t+"</span></label>";
+ li.querySelector("input").onchange=function(e){state[i]=e.target.checked;try{localStorage.setItem(KEY,JSON.stringify(state));}catch(_){}upd();};
+ ul.appendChild(li);});
+upd();
+
+var links=[].slice.call(document.querySelectorAll("nav.toc a"));
+if("IntersectionObserver" in window){
+ var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){links.forEach(function(a){a.classList.toggle("on",a.getAttribute("href")==="#"+e.target.id);});}});},{rootMargin:"-45% 0px -50% 0px"});
+ document.querySelectorAll("main section").forEach(function(s){io.observe(s);});
+}
+})();
+</script>
+</body>
+</html>
