@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sudoku Kids</title>
+<style>
+:root{--bg:#f1f6ff;--ink:#0e2042;--muted:#5b6b8c;--blue:#2563eb;--bl:#dbeafe;--grn:#059669;--gl:#d1fae5;--amb:#d97706;--al:#fef3c7;--red:#dc2626;--rl:#fee2e2;--card:#fff;--line:#c9d6ee;--thick:#1e3a8a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Nunito","Segoe UI",system-ui,-apple-system,sans-serif;font-size:17px;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.wrap{max-width:560px;margin:0 auto;padding:10px 12px 40px}
+header{display:flex;align-items:center;gap:10px;margin:4px 0 8px}
+header h1{font-size:26px;margin:0;flex:1}
+button{font-family:inherit;cursor:pointer;color:inherit}
+.icon{width:42px;height:42px;border-radius:12px;border:2px solid var(--line);background:#fff;font-size:20px;font-weight:800}
+.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+.mode{border:2px solid var(--line);background:#fff;border-radius:14px;padding:6px 2px;font-weight:800;font-size:14px;line-height:1.15;text-align:center}
+.mode b{display:block;font-size:17px}
+.mode .st{display:block;font-size:12px;color:#d1d5db;letter-spacing:1px}
+.mode .st i{font-style:normal;color:#f59e0b}
+.mode.on{border-color:var(--blue);background:var(--bl);box-shadow:0 2px 0 var(--blue)}
+.stats{display:flex;justify-content:space-between;font-weight:800;color:var(--muted);font-size:15px;margin:2px 4px 6px}
+.say{min-height:52px;background:#fff;border:2px solid var(--line);border-radius:14px;padding:6px 12px;display:flex;gap:8px;align-items:center;font-weight:700;font-size:15px;line-height:1.3;margin-bottom:8px}
+.say .o{font-size:26px}
+.say.bad{border-color:#fca5a5;background:var(--rl)}
+.say.good{border-color:#6ee7b7;background:var(--gl)}
+.say.hint{border-color:#fcd34d;background:var(--al)}
+.bwrap{container-type:inline-size;width:100%}
+.board{display:grid;border:4px solid var(--thick);border-radius:12px;overflow:hidden;background:#fff;width:100%;aspect-ratio:1;font-size:calc(100cqw / var(--n) * .52)}
+.cell{font-size:inherit;font-family:inherit;color:inherit;position:relative;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);background:#fff;font-weight:800;line-height:1;cursor:pointer;min-width:0;min-height:0;padding:0}
+.cell.rr{border-right:3px solid var(--thick)}
+.cell.bb{border-bottom:3px solid var(--thick)}
+.cell.given{background:#e8efff;color:var(--ink)}
+.cell.user{color:var(--blue)}
+.cell.peer{background:#eef4ff}
+.cell.given.peer{background:#dde7ff}
+.cell.same{background:#c7f4de!important}
+.cell.hlu{background:#fff3c4!important}
+.cell.sel{background:#fde68a!important;outline:3px solid var(--amb);outline-offset:-3px;z-index:1}
+.cell.tgt{outline:4px solid var(--pink,#db2777);outline-offset:-4px;animation:pulse 1s infinite;z-index:2}
+.cell.bad{color:var(--red);background:var(--rl)!important}
+.cell.shake{animation:shake .35s}
+.cell.win{animation:winw .6s both}
+@keyframes pulse{50%{outline-color:#f9a8d4}}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+@keyframes winw{0%{transform:scale(1)}50%{transform:scale(1.15);background:#a7f3d0}100%{transform:scale(1)}}
+.notes{position:absolute;inset:2px;display:grid;font-size:.34em;font-weight:700;color:#64748b;align-items:center;justify-items:center}
+.pad{display:grid;gap:6px;margin:10px 0 6px}
+.pad button{position:relative;border:2px solid var(--blue);background:#fff;border-radius:14px;font-size:28px;font-weight:800;color:var(--blue);padding:8px 0;box-shadow:0 3px 0 #93b4f5}
+.pad button:active{transform:translateY(2px);box-shadow:0 1px 0 #93b4f5}
+.pad button small{position:absolute;top:2px;right:6px;font-size:11px;color:var(--muted);font-weight:800}
+.pad button.full{opacity:.35}
+.tools{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.tool{border:2px solid var(--line);background:#fff;border-radius:14px;padding:6px 2px;font-weight:800;font-size:12px;line-height:1.2}
+.tool span{display:block;font-size:21px}
+.tool.on{background:var(--al);border-color:var(--amb)}
+.tool.hint{border-color:#f59e0b}
+.opts{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:12px;font-weight:700;font-size:14px;color:var(--muted)}
+.opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.opts input{width:20px;height:20px;accent-color:var(--blue)}
+.modal{position:fixed;inset:0;background:rgba(14,32,66,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.modal.show{display:flex}
+.card{background:#fff;border-radius:22px;padding:20px;max-width:420px;width:100%;max-height:92vh;overflow:auto;text-align:center}
+.card h2{margin:0 0 6px;font-size:26px}
+.stars{font-size:46px;letter-spacing:4px;color:#f59e0b}
+.stars .o{color:#d1d5db}
+.card p{margin:6px 0}
+.btn{font-weight:800;font-size:18px;border:0;border-radius:14px;padding:11px 20px;background:var(--blue);color:#fff;box-shadow:0 3px 0 #1e40af;margin:4px}
+.btn.g{background:var(--grn);box-shadow:0 3px 0 #047857}
+.btn.w{background:#fff;color:var(--blue);border:2px solid var(--blue);box-shadow:none}
+.demo{display:grid;grid-template-columns:repeat(4,1fr);width:150px;margin:10px auto;border:3px solid var(--thick);font-size:22px;font-weight:800}
+.demo div{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);background:#fff}
+.demo div.r{border-right:3px solid var(--thick)}.demo div.b{border-bottom:3px solid var(--thick)}
+.demo div.h{background:#fde68a}
+.how{text-align:left;font-size:16px}
+.how li{margin:4px 0}
+.row3{display:flex;gap:6px;justify-content:center;margin:6px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🧩 Sudoku Kids</h1>
+    <button class="icon" id="bHow" aria-label="How to play">?</button>
+  </header>
+  <div class="modes" id="modes"></div>
+  <div class="stats"><span id="sTime">⏱ 0:00</span><span id="sMis">❌ 0</span><span id="sHint">💡 0</span></div>
+  <div class="say" id="say"><span class="o">🦉</span><span id="sayT">Tap an empty square, then tap a picture below.</span></div>
+  <div class="bwrap"><div class="board" id="board"></div></div>
+  <div class="pad" id="pad"></div>
+  <div class="tools">
+    <button class="tool" id="tNotes"><span>✏️</span>Notes</button>
+    <button class="tool" id="tErase"><span>🧽</span>Erase</button>
+    <button class="tool" id="tUndo"><span>↩️</span>Undo</button>
+    <button class="tool hint" id="tHint"><span>💡</span>Hint</button>
+    <button class="tool" id="tNew"><span>🔄</span>New</button>
+  </div>
+  <div class="opts">
+    <label><input type="checkbox" id="oPics"> Pictures</label>
+    <label><input type="checkbox" id="oInst"> Show mistakes right away</label>
+  </div>
+</div>
+
+<div class="modal" id="mWin"><div class="card">
+  <div class="stars" id="wStars"></div>
+  <h2 id="wTitle">You did it!</h2>
+  <p id="wInfo"></p>
+  <p id="wLearn" style="font-size:15px;color:var(--muted)"></p>
+  <button class="btn g" id="wNext">Next challenge ▶</button>
+  <button class="btn w" id="wAgain">Play again</button>
+</div></div>
+
+<div class="modal" id="mHow"><div class="card">
+  <h2>How to play</h2>
+  <ul class="how">
+    <li>Fill every empty square.</li>
+    <li>Each <b>row</b> ↔, each <b>column</b> ↕ and each <b>box</b> (thick lines) must have every number/picture <b>exactly once</b>.</li>
+    <li>No guessing needed! Always look for a square where only one picture fits.</li>
+  </ul>
+  <div class="demo" id="demo"></div>
+  <div class="row3">
+    <button class="btn w" data-d="row" style="padding:6px 12px;font-size:15px">Row</button>
+    <button class="btn w" data-d="col" style="padding:6px 12px;font-size:15px">Column</button>
+    <button class="btn w" data-d="box" style="padding:6px 12px;font-size:15px">Box</button>
+  </div>
+  <p style="font-size:14px;color:var(--muted)">Stuck? Press 💡 — it asks a question first, then helps a little more each tap.</p>
+  <button class="btn g" id="hOk">Let's play!</button>
+</div></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const SYM=['🐶','🐱','🐰','🐸','🐼','🦊'];
+const MODES=[{k:'4e',n:4,l:'easy',t:'4×4',lv:'Easy'},{k:'4m',n:4,l:'medium',t:'4×4',lv:'Medium'},{k:'6e',n:6,l:'easy',t:'6×6',lv:'Easy'},{k:'6m',n:6,l:'medium',t:'6×6',lv:'Medium'}];
+let ST={mode:'4e',pics:true,inst:true,best:{},seen:false};
+try{Object.assign(ST,JSON.parse(localStorage.getItem('sudoku-kids-v1')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('sudoku-kids-v1',JSON.stringify(ST))}catch(e){}};
+
+/* ---------- config / solver ---------- */
+function buildCfg(n,br,bc){
+  const boxOf=i=>Math.floor(Math.floor(i/n)/br)*(n/bc)+Math.floor((i%n)/bc);
+  const units=[];
+  for(let r=0;r<n;r++)units.push({t:'row',cells:Array.from({length:n},(_,c)=>r*n+c)});
+  for(let c=0;c<n;c++)units.push({t:'column',cells:Array.from({length:n},(_,r)=>r*n+c)});
+  for(let b=0;b<n;b++){const cells=[];for(let i=0;i<n*n;i++)if(boxOf(i)===b)cells.push(i);units.push({t:'box',cells})}
+  const unitsOf=Array.from({length:n*n},()=>[]);units.forEach((u,k)=>u.cells.forEach(i=>unitsOf[i].push(k)));
+  const peers=unitsOf.map((us,i)=>{const s=new Set();us.forEach(k=>units[k].cells.forEach(j=>{if(j!==i)s.add(j)}));return[...s]});
+  return{n,br,bc,N:n*n,units,unitsOf,peers};
+}
+const CFG={4:buildCfg(4,2,2),6:buildCfg(6,2,3)};
+const pc=m=>{let c=0;while(m){m&=m-1;c++}return c};
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function cand(cfg,g,i){let m=(1<<cfg.n)-1;for(const p of cfg.peers[i])if(g[p])m&=~(1<<(g[p]-1));return m}
+function countSol(cfg,g,limit){
+  let cnt=0;const a=g.slice();
+  (function rec(){
+    if(cnt>=limit)return;
+    let best=-1,bm=0,bcn=99;
+    for(let i=0;i<cfg.N;i++)if(!a[i]){const m=cand(cfg,a,i),c=pc(m);if(c<bcn){bcn=c;best=i;bm=m;if(c<=1)break}}
+    if(best<0){cnt++;return}
+    if(bcn===0)return;
+    for(let d=1;d<=cfg.n;d++)if(bm&(1<<(d-1))){a[best]=d;rec();if(cnt>=limit)break}
+    a[best]=0;
+  })();
+  return cnt;
+}
+function genSolution(cfg){
+  const g=Array(cfg.N).fill(0);
+  (function rec(i){
+    if(i===cfg.N)return true;
+    const m=cand(cfg,g,i);
+    for(const d of shuffle([...Array(cfg.n).keys()].map(x=>x+1)))if(m&(1<<(d-1))){g[i]=d;if(rec(i+1))return true}
+    g[i]=0;return false;
+  })(0);
+  return g;
+}
+/* can the puzzle be solved with singles only? (hidden=false → naked singles only) */
+function singles(cfg,g0,hidden){
+  const g=g0.slice();let prog=true;
+  while(prog){
+    prog=false;
+    for(let i=0;i<cfg.N;i++)if(!g[i]){const m=cand(cfg,g,i);if(!m)return false;if(!(m&(m-1))){g[i]=Math.log2(m)+1;prog=true}}
+    if(hidden)for(const u of cfg.units)for(let d=1;d<=cfg.n;d++){
+      if(u.cells.some(i=>g[i]===d))continue;
+      const spots=u.cells.filter(i=>!g[i]&&(cand(cfg,g,i)&(1<<(d-1))));
+      if(spots.length===0)return false;
+      if(spots.length===1){g[spots[0]]=d;prog=true}
+    }
+  }
+  return g.every(v=>v);
+}
+function makePuzzle(cfg,level){
+  const target=cfg.n===4?(level==='easy'?9:6):(level==='easy'?23:17);
+  const hidden=level!=='easy';
+  let best=null;
+  for(let att=0;att<40;att++){
+    const sol=genSolution(cfg),p=sol.slice();let givens=cfg.N;
+    for(const i of shuffle([...Array(cfg.N).keys()])){
+      if(givens<=target)break;
+      const v=p[i];p[i]=0;
+      if(countSol(cfg,p,2)===1&&singles(cfg,p,hidden))givens--;else p[i]=v;
+    }
+    if(!best||givens<best.givens)best={sol,p:p.slice(),givens};
+    if(givens<=target)break;
+  }
+  return best;
+}
+
+/* ---------- game state ---------- */
+let G=null,timer=null,winT=null;
+const sym=v=>ST.pics?SYM[v-1]:String(v);
+function newGame(modeKey){
+  clearTimeout(winT);$('#mWin').classList.remove('show');
+  if(modeKey)ST.mode=modeKey;save();
+  const M=MODES.find(m=>m.k===ST.mode),cfg=CFG[M.n],pz=makePuzzle(cfg,M.l);
+  G={M,cfg,sol:pz.sol,given:pz.p.map(v=>!!v),cur:pz.p.slice(),notes:Array(cfg.N).fill(0),sel:-1,hints:0,mis:0,secs:0,done:false,undo:[],hint:null,notesMode:false,flash:-1};
+  say('Tap an empty square, then tap a '+(ST.pics?'picture':'number')+' below.','');
+  clearInterval(timer);timer=setInterval(()=>{if(G&&!G.done&&!document.hidden){G.secs++;stats()}},1000);
+  buildBoard();buildPad();drawModes();render();
+}
+function say(t,cls){const s=$('#say');s.className='say '+(cls||'');$('#sayT').innerHTML=t}
+function stats(){const s=G.secs;$('#sTime').textContent='⏱ '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');$('#sMis').textContent='❌ '+G.mis;$('#sHint').textContent='💡 '+G.hints}
+function drawModes(){
+  $('#modes').innerHTML=MODES.map(m=>{const b=ST.best[m.k]||0;return`<button class="mode ${m.k===ST.mode?'on':''}" data-k="${m.k}"><b>${m.t}</b>${m.lv}<span class="st"><i>${'★'.repeat(b)}</i>${'★'.repeat(3-b)}</span></button>`}).join('');
+}
+function buildBoard(){
+  const n=G.cfg.n,b=$('#board');b.style.gridTemplateColumns=`repeat(${n},1fr)`;b.style.gridTemplateRows=`repeat(${n},1fr)`;b.style.setProperty('--n',n);
+  b.innerHTML=Array.from({length:G.cfg.N},(_,i)=>{const r=Math.floor(i/n),c=i%n;
+    return`<button class="cell${(c+1)%G.cfg.bc===0&&c<n-1?' rr':''}${(r+1)%G.cfg.br===0&&r<n-1?' bb':''}" data-i="${i}" aria-label="square ${r+1},${c+1}"></button>`}).join('');
+}
+function buildPad(){
+  const n=G.cfg.n,p=$('#pad');p.style.gridTemplateColumns=`repeat(${n},1fr)`;
+  p.innerHTML=Array.from({length:n},(_,k)=>`<button data-v="${k+1}"><span class="pv"></span><small></small></button>`).join('');
+}
+function conflict(i){ // is cur[i] equal to a peer?
+  const v=G.cur[i];if(!v)return false;return G.cfg.peers[i].some(p=>G.cur[p]===v);
+}
+function render(){
+  const {cfg,cur,sel,hint}=G,n=cfg.n,cells=$('#board').children;
+  const selV=sel>=0?cur[sel]:0,peerSet=sel>=0?new Set(cfg.peers[sel]):new Set();
+  const hlu=new Set();
+  if(hint){hint.units.forEach(k=>cfg.units[k].cells.forEach(i=>hlu.add(i)))}
+  for(let i=0;i<cfg.N;i++){
+    const el=cells[i],v=cur[i];
+    let cls=el.className.replace(/\b(given|user|peer|same|hlu|sel|tgt|bad)\b/g,'').replace(/\s+/g,' ').trim();
+    if(G.given[i])cls+=' given';else if(v)cls+=' user';
+    if(i===sel)cls+=' sel';else if(peerSet.has(i))cls+=' peer';
+    if(selV&&v===selV&&i!==sel)cls+=' same';
+    if(hlu.has(i))cls+=' hlu';
+    if(hint&&hint.cell===i)cls+=' tgt';
+    if(!G.given[i]&&v&&(conflict(i)||(ST.inst&&v!==G.sol[i])))cls+=' bad';
+    el.className=cls;
+    if(v)el.innerHTML=sym(v);
+    else if(G.notes[i]){
+      const cols=n===4?2:3;let h=`<div class="notes" style="grid-template-columns:repeat(${cols},1fr)">`;
+      for(let d=1;d<=n;d++)h+=`<span>${G.notes[i]&(1<<(d-1))?sym(d):''}</span>`;
+      el.innerHTML=h+'</div>';
+    }else el.innerHTML='';
+  }
+  const cnt=Array(n+1).fill(0);cur.forEach(v=>{if(v)cnt[v]++});
+  [...$('#pad').children].forEach((b,k)=>{b.querySelector('.pv').textContent=sym(k+1);const left=n-cnt[k+1];b.querySelector('small').textContent=left>0?left:'✓';b.classList.toggle('full',left<=0)});
+  $('#tNotes').classList.toggle('on',G.notesMode);
+  stats();
+}
+
+/* ---------- actions ---------- */
+function snap(){G.undo.push({cur:G.cur.slice(),notes:G.notes.slice()});if(G.undo.length>200)G.undo.shift()}
+function select(i){if(G.done)return;G.sel=i;if(G.hint&&G.hint.cell!==i&&G.hint.kind!=='wrong')G.hint=null;render()}
+function placeVal(v){
+  if(G.done||G.sel<0)return say('Tap an empty square first 👆','');
+  const i=G.sel;if(G.given[i])return say('That one is a clue – you can\'t change it.','');
+  if(G.notesMode){if(G.cur[i])return;snap();G.notes[i]^=(1<<(v-1));G.hint=null;render();return}
+  if(G.cur[i]===v)return;
+  snap();G.cur[i]=v;G.notes[i]=0;G.hint=null;
+  G.cfg.peers[i].forEach(p=>{G.notes[p]&=~(1<<(v-1))});
+  const bad=v!==G.sol[i];
+  if(bad){
+    G.mis++;
+    const why=conflict(i);
+    say(why?`There is already a ${sym(v)} in this row, column or box. Look around! 🔍`:`Hmm, ${sym(v)} doesn't fit here. Which pictures are already around this square?`,'bad');
+    const el=$('#board').children[i];el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake');
+  }else{
+    const done=G.cfg.unitsOf[i].map(k=>G.cfg.units[k]).filter(u=>u.cells.every(j=>G.cur[j]&&G.cur[j]===G.sol[j]));
+    say(done.length?`${done[0].t[0].toUpperCase()+done[0].t.slice(1)} complete! ⭐`:['Nice! 👍','Yes! ✨','Good thinking! 🧠','Right! 🎯'][Math.floor(Math.random()*4)],'good');
+  }
+  render();checkWin();
+}
+function erase(){
+  if(G.done||G.sel<0||G.given[G.sel])return;
+  if(!G.cur[G.sel]&&!G.notes[G.sel])return;
+  snap();G.cur[G.sel]=0;G.notes[G.sel]=0;G.hint=null;render();
+}
+function undo(){
+  if(G.done||!G.undo.length)return say('Nothing to undo.','');
+  const s=G.undo.pop();G.cur=s.cur;G.notes=s.notes;G.hint=null;render();
+}
+function checkWin(){
+  if(G.cur.every((v,i)=>v===G.sol[i]))win();
+}
+function win(){
+  G.done=true;clearInterval(timer);
+  const score=G.hints*2+G.mis,stars=score<=2?3:score<=6?2:1;
+  ST.best[G.M.k]=Math.max(ST.best[G.M.k]||0,stars);save();drawModes();
+  [...$('#board').children].forEach((el,i)=>{el.style.animationDelay=(i*40)+'ms';el.classList.add('win')});
+  $('#wStars').innerHTML='★'.repeat(stars)+'<span class="o">'+'★'.repeat(3-stars)+'</span>';
+  $('#wTitle').textContent=['Good job!','Great!','Superstar! 🌟'][stars-1];
+  const t=G.secs;
+  $('#wInfo').innerHTML=`${G.M.t} ${G.M.lv} · ⏱ ${Math.floor(t/60)}:${String(t%60).padStart(2,'0')} · ❌ ${G.mis} · 💡 ${G.hints}`;
+  $('#wLearn').textContent=stars===3?'Every row, column and box has each picture once – you used real logic!':'Tip: look for a square where only ONE picture can fit. That is the secret of Sudoku!';
+  const idx=MODES.findIndex(m=>m.k===ST.mode);
+  $('#wNext').textContent=idx<MODES.length-1?`Next: ${MODES[idx+1].t} ${MODES[idx+1].lv} ▶`:'New puzzle ▶';
+  clearTimeout(winT);winT=setTimeout(()=>$('#mWin').classList.add('show'),900);
+}
+
+/* ---------- hints (Socratic, 3 steps) ---------- */
+function findHint(){
+  const {cfg,cur,sol,sel}=G;
+  for(let i=0;i<cfg.N;i++)if(cur[i]&&cur[i]!==sol[i])return{kind:'wrong',cell:i,units:[]};
+  const nakedAt=i=>{const m=cand(cfg,cur,i);return(m&&!(m&(m-1)))?Math.log2(m)+1:0};
+  const hiddenAt=i=>{ // digit d is the only place in some unit
+    for(const k of cfg.unitsOf[i]){const u=cfg.units[k];
+      for(let d=1;d<=cfg.n;d++){
+        if(u.cells.some(j=>cur[j]===d))continue;
+        const spots=u.cells.filter(j=>!cur[j]&&(cand(cfg,cur,j)&(1<<(d-1))));
+        if(spots.length===1&&spots[0]===i)return{d,k};
+      }}return null};
+  const mkNaked=(i,d)=>({kind:'naked',cell:i,val:d,units:cfg.unitsOf[i],stage:0});
+  const mkHidden=(i,h)=>({kind:'hidden',cell:i,val:h.d,units:[h.k],stage:0});
+  if(sel>=0&&!cur[sel]){const d=nakedAt(sel);if(d)return mkNaked(sel,d);const h=hiddenAt(sel);if(h)return mkHidden(sel,h)}
+  const empties=shuffle([...Array(cfg.N).keys()].filter(i=>!cur[i]));
+  for(const i of empties){const d=nakedAt(i);if(d)return mkNaked(i,d)}
+  for(const i of empties){const h=hiddenAt(i);if(h)return mkHidden(i,h)}
+  const i=empties[0];return{kind:'direct',cell:i,val:sol[i],units:[],stage:0};
+}
+function doHint(){
+  if(G.done)return;
+  if(!G.hint){G.hint=findHint();G.hint.stage=0}
+  const h=G.hint,{cfg,cur}=G;
+  if(h.kind==='wrong'){
+    G.sel=h.cell;say('🔎 Something here is not right. Look at the red square – check its row, column and box. You can erase it with 🧽.','hint');G.hint=null;
+    G.hints++;render();return;
+  }
+  if(h.stage===0){
+    G.hints++;h.stage=1;G.sel=h.cell;
+    if(h.kind==='hidden')say(`💡 Look at the glowing ${cfg.units[h.units[0]].t}. Where can the ${sym(h.val)} go? Try each empty square!`,'hint');
+    else if(h.kind==='naked')say('💡 Look at the pink square and its row, column and box (glowing). Which pictures can it already see?','hint');
+    else say('💡 Look at the pink square. What could go there?','hint');
+  }else if(h.stage===1){
+    h.stage=2;
+    if(h.kind==='hidden')say(`💡 Only ONE empty square in this ${cfg.units[h.units[0]].t} can hold ${sym(h.val)} – the pink one! The other squares already "see" a ${sym(h.val)} in their row, column or box.`,'hint');
+    else if(h.kind==='naked'){
+      const seen=[...new Set(cfg.peers[h.cell].map(p=>cur[p]).filter(Boolean))].sort();
+      say(`💡 This square can see ${seen.map(sym).join(' ')}. So which one is missing?`,'hint');
+    }else say('💡 Think about what is missing in its row.','hint');
+  }else{
+    snap();cur[h.cell]=h.val;G.notes[h.cell]=0;cfg.peers[h.cell].forEach(p=>{G.notes[p]&=~(1<<(h.val-1))});
+    G.sel=h.cell;G.hint=null;
+    say(`✅ ${sym(h.val)} goes here. Next time you can find it yourself!`,'good');
+    render();checkWin();return;
+  }
+  render();
+}
+
+/* ---------- events ---------- */
+$('#board').addEventListener('click',e=>{const c=e.target.closest('.cell');if(c)select(+c.dataset.i)});
+$('#pad').addEventListener('click',e=>{const b=e.target.closest('button');if(b)placeVal(+b.dataset.v)});
+$('#modes').addEventListener('click',e=>{const b=e.target.closest('.mode');if(b){newGame(b.dataset.k);drawModes()}});
+$('#tNotes').onclick=()=>{G.notesMode=!G.notesMode;say(G.notesMode?'✏️ Notes on: tap pictures to jot small ideas.':'Notes off.','');render()};
+$('#tErase').onclick=erase;$('#tUndo').onclick=undo;$('#tHint').onclick=doHint;
+$('#tNew').onclick=()=>newGame();
+$('#oPics').onchange=e=>{ST.pics=e.target.checked;save();render()};
+$('#oInst').onchange=e=>{ST.inst=e.target.checked;save();render()};
+$('#wNext').onclick=()=>{$('#mWin').classList.remove('show');const i=MODES.findIndex(m=>m.k===ST.mode);newGame(MODES[(i+1)%MODES.length].k);drawModes()};
+$('#wAgain').onclick=()=>{$('#mWin').classList.remove('show');newGame()};
+$('#bHow').onclick=()=>$('#mHow').classList.add('show');
+$('#hOk').onclick=()=>{$('#mHow').classList.remove('show');ST.seen=true;save()};
+document.addEventListener('keydown',e=>{
+  if(!G||$('#mWin').classList.contains('show')||$('#mHow').classList.contains('show'))return;
+  const n=G.cfg.n;
+  if(e.key>='1'&&e.key<=String(n))placeVal(+e.key);
+  else if(['Backspace','Delete','0'].includes(e.key))erase();
+  else if(e.key==='n'||e.key==='N'){$('#tNotes').click()}
+  else if(e.key==='h'||e.key==='H')doHint();
+  else if(e.key==='z'||e.key==='Z')undo();
+  else if(e.key.startsWith('Arrow')){e.preventDefault();let s=G.sel<0?0:G.sel,r=Math.floor(s/n),c=s%n;
+    if(e.key==='ArrowUp')r=(r+n-1)%n;if(e.key==='ArrowDown')r=(r+1)%n;if(e.key==='ArrowLeft')c=(c+n-1)%n;if(e.key==='ArrowRight')c=(c+1)%n;select(r*n+c)}
+});
+/* how-to demo grid */
+(function(){
+  const g=[1,2,3,4,3,4,1,2,2,1,4,3,4,3,2,1];
+  const d=$('#demo');
+  d.innerHTML=g.map((v,i)=>{const r=Math.floor(i/4),c=i%4;return`<div class="${c===1?'r':''} ${r===1?'b':''}" data-i="${i}">${sym(v)}</div>`}).join('');
+  document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{
+    const t=b.dataset.d;[...d.children].forEach((el,i)=>{const r=Math.floor(i/4),c=i%4;
+      el.classList.toggle('h',t==='row'?r===0:t==='col'?c===0:(r<2&&c<2))});
+  });
+})();
+$('#oPics').checked=ST.pics;$('#oInst').checked=ST.inst;
+drawModes();newGame();
+if(!ST.seen)$('#mHow').classList.add('show');
+window.__s={get G(){return G},CFG,makePuzzle,countSol,singles,doHint,placeVal,select,newGame};
+</script>
+</body>
+</html>
