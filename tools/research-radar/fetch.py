@@ -2,7 +2,7 @@
 """Fetch the most-liked alphaXiv papers of the last 30 days into the radar data file.
 
 Usage:
-  python3 tools/research-radar/fetch.py            # month = previous calendar month
+  python3 tools/research-radar/fetch.py            # month = previous calendar month (Asia/Ho_Chi_Minh)
   python3 tools/research-radar/fetch.py 2026-11    # explicit month label
 
 Writes content/research-radar/<month>.json. If the file already exists, its
@@ -18,6 +18,7 @@ import urllib.request
 
 API = "https://api.alphaxiv.org/papers/v3/feed"
 PAGES, PAGE_SIZE = 3, 60  # top 180 papers by likes
+LOCAL_TZ = dt.timezone(dt.timedelta(hours=7))  # Asia/Ho_Chi_Minh, no DST
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 
@@ -57,7 +58,7 @@ def compact(rank, p):
 
 
 def main():
-    month = sys.argv[1] if len(sys.argv) > 1 else prev_month(dt.date.today())
+    month = sys.argv[1] if len(sys.argv) > 1 else prev_month(dt.datetime.now(LOCAL_TZ).date())
     raw, seen = [], set()
     for n in range(PAGES):
         for p in fetch_page(n):
