@@ -128,6 +128,14 @@ ${sector}
   return `<div class="project-card-wrap" ${attrs}>${card}<button class="present-cta" type="button" data-present="${esc(p.title)}" aria-label="Present ${esc(p.title)}"><span class="present-cta-icon" aria-hidden="true">&#9654;</span><span>Present</span></button></div>`;
 }
 
+/* "12/97" -> a thin bar filled to that share. Mirrored in js/main.js. */
+function progressBar(p) {
+  const m = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(String(p || ""));
+  if (!m || +m[2] === 0) return "";
+  const pct = Math.min(100, (100 * +m[1]) / +m[2]);
+  return `<span class="book-bar" aria-hidden="true"><i style="width:${pct.toFixed(1)}%"></i></span>`;
+}
+
 function bookCard(b) {
   const initials = b.title.split(/\s+/).slice(0, 2).map(w => w[0]).join("");
   const cover = b.cover
@@ -135,7 +143,7 @@ function bookCard(b) {
     : esc(initials);
   const tags = (b.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join("");
   const rightMeta = b.progress
-    ? `<span class="book-rating">${esc(b.progress)}</span>`
+    ? progressBar(b.progress) + `<span class="book-rating">${esc(b.progress)}</span>`
     : (b.rating ? `<span class="book-rating">${"★".repeat(b.rating)}${"☆".repeat(5 - b.rating)}</span>` : "");
   const cta = b.url ? `<span class="book-cta">${esc(b.cta || "Open book")} &rarr;</span>` : "";
   const tag = b.url ? "a" : "article";
@@ -174,6 +182,23 @@ function blogCard(b) {
     .replace(/<span>([^<]*)<\/span><\/p>/, (m, meta) => `<span>${meta.replace(/ · (\d+ \w+ \d{4})$/, ' · <time datetime="' + b.date + '">$1</time>')}</span></p>`);
 }
 
+/* Home page "Blog" preview: the same horizontal card as a book, with the
+   post's thumbnail in the cover slot. Paths in blogs.json are relative to
+   blogs/, so they are prefixed here. Prerender-only; no client script. */
+function postCard(b) {
+  const thumb = b.image ? `<img src="blogs/${esc(b.image)}" alt="" loading="lazy">` : esc(b.title.slice(0, 1));
+  const meta = [b.kicker ? esc(b.kicker) : "", `<time datetime="${esc(b.date)}">${fmtDate(b.date)}</time>`].filter(Boolean).join(" · ");
+  return `<a class="book-card is-link is-post" href="blogs/${esc(b.file)}">
+<div class="book-cover">${thumb}</div>
+<div class="book-main">
+<p class="post-meta">${meta}</p>
+<h3 class="book-title">${esc(b.title)}</h3>
+<p class="book-desc">${esc(b.desc)}</p>
+<span class="book-cta">${esc(b.cta || "Read")} &rarr;</span>
+</div>
+</a>`;
+}
+
 /* ---------- regions ---------- */
 const STATUS_ORDER = { reading: 0, finished: 1, queued: 2 };
 
@@ -210,10 +235,12 @@ tags ? `\n<div class="tags">${tags}</div>` : ""}</div></article>`;
     .map(bookCard).join("\n"),
 
   "blog-list": allBlogsByDate().map(blogCard).join("\n"),
+  "blog-preview": blogsByDate().slice(0, 3).map(postCard).join("\n"),
   "blog-count": String(PUBLIC_BLOGS.length),
 
   "hero-intro": rich(SITE.intro || ""),
   "site-name": esc(SITE.name),
+  "site-email": esc(SITE.email),
 };
 
 /* ---------- head metadata ---------- */

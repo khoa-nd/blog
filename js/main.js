@@ -208,7 +208,9 @@
     if (!btn) return;
 
     const address = SITE.email;
-    btn.setAttribute("data-tip", address);
+    /* When the button already shows the address, the tooltip offers the action. */
+    const idleTip = btn.classList.contains("email-btn") ? "Click to copy" : address;
+    btn.setAttribute("data-tip", idleTip);
 
     let resetTimer;
     function confirm(msg) {
@@ -217,7 +219,7 @@
       clearTimeout(resetTimer);
       resetTimer = setTimeout(function () {
         btn.classList.remove("is-copied");
-        btn.setAttribute("data-tip", address);
+        btn.setAttribute("data-tip", idleTip);
       }, 1800);
     }
 
@@ -276,6 +278,15 @@
     });
   }
 
+  /* "12/97" -> a thin bar filled to that share. Mirrored in tools/build.js. */
+  function progressBar(p) {
+    const m = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(String(p || ""));
+    if (!m || +m[2] === 0) return null;
+    const fill = el("i");
+    fill.style.width = Math.min(100, (100 * +m[1]) / +m[2]).toFixed(1) + "%";
+    return el("span", { class: "book-bar", "aria-hidden": "true" }, [fill]);
+  }
+
   /* ---------- Book card (used by home + books page) ---------- */
   function bookCard(b) {
     const initials = b.title.split(/\s+/).slice(0, 2).map(function (w) { return w[0]; }).join("");
@@ -304,6 +315,7 @@
       ]),
       el("div", { class: "book-side" }, [
         el("span", { class: "book-status", "data-status": b.status, text: b.status }),
+        b.progress ? progressBar(b.progress) : null,
         b.progress
           ? el("span", { class: "book-rating", text: b.progress })
           : (b.rating ? el("span", { class: "book-rating", text: "\u2605".repeat(b.rating) + "\u2606".repeat(5 - b.rating) }) : null),
