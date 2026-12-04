@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 08 — Policies, Value Functions &amp; Bellman Expectation Equations</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html {
+      scroll-behavior: smooth;
+      font-size: 125%;
+    }
+    .gemma-stage {
+      background: #ffffff;
+      color: #111827;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+    }
+    .gemma-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      color: #111827;
+      background: #ffffff;
+    }
+    .gemma-table th, .gemma-table td {
+      border: 1.5px solid #1f2937;
+      padding: 10px 13px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .gemma-table th {
+      text-align: center;
+      font-weight: 700;
+      background: #f8fafc;
+    }
+    .gemma-table th span {
+      display: block;
+      font-weight: 400;
+      font-style: italic;
+      color: #475569;
+      font-size: 0.8rem;
+      margin-top: 2px;
+    }
+    .toc-link {
+      display: block;
+      padding: 5px 0 5px 12px;
+      border-left: 2px solid transparent;
+      color: var(--muted-foreground);
+      font-size: 0.85rem;
+      text-decoration: none;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .toc-link:hover, .toc-link.active {
+      color: var(--primary);
+      border-left-color: var(--primary);
+      font-weight: 600;
+    }
+    input[type="range"] {
+      accent-color: #2563eb;
+    }
+    button { cursor: pointer; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #ffffff;
+    --content: #f8fafc;
+    --card: #ffffff;
+    --sidebar: #f8fafc;
+    --border: #e2e8f0;
+    --card-border: #e2e8f0;
+    --foreground: #0f172a;
+    --muted-foreground: #475569;
+    --placeholder: #94a3b8;
+    --code-foreground: #0f172a;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --secondary: #eff6ff;
+    --secondary-foreground: #1d4ed8;
+    --accent: #dbeafe;
+    --link: #2563eb;
+    --success: #16a34a;
+    --warning: #d97706;
+    --error: #dc2626;
+    --chart-1: #2563eb;
+    --chart-2: #0d9488;
+    --chart-3: #d97706;
+    --chart-4: #16a34a;
+    --chart-5: #7c3aed;
+    --chart-6: #dc2626;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .pub-nav-bar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #475569;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../RL.html">&larr; RL Visual Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/RL/labs/day-08-ch03-policies-values-bellman-equations.py" target="_blank" rel="noopener">Python Lab (GitHub)</a></div><div class="pub-nav-pills"><a href="day-07-ch03-returns-episodes-unified-notation.html">&larr; Day 07</a> &middot; <span style="font-weight:600;color:#0f172a;">Day 08 / 49 &middot; &sect;3.5</span></div></div></nav>
+
+
+  <!-- TOP DOCS HEADER -->
+  <header class="sticky top-0 z-20 bg-[var(--card)] border-b border-[var(--border)] px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold text-white" style="background: #2563eb">&#10022;</span>
+        <span class="font-semibold text-sm tracking-tight">RL Visual Guide &middot; Day 08</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium">Ch. 3 &middot; &sect;3.5</span>
+        <span class="hidden sm:inline text-[var(--muted-foreground)]">Sutton &amp; Barto (pp. 58&ndash;62)</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN GEMMA READING LAYOUT -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <main class="lg:col-span-9 max-w-[820px] space-y-10">
+
+      <!-- HERO -->
+      <section id="overview" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Visual Guides &rsaquo; Reinforcement Learning &rsaquo; Chapter 3</div>
+        <h1 class="text-3xl md:text-4xl font-bold tracking-tight leading-tight">
+          Policies, Value Functions &amp; Bellman Expectation Equations
+        </h1>
+        <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+          In Day 07, we saw how returns satisfy <code class="px-1 py-0.5 rounded bg-slate-100 text-slate-900 text-xs font-mono">G_t = R_{t+1} + &gamma;G_{t+1}</code>.
+          Now we turn random future returns into stable expectations under a policy <code class="px-1 py-0.5 rounded bg-slate-100 text-slate-900 text-xs font-mono">&pi;(a|s)</code>, yielding the <strong class="text-[var(--foreground)]">state-value</strong> <code class="px-1 py-0.5 rounded bg-slate-100 text-slate-900 text-xs font-mono">v_&pi;(s)</code> and <strong class="text-[var(--foreground)]">action-value</strong> <code class="px-1 py-0.5 rounded bg-slate-100 text-slate-900 text-xs font-mono">q_&pi;(s, a)</code> functions that every RL algorithm estimates.
+        </p>
+
+        <!-- Gemma-style Note Admonition -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm leading-relaxed flex gap-3">
+          <div class="shrink-0 w-1 rounded-full" style="background: #3b82f6"></div>
+          <div>
+            <div class="font-semibold text-xs uppercase tracking-wider mb-1" style="color: #2563eb">Core Intuition (&sect;3.5)</div>
+            <p class="text-[var(--muted-foreground)] m-0">
+              <strong class="text-[var(--foreground)]">Policy <code class="font-mono text-xs">&pi;(a|s)</code>:</strong> Maps each state to action probabilities.
+              <strong class="text-[var(--foreground)]">Two Value Lenses:</strong> <code class="font-mono text-xs">v_&pi;(s)</code> asks &ldquo;how good is state <code class="font-mono text-xs">s</code>?&rdquo;; <code class="font-mono text-xs">q_&pi;(s,a)</code> asks &ldquo;how good is taking <code class="font-mono text-xs">a</code> in <code class="font-mono text-xs">s</code>, then following <code class="font-mono text-xs">&pi;</code>?&rdquo;
+              <strong class="text-[var(--foreground)]">Bellman Consistency:</strong> Today&rsquo;s value equals the expected immediate reward plus <code class="font-mono text-xs">&gamma;</code> times tomorrow&rsquo;s successor value&mdash;defining a unique linear fixed point.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: PROJECTED-COMPONENT BACKUP DIAGRAM             -->
+      <!-- ========================================================= -->
+      <section id="bellman-backup" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">1. Backup Diagrams &amp; the Bellman Expectation Equation</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Averaging <code class="font-mono text-xs">G_t = R_{t+1} + &gamma;G_{t+1}</code> over policy choices <code class="font-mono text-xs">&pi;(a|s)</code> and environment dynamics <code class="font-mono text-xs">p(s&prime;, r | s, a)</code> produces a two-layer lookahead tree.
+          Open circles (<code class="font-mono text-xs">&omicron;</code>) denote states; solid circles (<code class="font-mono text-xs">&bull;</code>) denote state&ndash;action pairs&mdash;click any slice below to project its exact Bellman identity.
+        </p>
+
+        <div class="gemma-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 text-xs">
+            <span class="font-bold text-slate-800">Project Backup Slice:</span>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" class="proj-btn px-2.5 py-1 rounded-lg border border-slate-900 bg-yellow-100 font-semibold text-slate-900" data-view="vbell">v_&pi; Bellman (Eq. 3.14)</button>
+              <button type="button" class="proj-btn px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700" data-view="vfromq">v_&pi; &larr; q_&pi; (Ex. 3.18)</button>
+              <button type="button" class="proj-btn px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700" data-view="qfromv">q_&pi; &larr; v_&pi; (Ex. 3.19)</button>
+              <button type="button" class="proj-btn px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700" data-view="qbell">q_&pi; Bellman (Ex. 3.17)</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <svg id="proj-svg" viewBox="0 0 720 305" class="w-full min-w-[600px] h-auto" role="img" aria-label="Projected-component Bellman backup diagram">
+              <defs>
+                <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+                </marker>
+              </defs>
+
+              <!-- LEFT: COMPACT 2-PLY BACKUP TREE -->
+              <rect x="10" y="14" width="265" height="276" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+              <text x="142" y="36" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Full Lookahead Tree</text>
+              <text x="142" y="52" text-anchor="middle" font-size="12" font-style="italic" fill="#475569">(Values transfer bottom &uarr; top)</text>
+
+              <!-- Highlighted focal zone in tree -->
+              <rect id="tree-hl" x="28" y="62" width="228" height="162" rx="10" fill="#fef3b0" fill-opacity="0.65" stroke="#2563eb" stroke-width="2" stroke-dasharray="5,3" />
+
+              <!-- Tree Edges: s -> (s,a) -->
+              <line x1="142" y1="86" x2="72" y2="132" stroke="#111827" stroke-width="1.8" />
+              <line x1="142" y1="86" x2="142" y2="132" stroke="#111827" stroke-width="1.8" />
+              <line x1="142" y1="86" x2="212" y2="132" stroke="#111827" stroke-width="1.8" />
+              <text x="90" y="106" font-size="12" font-weight="700" fill="#1d4ed8">&pi;(a|s)</text>
+
+              <!-- Tree Edges: (s,a) -> s' -->
+              <line x1="72" y1="140" x2="48" y2="194" stroke="#111827" stroke-width="1.6" />
+              <line x1="72" y1="140" x2="96" y2="194" stroke="#111827" stroke-width="1.6" />
+              <line x1="142" y1="140" x2="122" y2="194" stroke="#111827" stroke-width="1.6" />
+              <line x1="142" y1="140" x2="162" y2="194" stroke="#111827" stroke-width="1.6" />
+              <line x1="212" y1="140" x2="190" y2="194" stroke="#111827" stroke-width="1.6" />
+              <line x1="212" y1="140" x2="234" y2="194" stroke="#111827" stroke-width="1.6" />
+              <text x="195" y="168" font-size="12" font-weight="700" fill="#7c3aed">p, r</text>
+
+              <!-- Tree Edges: s' -> (s',a') (subtle 2nd ply for q_pi) -->
+              <line x1="122" y1="204" x2="108" y2="246" stroke="#64748b" stroke-width="1.4" />
+              <line x1="122" y1="204" x2="136" y2="246" stroke="#64748b" stroke-width="1.4" />
+              <line x1="162" y1="204" x2="152" y2="246" stroke="#64748b" stroke-width="1.4" />
+              <line x1="162" y1="204" x2="178" y2="246" stroke="#64748b" stroke-width="1.4" />
+              <text x="200" y="242" font-size="12" fill="#475569">&pi;(a&prime;|s&prime;)</text>
+
+              <!-- Nodes: s -->
+              <circle cx="142" cy="80" r="11" fill="#ffffff" stroke="#111827" stroke-width="2" />
+              <text x="160" y="84" font-size="12.5" font-weight="700" fill="#111827">s</text>
+
+              <!-- Nodes: (s,a) -->
+              <circle cx="72" cy="136" r="7.5" fill="#111827" />
+              <circle cx="142" cy="136" r="7.5" fill="#111827" />
+              <circle cx="212" cy="136" r="7.5" fill="#111827" />
+              <text x="48" y="139" font-size="12" font-weight="600" fill="#111827">a</text>
+
+              <!-- Nodes: s' -->
+              <circle cx="48" cy="198" r="9" fill="#dbeafe" stroke="#111827" stroke-width="1.8" />
+              <circle cx="96" cy="198" r="9" fill="#dbeafe" stroke="#111827" stroke-width="1.8" />
+              <circle cx="122" cy="198" r="9" fill="#dbeafe" stroke="#111827" stroke-width="1.8" />
+              <circle cx="162" cy="198" r="9" fill="#dbeafe" stroke="#111827" stroke-width="1.8" />
+              <circle cx="190" cy="198" r="9" fill="#dbeafe" stroke="#111827" stroke-width="1.8" />
+              <circle cx="234" cy="198" r="9" fill="#dbeafe" stroke="#111827" stroke-width="1.8" />
+              <text x="29" y="202" font-size="12" font-weight="700" fill="#111827">s&prime;</text>
+
+              <!-- Nodes: (s',a') -->
+              <circle cx="108" cy="248" r="5.5" fill="#111827" />
+              <circle cx="136" cy="248" r="5.5" fill="#111827" />
+              <circle cx="152" cy="248" r="5.5" fill="#111827" />
+              <circle cx="178" cy="248" r="5.5" fill="#111827" />
+              <text x="86" y="252" font-size="12" font-weight="600" fill="#475569">a&prime;</text>
+
+              <!-- Legend pill -->
+              <rect x="24" y="264" width="236" height="20" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+              <text x="142" y="278" text-anchor="middle" font-size="12" fill="#334155">&omicron; State s &nbsp;|&nbsp; &bull; Action pair (s, a)</text>
+
+              <!-- DIVERGING RASCHKA PROJECTION RAYS -->
+              <polygon id="proj-cone" points="256,62 326,20 326,288 256,224" fill="#dbeafe" opacity="0.35" />
+              <line id="ray-top" x1="256" y1="62" x2="326" y2="20" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4,3" />
+              <line id="ray-bot" x1="256" y1="224" x2="326" y2="288" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4,3" />
+
+              <!-- RIGHT: ZOOMED-IN COMPONENT PANEL -->
+              <rect x="326" y="18" width="382" height="270" rx="14" fill="#ffffff" stroke="#111827" stroke-width="2" />
+              <rect id="p-hdr" x="326" y="18" width="382" height="38" rx="14" fill="#fef3b0" stroke="#111827" stroke-width="1.8" />
+              <text id="p-title" x="517" y="42" text-anchor="middle" font-size="14" font-weight="700" fill="#111827">Bellman Equation for v_&pi;(s) &middot; Eq. (3.14)</text>
+
+              <text id="p-desc" x="517" y="78" text-anchor="middle" font-size="12.5" fill="#374151">Averages over policy choices a and next outcomes (s&prime;, r):</text>
+
+              <rect x="342" y="90" width="350" height="44" rx="8" fill="#111827" />
+              <text id="p-eq" x="517" y="117" text-anchor="middle" font-size="12.5" font-weight="700" font-family="ui-monospace, monospace" fill="#fef3b0">v_&pi;(s) = &Sigma;_a &pi;(a|s) &Sigma;_{s&prime;,r} p(s&prime;,r|s,a)[r + &gamma;v_&pi;(s&prime;)]</text>
+
+              <text id="p-sub" x="517" y="154" text-anchor="middle" font-size="12" font-style="italic" fill="#475569">Unique linear fixed point of |S| equations</text>
+
+              <g id="p-cards">
+                <rect x="344" y="170" width="166" height="98" rx="10" fill="#dbeafe" stroke="#111827" stroke-width="1.5" />
+                <text x="427" y="193" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">Policy Weight &pi;(a|s)</text>
+                <text x="427" y="214" text-anchor="middle" font-size="12" fill="#1e293b">How likely the agent</text>
+                <text x="427" y="232" text-anchor="middle" font-size="12" fill="#1e293b">picks each branch a</text>
+                <text x="427" y="250" text-anchor="middle" font-size="12" font-style="italic" fill="#1d4ed8">Agent&rsquo;s choice</text>
+
+                <rect x="524" y="170" width="166" height="98" rx="10" fill="#c5f0b4" stroke="#111827" stroke-width="1.5" />
+                <text x="607" y="193" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">Dynamics p(s&prime;,r|s,a)</text>
+                <text x="607" y="214" text-anchor="middle" font-size="12" fill="#1e293b">Expected immediate r</text>
+                <text x="607" y="232" text-anchor="middle" font-size="12" fill="#1e293b">plus &gamma; &middot; v_&pi;(s&prime;)</text>
+                <text x="607" y="250" text-anchor="middle" font-size="12" font-style="italic" fill="#15803d">Environment&rsquo;s reply</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: EXAMPLE 3.5 GRIDWORLD INTERACTIVE SOLVER       -->
+      <!-- ========================================================= -->
+      <section id="gridworld" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">2. Example 3.5: Solving the 5&times;5 Gridworld Live</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          In Sutton &amp; Barto&rsquo;s Gridworld (Figure 3.2), bumping off the grid gives <code class="font-mono text-xs">&minus;1</code>, special cell <strong class="text-[var(--foreground)]">A</strong> teleports to <strong class="text-[var(--foreground)]">A&prime;</strong> for <code class="font-mono text-xs">+10</code>, and <strong class="text-[var(--foreground)]">B</strong> teleports to <strong class="text-[var(--foreground)]">B&prime;</strong> for <code class="font-mono text-xs">+5</code>.
+          Notice why <code class="font-mono text-xs">v_&pi;(A) = 8.8 &lt; 10</code> while <code class="font-mono text-xs">v_&pi;(B) = 5.3 &gt; 5</code>: <strong class="text-[var(--foreground)]">A&prime;</strong> lands on the risky bottom edge, whereas <strong class="text-[var(--foreground)]">B&prime;</strong> lands near the center!
+        </p>
+
+        <div class="gemma-stage p-5 space-y-4">
+          <!-- Controls -->
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 text-xs">
+            <label class="flex items-center gap-2 font-semibold text-slate-800">
+              Discount &gamma;:
+              <input id="gw-gamma" type="range" min="0.00" max="0.95" step="0.05" value="0.90" class="w-28" />
+              <span id="gw-gval" class="font-mono bg-yellow-100 border border-slate-800 px-2 py-0.5 rounded font-bold">0.90</span>
+            </label>
+            <label class="flex items-center gap-2 font-semibold text-slate-800">
+              Policy &pi;:
+              <select id="gw-policy" class="px-2 py-1 rounded-lg border border-slate-800 bg-white font-semibold text-slate-900">
+                <option value="uniform">Equiprobable Random (0.25 each)</option>
+                <option value="north">North-Biased (0.55 N, 0.15 others)</option>
+                <option value="west">West-Biased (0.55 W, 0.15 others)</option>
+              </select>
+            </label>
+            <button type="button" id="gw-shift" class="px-2.5 py-1 rounded-lg border border-slate-800 bg-purple-100 font-semibold text-slate-900">
+              Reward Shift c = 0 (Ex. 3.15)
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+            <!-- Left: 5x5 Grid -->
+            <div class="md:col-span-6 space-y-2.5">
+              <div class="flex items-center justify-between text-xs text-slate-600">
+                <span class="font-semibold text-slate-900">Click any cell to inspect Bellman backup:</span>
+                <div class="flex gap-1">
+                  <button type="button" class="gw-jump px-1.5 py-0.5 rounded border border-slate-300 bg-slate-50 font-semibold" data-rc="2,2">Center</button>
+                  <button type="button" class="gw-jump px-1.5 py-0.5 rounded border border-slate-300 bg-slate-50 font-semibold" data-rc="0,1">A</button>
+                  <button type="button" class="gw-jump px-1.5 py-0.5 rounded border border-slate-300 bg-slate-50 font-semibold" data-rc="0,3">B</button>
+                </div>
+              </div>
+              <div id="gw-grid" class="grid grid-cols-5 gap-1.5"></div>
+              <div class="text-[11px] text-slate-600 flex justify-between">
+                <span><strong class="text-slate-900">Mint</strong>: positive value &middot; <strong class="text-red-700">Coral</strong>: negative</span>
+                <span><strong class="text-blue-700">Yellow</strong>: selected state</span>
+              </div>
+            </div>
+
+            <!-- Right: Exact 4-Action Bellman Breakdown -->
+            <div class="md:col-span-6 rounded-xl border-2 border-slate-900 bg-slate-50 p-4 space-y-3 text-xs">
+              <div class="flex items-center justify-between">
+                <span id="insp-title" class="font-bold text-sm text-slate-900">State (2, 2) &mdash; Exercise 3.14</span>
+                <span id="insp-val" class="px-2.5 py-1 rounded-md bg-slate-900 text-white font-mono font-bold">v_&pi; = +0.7</span>
+              </div>
+              <div id="insp-rows" class="space-y-1.5"></div>
+              <div id="insp-summary" class="pt-2 border-t border-slate-300 text-slate-800 font-medium leading-relaxed"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: GOLF EXAMPLE & v_pi VS q_pi COMPARISON         -->
+      <!-- ========================================================= -->
+      <section id="golf-and-table" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">3. Golf Contours, Estimation &amp; Summary of &sect;3.5</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          In <strong class="text-[var(--foreground)]">Example 3.6 (Golf)</strong>, every stroke costs <code class="font-mono text-xs">&minus;1</code> until the ball drops into the hole (<code class="font-mono text-xs">v = 0</code>).
+          Comparing the putter-only value <code class="font-mono text-xs">v_putt(s)</code> with <code class="font-mono text-xs">q_*(s, driver)</code> shows the difference between state values (committed to <code class="font-mono text-xs">&pi;</code> now) and action values (try one specific action first, then follow <code class="font-mono text-xs">&pi;</code>).
+        </p>
+
+        <div class="gemma-stage p-5 overflow-x-auto">
+          <svg viewBox="0 0 700 235" class="w-full min-w-[580px] h-auto" role="img" aria-label="Golf example v_putt contours and Monte Carlo vs DP note">
+            <!-- Left: Golf Course Contours (Example 3.6) -->
+            <rect x="14" y="14" width="380" height="206" rx="14" fill="#c5f0b4" stroke="#111827" stroke-width="1.8" />
+            <text x="204" y="36" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Example 3.6: Golf v_putt(s) Contours (r = &minus;1/stroke)</text>
+
+            <!-- Contour bands from tee (left) to hole (right) -->
+            <ellipse cx="315" cy="126" rx="64" ry="58" fill="#dbeafe" stroke="#111827" stroke-width="1.4" stroke-dasharray="4,3" />
+            <ellipse cx="322" cy="126" rx="42" ry="38" fill="#fef3b0" stroke="#111827" stroke-width="1.5" />
+            <!-- Green -->
+            <circle cx="326" cy="126" r="22" fill="#86efac" stroke="#111827" stroke-width="1.8" />
+            <!-- Hole -->
+            <circle cx="332" cy="126" r="5" fill="#111827" />
+            <text x="332" y="114" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">0</text>
+            <text x="313" y="140" font-size="12" font-weight="700" fill="#111827">&minus;1</text>
+            <text x="288" y="128" font-size="12" font-weight="700" fill="#1e3a8a">&minus;2</text>
+            <text x="260" y="128" font-size="12" font-weight="700" fill="#111827">&minus;3</text>
+
+            <!-- Sand trap -->
+            <ellipse cx="220" cy="166" rx="34" ry="20" fill="#e8d9be" stroke="#111827" stroke-width="1.8" />
+            <text x="220" y="170" text-anchor="middle" font-size="12" font-weight="700" fill="#991b1b">Sand: &minus;&infin;</text>
+
+            <!-- Tee -->
+            <rect x="30" y="110" width="44" height="32" rx="8" fill="#111827" />
+            <text x="52" y="130" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Tee</text>
+            <text x="52" y="160" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">v = &minus;6</text>
+
+            <!-- Putt trajectory dashed -->
+            <path d="M 74 126 Q 170 98 258 122" fill="none" stroke="#111827" stroke-width="1.8" stroke-dasharray="4,3" />
+
+            <!-- Right: Estimation & Episodic Shift Insights -->
+            <rect x="412" y="14" width="274" height="96" rx="12" fill="#e9c5f5" stroke="#111827" stroke-width="1.8" />
+            <text x="549" y="38" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">How Agents Estimate v_&pi; &amp; q_&pi;</text>
+            <text x="549" y="59" text-anchor="middle" font-size="12" fill="#1f2937">1. Monte Carlo: average sample G_t</text>
+            <text x="549" y="77" text-anchor="middle" font-size="12" fill="#1f2937">2. DP / Bellman: solve linear eqs (Ch. 4)</text>
+            <text x="549" y="95" text-anchor="middle" font-size="12" font-style="italic" fill="#6b21a8">Huge |S| &rarr; parameterized approximator (Part II)</text>
+
+            <rect x="412" y="124" width="274" height="96" rx="12" fill="#fca5a5" stroke="#111827" stroke-width="1.8" />
+            <text x="549" y="148" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Ex. 3.15 vs. 3.16: Shifting Rewards +c</text>
+            <text x="549" y="169" text-anchor="middle" font-size="12" fill="#1f2937">Continuing: adds flat v_c = c/(1&minus;&gamma;)</text>
+            <text x="549" y="187" text-anchor="middle" font-size="12" fill="#1f2937">Episodic: adds c&middot;(T&minus;t) &mdash; changes</text>
+            <text x="549" y="205" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">how fast agent wants to terminate!</text>
+          </svg>
+        </div>
+
+        <div class="overflow-x-auto rounded-2xl border border-[var(--border)] bg-white p-4">
+          <table class="gemma-table">
+            <thead>
+              <tr>
+                <th>Quantity <span>Symbol</span></th>
+                <th>Definition <span>Expected Return</span></th>
+                <th>Recursive / Half-Step Identity <span>Sutton &amp; Barto &sect;3.5</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>State Value</strong><br/><span class="font-mono text-xs">v_&pi;(s)</span></td>
+                <td><span class="font-mono text-xs">E_&pi;[G_t | S_t = s]</span><br/><span class="text-xs text-slate-600">(Terminal state always 0)</span></td>
+                <td><span class="font-mono text-xs">v_&pi;(s) = &Sigma;_a &pi;(a|s) q_&pi;(s, a)</span><br/><span class="text-xs text-slate-600">Full Bellman: Eq. (3.14)</span></td>
+              </tr>
+              <tr>
+                <td><strong>Action Value</strong><br/><span class="font-mono text-xs">q_&pi;(s, a)</span></td>
+                <td><span class="font-mono text-xs">E_&pi;[G_t | S_t = s, A_t = a]</span><br/><span class="text-xs text-slate-600">(Pick a now, follow &pi; after)</span></td>
+                <td><span class="font-mono text-xs">q_&pi;(s, a) = &Sigma;_{s&prime;,r} p(s&prime;,r|s,a)[r + &gamma; v_&pi;(s&prime;)]</span><br/><span class="text-xs text-slate-600">Full Bellman: Ex. (3.17)</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: HANDS-ON PYTHON LAB                            -->
+      <!-- ========================================================= -->
+      <section id="lab" class="space-y-4 scroll-mt-20">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-2xl font-bold tracking-tight">4. Hands-On Lab: Exact Gridworld Bellman Solver</h2>
+          <a href="https://github.com/khoa-nd/blog/blob/main/books/RL/labs/day-08-ch03-policies-values-bellman-equations.py" target="_blank" rel="noopener" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--primary)] hover:underline">
+            Full Script on GitHub &rarr;
+          </a>
+        </div>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Solve <code class="font-mono text-xs">(I &minus; &gamma; P^&pi;) v_&pi; = r^&pi;</code> directly for Example 3.5, extract <code class="font-mono text-xs">q_&pi;(s, a)</code>, and verify Exercises 3.12&ndash;3.15 and 3.17 in pure Python.
+        </p>
+
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-2.5 border-b border-[var(--border)] text-xs">
+            <span class="font-mono font-semibold">day-08-ch03-policies-values-bellman-equations.py</span>
+            <button type="button" id="copy-lab" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] font-semibold">Copy Snippet</button>
+          </div>
+          <pre id="lab-code" class="p-4 text-xs font-mono overflow-x-auto leading-relaxed m-0 text-[var(--foreground)]">def gridworld_step(r: int, c: int, action: str):
+    if (r, c) == (0, 1): return 4, 1, 10.0   # A -&gt; A' (+10)
+    if (r, c) == (0, 3): return 2, 3, 5.0    # B -&gt; B' (+5)
+    dr, dc = {"N": (-1,0), "S": (1,0), "E": (0,1), "W": (0,-1)}[action]
+    nr, nc = r + dr, c + dc
+    if not (0 &lt;= nr &lt; 5 and 0 &lt;= nc &lt; 5):
+        return r, c, -1.0                    # off-grid bump
+    return nr, nc, 0.0
+
+# Build (I - gamma * P^pi) v = r^pi and verify Exercise 3.14 &amp; 3.15
+# Full zero-dependency Gaussian elimination solver on GitHub.</pre>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- BOTTOM "WHAT'S NEXT" 3-CARD GRID                          -->
+      <!-- ========================================================= -->
+      <section id="whats-next" class="pt-4 border-t border-[var(--border)] space-y-4 scroll-mt-20">
+        <h2 class="text-xl font-bold tracking-tight">What&rsquo;s Next in Your Daily RL Path</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <a href="day-07-ch03-returns-episodes-unified-notation.html" class="block rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-1.5 no-underline hover:border-[var(--primary)] transition-colors">
+            <div class="text-xs font-semibold" style="color: #64748b">&larr; Day 07 Reminder</div>
+            <div class="font-bold text-sm text-[var(--foreground)]">Discounted Return G_t</div>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed m-0">
+              How G_t = R_{t+1} + &gamma;G_{t+1} sets up the recursive Bellman step.
+            </p>
+          </a>
+          <div class="rounded-xl border-2 border-[var(--primary)] bg-[var(--card)] p-4 space-y-1.5">
+            <div class="text-xs font-semibold" style="color: #2563eb">Today &middot; &sect;3.5</div>
+            <div class="font-bold text-sm text-[var(--foreground)]">v_&pi;(s), q_&pi;(s,a) &amp; Bellman Eqs</div>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed m-0">
+              Backup diagrams, unique linear fixed points, Gridworld, and Golf contours.
+            </p>
+          </div>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-1.5">
+            <div class="text-xs font-semibold" style="color: #16a34a">Up Next &middot; Day 09 (&sect;3.6&ndash;3.8)</div>
+            <div class="font-bold text-sm text-[var(--foreground)]">Optimal Policies &amp; Bellman Optimality</div>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed m-0">
+              Replace the policy average with max_a to define v*(s) and q*(s,a).
+            </p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- RIGHT STICKY "ON THIS PAGE" TOC -->
+    <aside class="hidden lg:block lg:col-span-3 sticky top-20 space-y-2">
+      <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] pl-3 mb-2">On This Page</div>
+      <nav id="toc-nav" class="space-y-1 border-l border-[var(--border)]">
+        <a href="#overview" class="toc-link active">Overview</a>
+        <a href="#bellman-backup" class="toc-link">1. Bellman Backup Tree</a>
+        <a href="#gridworld" class="toc-link">2. Gridworld Linear Solver</a>
+        <a href="#golf-and-table" class="toc-link">3. Golf &amp; &sect;3.5 Summary</a>
+        <a href="#lab" class="toc-link">4. Hands-On Python Lab</a>
+        <a href="#whats-next" class="toc-link">What&rsquo;s Next</a>
+      </nav>
+    </aside>
+
+  </div>
+
+  <script>
+    // 1. Projected-Component Backup Diagram Switcher
+    const projViews = {
+      vbell: {
+        hl: { x: 28, y: 62, w: 228, h: 162 },
+        rays: ['256,62 326,20 326,288 256,224', 256, 62, 256, 224],
+        hdr: '#fef3b0',
+        title: 'Bellman Equation for v_\u03c0(s) \u00b7 Eq. (3.14)',
+        desc: 'Averages over policy choices a and next outcomes (s\u2032, r):',
+        eq: 'v_\u03c0(s) = \u03a3_a \u03c0(a|s) \u03a3_{s\u2032,r} p(s\u2032,r|s,a)[r + \u03b3v_\u03c0(s\u2032)]',
+        sub: 'Unique linear fixed point of |S| equations',
+        c1: ['#dbeafe', 'Policy Weight \u03c0(a|s)', 'How likely the agent', 'picks each branch a', 'Agent\u2019s choice', '#1d4ed8'],
+        c2: ['#c5f0b4', 'Dynamics p(s\u2032,r|s,a)', 'Expected immediate r', 'plus \u03b3 \u00b7 v_\u03c0(s\u2032)', 'Environment\u2019s reply', '#15803d']
+      },
+      vfromq: {
+        hl: { x: 46, y: 62, w: 192, h: 92 },
+        rays: ['238,62 326,20 326,288 238,154', 238, 62, 238, 154],
+        hdr: '#dbeafe',
+        title: 'Policy Split: v_\u03c0 in Terms of q_\u03c0 \u00b7 Ex. (3.12 / 3.18)',
+        desc: 'Upper half-step from open state node s to solid action nodes (s, a):',
+        eq: 'v_\u03c0(s) = E_\u03c0[q_\u03c0(s, A_t) | S_t=s] = \u03a3_a \u03c0(a|s) q_\u03c0(s, a)',
+        sub: 'Depends only on policy \u03c0(a|s) \u2014 no environment model p needed!',
+        c1: ['#fef3b0', 'Root Node v_\u03c0(s)', 'Expected return across', 'all actions from s', 'State value', '#b45309'],
+        c2: ['#c5f0b4', 'Leaf Nodes q_\u03c0(s,a)', 'Weighted directly by', 'action probability \u03c0(a|s)', 'Action values', '#15803d']
+      },
+      qfromv: {
+        hl: { x: 34, y: 120, w: 218, h: 98 },
+        rays: ['252,120 326,20 326,288 252,218', 252, 120, 252, 218],
+        hdr: '#e9c5f5',
+        title: 'Environment Split: q_\u03c0 in Terms of v_\u03c0 \u00b7 Ex. (3.13 / 3.19)',
+        desc: 'Lower half-step from committed pair (s, a) to next states s\u2032:',
+        eq: 'q_\u03c0(s,a) = E[R_{t+1} + \u03b3v_\u03c0(S_{t+1}) | s,a] = \u03a3 p(s\u2032,r|s,a)[r + \u03b3v_\u03c0(s\u2032)]',
+        sub: 'Depends only on environment p \u2014 action a is already chosen!',
+        c1: ['#e9c5f5', 'Committed (s, a)', 'Expectation is NOT over', '\u03c0 at the root step', 'Fixed action a', '#6b21a8'],
+        c2: ['#dbeafe', 'Next States s\u2032', 'Once s\u2032 arrives, agent', 'resumes following \u03c0', 'v_\u03c0(s\u2032) takes over', '#1d4ed8']
+      },
+      qbell: {
+        hl: { x: 96, y: 122, w: 120, h: 138 },
+        rays: ['216,122 326,20 326,288 216,260', 216, 122, 216, 260],
+        hdr: '#c5f0b4',
+        title: 'Bellman Equation for q_\u03c0(s, a) \u00b7 Ex. (3.17)',
+        desc: 'Starts at solid node (s,a), branches via p to s\u2032, then via \u03c0 to (s\u2032,a\u2032):',
+        eq: 'q_\u03c0(s,a) = \u03a3_{s\u2032,r} p(s\u2032,r|s,a)[r + \u03b3 \u03a3_{a\u2032} \u03c0(a\u2032|s\u2032) q_\u03c0(s\u2032,a\u2032)]',
+        sub: 'Foundation of SARSA & Q-learning backups in Chapter 6',
+        c1: ['#fca5a5', 'Same Tree, Shifted', 'Instead of s \u2192 a \u2192 s\u2032,', 'tree runs (s,a) \u2192 s\u2032 \u2192 a\u2032', 'Order flips!', '#991b1b'],
+        c2: ['#fef3b0', 'Model-Free Advantage', 'Learning q_\u03c0 lets you pick', 'best action without knowing p', 'Key for control', '#b45309']
+      }
+    };
+
+    document.querySelectorAll('.proj-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.proj-btn').forEach(b => {
+          b.className = b === btn
+            ? 'proj-btn px-2.5 py-1 rounded-lg border border-slate-900 bg-yellow-100 font-semibold text-slate-900'
+            : 'proj-btn px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700';
+        });
+        const v = projViews[btn.dataset.view];
+        const hl = document.getElementById('tree-hl');
+        hl.setAttribute('x', v.hl.x); hl.setAttribute('y', v.hl.y);
+        hl.setAttribute('width', v.hl.w); hl.setAttribute('height', v.hl.h);
+        document.getElementById('proj-cone').setAttribute('points', v.rays[0]);
+        document.getElementById('ray-top').setAttribute('x1', v.rays[1]);
+        document.getElementById('ray-top').setAttribute('y1', v.rays[2]);
+        document.getElementById('ray-bot').setAttribute('x1', v.rays[3]);
+        document.getElementById('ray-bot').setAttribute('y1', v.rays[4]);
+        document.getElementById('p-hdr').setAttribute('fill', v.hdr);
+        document.getElementById('p-title').textContent = v.title;
+        document.getElementById('p-desc').textContent = v.desc;
+        document.getElementById('p-eq').textContent = v.eq;
+        document.getElementById('p-sub').textContent = v.sub;
+        const cardHtml = (x, c) => `
+          <rect x="${x}" y="170" width="166" height="98" rx="10" fill="${c[0]}" stroke="#111827" stroke-width="1.5" />
+          <text x="${x + 83}" y="193" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">${c[1]}</text>
+          <text x="${x + 83}" y="214" text-anchor="middle" font-size="12" fill="#1e293b">${c[2]}</text>
+          <text x="${x + 83}" y="232" text-anchor="middle" font-size="12" fill="#1e293b">${c[3]}</text>
+          <text x="${x + 83}" y="250" text-anchor="middle" font-size="12" font-style="italic" fill="${c[5]}">${c[4]}</text>`;
+        document.getElementById('p-cards').innerHTML = cardHtml(344, v.c1) + cardHtml(524, v.c2);
+      });
+    });
+
+    // 2. Interactive 5x5 Gridworld Exact Linear Bellman Solver (Example 3.5)
+    const DIRS = { N: [-1, 0], S: [1, 0], E: [0, 1], W: [0, -1] };
+    const POLICIES = {
+      uniform: { N: 0.25, S: 0.25, E: 0.25, W: 0.25 },
+      north:   { N: 0.55, S: 0.15, E: 0.15, W: 0.15 },
+      west:    { N: 0.15, S: 0.15, E: 0.15, W: 0.55 }
+    };
+    let selR = 2, selC = 2, shiftC = 0.0;
+
+    function gwStep(r, c, act, cShift) {
+      if (r === 0 && c === 1) return [4, 1, 10 + cShift, 'A \u2192 A\u2032'];
+      if (r === 0 && c === 3) return [2, 3, 5 + cShift, 'B \u2192 B\u2032'];
+      const [dr, dc] = DIRS[act];
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= 5 || nc < 0 || nc >= 5) return [r, c, -1 + cShift, 'wall'];
+      return [nr, nc, 0 + cShift, 'step'];
+    }
+
+    function solveGridworld(gamma, pi, cShift) {
+      const N = 25;
+      const A = Array.from({ length: N }, (_, i) => Array.from({ length: N + 1 }, (__, j) => (i === j ? 1 : 0)));
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 5; c++) {
+          const i = r * 5 + c;
+          for (const [act, p] of Object.entries(pi)) {
+            const [nr, nc, rew] = gwStep(r, c, act, cShift);
+            A[i][nr * 5 + nc] -= gamma * p;
+            A[i][N] += p * rew;
+          }
+        }
+      }
+      for (let col = 0; col < N; col++) {
+        let piv = col;
+        for (let r = col + 1; r < N; r++) if (Math.abs(A[r][col]) > Math.abs(A[piv][col])) piv = r;
+        [A[col], A[piv]] = [A[piv], A[col]];
+        const div = A[col][col];
+        for (let j = col; j <= N; j++) A[col][j] /= div;
+        for (let r = 0; r < N; r++) {
+          if (r === col) continue;
+          const f = A[r][col];
+          for (let j = col; j <= N; j++) A[r][j] -= f * A[col][j];
+        }
+      }
+      return Array.from({ length: 5 }, (_, r) => Array.from({ length: 5 }, (__, c) => A[r * 5 + c][N]));
+    }
+
+    function cellTag(r, c) {
+      if (r === 0 && c === 1) return 'A';
+      if (r === 4 && c === 1) return 'A\u2032';
+      if (r === 0 && c === 3) return 'B';
+      if (r === 2 && c === 3) return 'B\u2032';
+      return '';
+    }
+
+    function renderGridworld() {
+      const gamma = parseFloat(document.getElementById('gw-gamma').value);
+      document.getElementById('gw-gval').textContent = gamma.toFixed(2);
+      const pi = POLICIES[document.getElementById('gw-policy').value];
+      const V = solveGridworld(gamma, pi, shiftC);
+
+      const gridEl = document.getElementById('gw-grid');
+      gridEl.innerHTML = '';
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 5; c++) {
+          const val = V[r][c];
+          const isSel = r === selR && c === selC;
+          const bg = isSel ? '#fef3b0' : (val >= 2.0 ? '#c5f0b4' : (val >= 0 ? '#dbeafe' : '#fca5a5'));
+          const bd = isSel ? '2.5px solid #2563eb' : '1.5px solid #111827';
+          const tag = cellTag(r, c);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'rounded-lg p-2 text-center transition-transform hover:scale-[1.03]';
+          btn.style.background = bg;
+          btn.style.border = bd;
+          btn.innerHTML = `
+            <div class="text-[10px] font-bold text-slate-600 h-3">${tag || `(${r},${c})`}</div>
+            <div class="text-xs font-mono font-bold text-slate-900">${val >= 0 ? '+' : ''}${val.toFixed(1)}</div>`;
+          btn.addEventListener('click', () => { selR = r; selC = c; renderGridworld(); });
+          gridEl.appendChild(btn);
+        }
+      }
+
+      const tag = cellTag(selR, selC);
+      document.getElementById('insp-title').textContent = `State (${selR}, ${selC})${tag ? ' [' + tag + ']' : ''}`;
+      document.getElementById('insp-val').textContent = `v_\u03c0 = ${V[selR][selC] >= 0 ? '+' : ''}${V[selR][selC].toFixed(2)}`;
+
+      let rowsHtml = '', checkSum = 0;
+      for (const [act, p] of Object.entries(pi)) {
+        const [nr, nc, rew, kind] = gwStep(selR, selC, act, shiftC);
+        const q = rew + gamma * V[nr][nc];
+        checkSum += p * q;
+        rowsHtml += `
+          <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 font-mono">
+            <span><strong>${act}</strong> (${p.toFixed(2)}) &rarr; (${nr},${nc}) [${kind}]</span>
+            <span class="font-bold text-slate-900">${rew >= 0 ? '+' : ''}${rew.toFixed(0)} + ${gamma.toFixed(2)}(${V[nr][nc].toFixed(1)}) = ${q.toFixed(2)}</span>
+          </div>`;
+      }
+      document.getElementById('insp-rows').innerHTML = rowsHtml;
+
+      const shiftNote = shiftC !== 0
+        ? ` | Ex. 3.15 shift +${shiftC} adds v_c = ${(shiftC / (1 - gamma)).toFixed(2)} to every state!`
+        : '';
+      document.getElementById('insp-summary').textContent =
+        `\u03a3 \u03c0(a|s) q_\u03c0(s,a) = ${checkSum.toFixed(2)} (matches v_\u03c0!)${shiftNote}`;
+    }
+
+    document.getElementById('gw-gamma').addEventListener('input', renderGridworld);
+    document.getElementById('gw-policy').addEventListener('change', renderGridworld);
+    document.getElementById('gw-shift').addEventListener('click', (e) => {
+      shiftC = shiftC === 0 ? 2 : 0;
+      e.target.textContent = shiftC === 0 ? 'Reward Shift c = 0 (Ex. 3.15)' : 'Reward Shift c = +2 (Active!)';
+      e.target.className = shiftC === 0
+        ? 'px-2.5 py-1 rounded-lg border border-slate-800 bg-purple-100 font-semibold text-slate-900'
+        : 'px-2.5 py-1 rounded-lg border border-slate-900 bg-yellow-100 font-semibold text-slate-900';
+      renderGridworld();
+    });
+    document.querySelectorAll('.gw-jump').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const [r, c] = btn.dataset.rc.split(',').map(Number);
+        selR = r; selC = c; renderGridworld();
+      });
+    });
+    renderGridworld();
+
+    // 3. Copy Lab Snippet
+    const copyBtn = document.getElementById('copy-lab');
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(document.getElementById('lab-code').innerText);
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => (copyBtn.textContent = 'Copy Snippet'), 1500);
+      } catch (_) {}
+    });
+
+    // 4. Scroll-Spy TOC
+    const tocLinks = Array.from(document.querySelectorAll('#toc-nav a'));
+    const secs = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          tocLinks.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + entry.target.id));
+        }
+      });
+    }, { rootMargin: '-20% 0px -65% 0px' });
+    secs.forEach(s => observer.observe(s));
+  </script>
+</body>
+</html>
