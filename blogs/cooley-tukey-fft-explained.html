@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cooley-Tukey Algorithm (Fast Fourier Transform) Explained — Nguyễn Đăng Khoa</title>
+<meta name="description" content="The story of the Fast Fourier Transform from Gauss in 1805 to Wi-Fi, MRI and post-quantum cryptography: how changing the representation of a problem and exploiting the symmetry of roots of unity cut N² work to N log N.">
+<meta name="theme-color" content="#0B1220">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Cooley-Tukey Algorithm (Fast Fourier Transform) Explained - How Math Enabled Modern Technologies">
+<meta property="og:description" content="How changing perspective in the representation of a problem, and applying other mathematical properties, enabled modern technologies. A story with a timeline, from Gauss to 5G.">
+<meta property="og:image" content="https://nguyendangkhoa.info/blogs/thumbs/cooley-tukey-fft-explained.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>◈</text></svg>">
+<style>
+:root{--ink:#0B1220;--ink2:#121B2C;--panel:#16213A;--line:#24314E;--fg:#E8EDF7;--fg2:#9AA9C4;--fg3:#6F7F9B;
+ --amber:#F2A93B;--rose:#E2725B;--violet:#8B7FD4;--cyan:#3FB8C4;--green:#5FB88A;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--ink);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:16.5px;line-height:1.68}
+.wrap{max-width:980px;margin:0 auto;padding-inline:16px}
+.narrow{max-width:760px}
+a{color:var(--amber);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--amber) 40%,transparent)}
+a:hover{border-bottom-color:var(--amber)}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.back{display:inline-block;margin-top:22px;font-size:13px;color:var(--fg2);border:0}
+header{padding-block:26px 18px}
+.kicker{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--fg3);margin:0 0 12px}.kicker b{color:var(--amber)}
+h1{font-size:clamp(29px,5.2vw,48px);line-height:1.08;margin:0 0 14px;letter-spacing:-.02em}h1 em{font-style:normal;color:var(--amber)}
+.subtitle{font-size:clamp(18px,2.6vw,22px);color:var(--fg);opacity:.9;margin:0 0 14px;line-height:1.4;font-weight:500;max-width:62ch}
+.lede{color:var(--fg2);font-size:17.5px;max-width:72ch;margin:0 0 18px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.kpi{background:var(--ink2);border:1px solid var(--line);border-radius:7px;padding:12px 14px}
+.kpi b{display:block;font-size:23px;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--c,#fff)}
+.kpi span{font-size:12.5px;color:var(--fg2)}
+nav.toc{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--ink) 93%,transparent);backdrop-filter:blur(6px);border-block:1px solid var(--line);margin-top:22px}
+nav.toc .wrap{display:flex;gap:6px;overflow-x:auto;padding-block:9px;scrollbar-width:thin}
+nav.toc a{flex:none;font-size:12.5px;border:1px solid var(--line);border-radius:99px;padding:4px 11px;color:var(--fg2);background:var(--ink2)}
+nav.toc a.on{color:var(--ink);background:var(--amber);border-color:var(--amber)}
+section{padding-block:44px 4px;scroll-margin-top:52px}
+h2{font-size:clamp(23px,3.8vw,31px);margin:0 0 6px;letter-spacing:-.01em;line-height:1.2}
+h2 .act{display:block;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--amber);font-weight:700;margin-bottom:6px}
+h3{font-size:18.5px;margin:22px 0 8px;line-height:1.35}
+.sub{color:var(--fg2);margin:0 0 22px;max-width:74ch}
+p{margin:0 0 13px}strong{color:#fff}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:#F6D9A8}
+pre{background:#0E1626;border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow-x:auto;font-size:13.5px;line-height:1.55;margin:0 0 16px}
+pre code{background:none;border:0;padding:0;color:#DCE6F5}
+pre .c{color:#6F8FB3}pre .k{color:#F2A93B}pre .s{color:#5FB88A}
+.card{background:var(--ink2);border:1px solid var(--line);border-radius:8px;padding:18px;margin-bottom:16px}
+.callout{border-left:3px solid var(--amber);background:var(--ink2);padding:13px 17px;border-radius:0 6px 6px 0;margin:0 0 18px;color:var(--fg2)}.callout b{color:var(--fg)}
+.callout.cyan{border-left-color:var(--cyan)}.callout.rose{border-left-color:var(--rose)}.callout.green{border-left-color:var(--green)}.callout.violet{border-left-color:var(--violet)}
+blockquote{margin:0 0 18px;padding:14px 18px;border-left:3px solid var(--violet);background:color-mix(in srgb,var(--violet) 9%,var(--ink2));border-radius:0 6px 6px 0;font-family:Georgia,"Times New Roman",serif;font-size:17.5px;color:#DCD6FA;line-height:1.55}
+blockquote cite{display:block;margin-top:8px;font-family:system-ui,sans-serif;font-style:normal;font-size:12.5px;color:var(--fg3)}
+.eq{font-family:Georgia,"Times New Roman",serif;font-size:19px;text-align:center;background:var(--ink2);border:1px solid var(--line);border-radius:8px;padding:14px 12px;margin:0 0 16px;overflow-x:auto;white-space:nowrap;color:#fff}
+.eq i{font-style:italic}.eq .hl{color:var(--amber)}.eq .hc{color:var(--cyan)}.eq .note{display:block;font-family:system-ui,sans-serif;font-size:12.5px;color:var(--fg3);white-space:normal;margin-top:6px}
+.m{font-family:Georgia,"Times New Roman",serif;font-style:italic;white-space:nowrap}
+.m,.eq,blockquote,#bfSvg text,#rootSvg text{font-variant-numeric:lining-nums}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:12px;margin-bottom:16px}
+.bp{background:var(--ink2);border:1px solid var(--line);border-top:3px solid var(--c,var(--line));border-radius:8px;padding:14px 16px}
+.bp h4{font-size:15.5px;margin:0 0 6px;line-height:1.35;color:var(--c,#fff)}
+.bp p{font-size:14.5px;color:var(--fg2);margin:0 0 6px}.bp p:last-child{margin-bottom:0}
+
+/* ---- year strip ---- */
+.strip{display:flex;gap:0;overflow-x:auto;padding:16px 2px 6px;margin:18px 0 0;scrollbar-width:thin}
+.strip a{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;border:0;color:var(--fg2);font-size:12px;width:74px;position:relative;font-variant-numeric:tabular-nums}
+.strip a::before{content:"";position:absolute;top:6px;left:0;right:0;height:2px;background:var(--line)}
+.strip a:first-child::before{left:50%}.strip a:last-child::before{right:50%}
+.strip a i{width:14px;height:14px;border-radius:50%;background:var(--ink);border:2px solid var(--c,var(--amber));position:relative;z-index:1}
+.strip a b{color:var(--fg);font-size:12.5px}
+.strip a span{font-size:10.5px;text-align:center;line-height:1.2;color:var(--fg3)}
+.strip a:hover i{background:var(--c,var(--amber))}
+
+/* ---- story timeline ---- */
+.tl{position:relative;margin:8px 0 10px;padding-left:30px}
+.tl::before{content:"";position:absolute;left:9px;top:6px;bottom:6px;width:2px;background:linear-gradient(var(--line),var(--line))}
+.ev{position:relative;margin:0 0 18px;scroll-margin-top:60px}
+.ev::before{content:"";position:absolute;left:-27px;top:7px;width:14px;height:14px;border-radius:50%;background:var(--ink);border:3px solid var(--c,var(--amber))}
+.ev .yr{display:inline-block;font-variant-numeric:tabular-nums;font-weight:800;font-size:14px;color:var(--ink);background:var(--c,var(--amber));border-radius:5px;padding:1px 8px;margin-right:8px}
+.ev h3{display:inline;font-size:18px;margin:0}
+.ev .body{background:var(--ink2);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-top:9px}
+.ev .body p{color:var(--fg2);font-size:15.5px}.ev .body p:last-child{margin-bottom:0}
+.ev .why{display:block;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:14px;color:var(--fg)}
+.ev .why::before{content:"Why it matters → ";color:var(--c,var(--amber));font-weight:700}
+
+/* ---- interactive ---- */
+.lab{background:var(--ink2);border:1px solid var(--line);border-radius:10px;padding:16px;margin:0 0 18px}
+.lab .lt{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan);font-weight:700;margin:0 0 4px}
+.lab h4{margin:0 0 10px;font-size:17px}
+.lab canvas{width:100%;display:block;background:#0E1626;border:1px solid var(--line);border-radius:6px}
+.lab svg{width:100%;height:auto;display:block}
+.ctrls{display:flex;flex-wrap:wrap;gap:10px 18px;margin:12px 0 4px;align-items:center}
+.ctrls label{font-size:13.5px;color:var(--fg2);display:flex;align-items:center;gap:8px}
+.ctrls input[type=range]{accent-color:var(--amber);width:130px}
+.btn{font:inherit;font-size:13.5px;font-weight:600;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:99px;padding:5px 13px;cursor:pointer}
+.btn:hover{border-color:var(--amber)}
+.btn.on{background:var(--amber);color:var(--ink);border-color:var(--amber)}
+.bfwrap{overflow-x:auto}.bfwrap svg{min-width:560px}
+.cap{font-size:14px;color:var(--fg2);margin:10px 0 0;min-height:22px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:680px){.two{grid-template-columns:1fr}}
+.race{display:grid;gap:10px;margin-top:10px}
+.race .row{display:grid;grid-template-columns:110px 1fr;gap:10px;align-items:center;font-size:13.5px}
+.race .bar{height:26px;border-radius:5px;background:#0E1626;border:1px solid var(--line);position:relative;overflow:hidden}
+.race .bar i{position:absolute;inset:0 auto 0 0;border-radius:4px;transition:width .25s}
+.race .bar span{position:absolute;left:8px;top:3px;font-size:12.5px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000;white-space:nowrap}
+.big{font-size:clamp(22px,4vw,30px);font-weight:800;color:var(--amber);font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:14.5px;margin:0 0 16px}
+th,td{border-bottom:1px solid var(--line);padding:8px 9px;text-align:left;vertical-align:top}
+th{color:var(--fg3);font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:600}
+td{color:var(--fg2)}td b{color:var(--fg)}
+.tbl{overflow-x:auto}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0 0 16px}
+.steps li{counter-increment:s;position:relative;padding:10px 12px 10px 46px;background:var(--ink2);border:1px solid var(--line);border-radius:8px;margin-bottom:8px;color:var(--fg2);font-size:15px}
+.steps li::before{content:counter(s);position:absolute;left:12px;top:10px;width:24px;height:24px;border-radius:50%;background:var(--panel);border:1px solid var(--amber);color:var(--amber);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center}
+.steps li b{color:var(--fg)}
+.lesson{display:grid;grid-template-columns:44px 1fr;gap:12px;background:var(--ink2);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:12px}
+.lesson .n{font-size:28px;font-weight:800;color:var(--c,var(--amber));line-height:1}
+.lesson h4{margin:0 0 6px;font-size:16.5px}
+.lesson p{margin:0;color:var(--fg2);font-size:15px}
+.src li{margin-bottom:8px;color:var(--fg2);font-size:14.5px}
+footer{padding-block:40px 60px;color:var(--fg3);font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap"><a class="back" href="./">← All posts</a></div>
+
+<header class="wrap">
+ <p class="kicker"><b>Math story</b> · <time datetime="2026-12-06">6 Dec 2026</time> · about 25 min read</p>
+ <h1>Cooley-Tukey Algorithm <em>(Fast Fourier Transform)</em> Explained — How Math Enabled Modern Technologies</h1>
+ <p class="subtitle">How Changing Perspective in Representation of Problem and Applying other Mathematical Properties Enabled Modern Technologies</p>
+ <p class="lede">In 1965 a five-page paper showed how to do a calculation that everyone needed but almost nobody could afford. The calculation was the Fourier transform. The trick, it later turned out, had been sitting in Gauss's notebooks since 1805. This is the story of that trick: who found it, how it works, and why your phone, your Wi-Fi router and the MRI machine at the hospital all depend on it.</p>
+ <div class="kpis">
+  <div class="kpi" style="--c:var(--amber)"><b>N² → N log N</b><span>the cost of a Fourier transform, before and after</span></div>
+  <div class="kpi" style="--c:var(--cyan)"><b>≈ 50,000×</b><span>fewer operations for one million samples</span></div>
+  <div class="kpi" style="--c:var(--violet)"><b>1805</b><span>Gauss found the trick, 160 years before Cooley and Tukey</span></div>
+  <div class="kpi" style="--c:var(--green)"><b>5 pages</b><span>the 1965 paper in <i>Mathematics of Computation</i></span></div>
+ </div>
+ <nav class="strip" aria-label="Timeline at a glance">
+  <a href="#e1805" style="--c:var(--violet)"><i></i><b>1805</b><span>Gauss</span></a>
+  <a href="#e1822" style="--c:var(--violet)"><i></i><b>1822</b><span>Fourier</span></a>
+  <a href="#e1903" style="--c:var(--fg3)"><i></i><b>1903</b><span>Runge</span></a>
+  <a href="#e1942" style="--c:var(--fg3)"><i></i><b>1942</b><span>Danielson–Lanczos</span></a>
+  <a href="#e1963" style="--c:var(--rose)"><i></i><b>1963</b><span>Garwin meets Tukey</span></a>
+  <a href="#e1965" style="--c:var(--amber)"><i></i><b>1965</b><span>Cooley–Tukey</span></a>
+  <a href="#e1971" style="--c:var(--cyan)"><i></i><b>1971</b><span>fast multiplication, OFDM idea</span></a>
+  <a href="#e1975" style="--c:var(--cyan)"><i></i><b>1975</b><span>Fourier MRI</span></a>
+  <a href="#e1984" style="--c:var(--violet)"><i></i><b>1984</b><span>Gauss rediscovered</span></a>
+  <a href="#e1992" style="--c:var(--cyan)"><i></i><b>1992</b><span>JPEG, MP3</span></a>
+  <a href="#e1994" style="--c:var(--cyan)"><i></i><b>1994</b><span>Shor</span></a>
+  <a href="#e1999" style="--c:var(--cyan)"><i></i><b>1999</b><span>Wi-Fi</span></a>
+  <a href="#e2009" style="--c:var(--cyan)"><i></i><b>2009</b><span>4G, then 5G</span></a>
+  <a href="#e2019" style="--c:var(--green)"><i></i><b>2019</b><span>n log n multiplication</span></a>
+  <a href="#e2024" style="--c:var(--green)"><i></i><b>2024</b><span>post-quantum crypto</span></a>
+ </nav>
+</header>
+
+<nav class="toc" aria-label="Sections"><div class="wrap">
+ <a href="#prologue">Prologue</a><a href="#act1">I · Gauss</a><a href="#act2">II · Fourier</a><a href="#act3">III · Near misses</a><a href="#act4">IV · 1965</a><a href="#how">How it works</a><a href="#act5">V · Everywhere</a><a href="#act6">VI · Frontier</a><a href="#lessons">Lessons</a><a href="#sources">Sources</a>
+</div></nav>
+
+<main>
+<!-- ================= PROLOGUE ================= -->
+<section id="prologue" class="wrap narrow">
+ <h2><span class="act">Prologue</span>One question, two ways to look at it</h2>
+ <p>Record one second of someone whistling and you get a long list of numbers: the air pressure at the microphone, sampled 44,100 times. Ask "which notes are in this sound?" and the list is useless. Each number mixes every note together.</p>
+ <p>Now describe the same second differently: "a strong tone at 880 Hz, a weaker one at 1,760 Hz, a little hiss." That description answers the question at a glance. It is the same information, just in a different <strong>representation</strong>. The first is the <em>time domain</em>: what happens at each instant. The second is the <em>frequency domain</em>: which waves are present and how strong each one is.</p>
+ <p>The <strong>Fourier transform</strong> converts the first into the second. Try it below: mix three waves, and the transform pulls them apart again.</p>
+
+ <div class="lab" id="mixer">
+  <p class="lt">Try it · two views of one signal</p>
+  <h4>64 samples in time ⇄ 32 frequencies</h4>
+  <div class="two">
+   <div><canvas id="cvTime" height="170" aria-label="signal in the time domain"></canvas><p class="cap" style="margin-top:6px">Time domain: 64 numbers. Can you see the three waves?</p></div>
+   <div><canvas id="cvFreq" height="170" aria-label="signal in the frequency domain"></canvas><p class="cap" style="margin-top:6px">Frequency domain: the same signal after the FFT. Three spikes.</p></div>
+  </div>
+  <div class="ctrls">
+   <label>wave 3 <input type="range" id="a1" min="0" max="100" value="80"></label>
+   <label>wave 7 <input type="range" id="a2" min="0" max="100" value="45"></label>
+   <label>wave 12 <input type="range" id="a3" min="0" max="100" value="25"></label>
+   <label>noise <input type="range" id="nz" min="0" max="100" value="10"></label>
+  </div>
+ </div>
+
+ <p>The catch is cost. To find out how strongly one frequency is present, you compare it against all <span class="m">N</span> samples. There are <span class="m">N</span> frequencies to check, so the direct method needs about <span class="m">N × N = N²</span> multiplications. For a thousand samples that is a million operations. For a million samples it is a <strong>trillion</strong>.</p>
+ <p>For more than a century this made the Fourier transform mostly a tool for thinking, not for computing. Then two people at a 1963 science meeting started a chain of events that changed that. But the story starts much earlier, with someone who solved the problem and never bothered to publish it.</p>
+</section>
+
+<!-- ================= ACT I ================= -->
+<section id="act1" class="wrap narrow">
+ <h2><span class="act">Act I · 1805</span>The trick nobody saw</h2>
+ <div class="tl">
+  <div class="ev" id="e1805" style="--c:var(--violet)">
+   <span class="yr">1805</span><h3>Gauss chases asteroids</h3>
+   <div class="body">
+    <p>In 1801 astronomers found Ceres, the first known asteroid, then quickly lost it behind the Sun. The young Carl Friedrich Gauss predicted where it would reappear, and he was right. Soon he was computing orbits for the new asteroids Pallas and Juno too.</p>
+    <p>An orbit repeats, so Gauss fitted his observations with a sum of sines and cosines, which is a Fourier series before Fourier. Doing it by hand was slow, so he noticed a shortcut. Split the observations into smaller interleaved groups, solve each small group, then combine the answers. The work shrank dramatically.</p>
+    <p>He wrote it up in Latin in a manuscript on interpolation and moved on. It was printed only after his death, in his collected works (1866), and nobody noticed what it was.</p>
+    <span class="why">The core idea of the FFT, divide and conquer on the Fourier sum, was found first. It stayed buried for 160 years because there was no machine that needed it.</span>
+   </div>
+  </div>
+ </div>
+ <blockquote>"One famous example (published after his death), is his discovery of the fast Fourier transform (FFT), the central algorithm of signal processing, some 150 years before its 'official' discovery by J. W. Cooley and J. W. Tukey."<cite>Avi Wigderson, <i>Mathematics and Computation</i> (2019), Chapter 1. His footnote adds that Gauss did it "for the purpose of efficiently predicting the orbits of certain asteroids."</cite></blockquote>
+</section>
+
+<!-- ================= ACT II ================= -->
+<section id="act2" class="wrap narrow">
+ <h2><span class="act">Act II · 1807–1822</span>Fourier changes the point of view</h2>
+ <div class="tl">
+  <div class="ev" id="e1807" style="--c:var(--violet)">
+   <span class="yr">1807</span><h3>A scandalous claim about heat</h3>
+   <div class="body">
+    <p>Joseph Fourier, a mathematician who had travelled with Napoleon's expedition to Egypt, studied how heat spreads through a metal bar. He claimed that <strong>any</strong> temperature profile, even one with sharp corners, can be written as a sum of simple sine waves.</p>
+    <p>Lagrange and other leading mathematicians objected. A sum of smooth waves making a sharp corner sounded wrong. (Making that idea rigorous kept mathematicians busy for the next century.)</p>
+    <span class="why">Fourier's idea is the change of perspective itself. A complicated function becomes a list of simple ingredients, and many hard problems, like heat flow, become easy, one wave at a time.</span>
+   </div>
+  </div>
+  <div class="ev" id="e1822" style="--c:var(--violet)">
+   <span class="yr">1822</span><h3><i>Théorie analytique de la chaleur</i></h3>
+   <div class="body">
+    <p>Fourier published his book on the analytical theory of heat. Physics and engineering adopted the method: heat, sound, light, vibrations, electrical circuits, tides. Anything that wiggles can be described in frequencies.</p>
+    <p>But the transform stayed a pencil-and-paper tool. Applying it to measured data meant the <span class="m">N²</span> wall, and with human computers, <span class="m">N</span> stayed small.</p>
+    <span class="why">By the 20th century the frequency view was everywhere in theory, while practice was stuck on the cost of computing it.</span>
+   </div>
+  </div>
+ </div>
+</section>
+
+<!-- ================= ACT III ================= -->
+<section id="act3" class="wrap narrow">
+ <h2><span class="act">Act III · 1903–1958</span>Near misses</h2>
+ <p class="sub">Several people found pieces of the shortcut. Each time it solved a local problem and the wider world did not notice.</p>
+ <div class="tl">
+  <div class="ev" id="e1903" style="--c:var(--fg3)">
+   <span class="yr">1903</span><h3>Carl Runge</h3>
+   <div class="body"><p>The German mathematician (of the Runge–Kutta method) published ways to save work on Fourier sums when the number of points is a power of two, aimed at people computing by hand.</p>
+   <span class="why">The "power of two" structure, which the FFT relies on, was already known to be useful.</span></div>
+  </div>
+  <div class="ev" id="e1942" style="--c:var(--fg3)">
+   <span class="yr">1942</span><h3>Danielson and Lanczos</h3>
+   <div class="body"><p>Working on X-ray scattering from crystals, Gordon Danielson and Cornelius Lanczos showed that a transform of size <span class="m">N</span> can be written as two transforms of size <span class="m">N/2</span>. Applied again and again, this is exactly the FFT. They used it with desk calculators.</p>
+   <span class="why">This is the "doubling lemma", the heart of Cooley–Tukey, stated 23 years early.</span></div>
+  </div>
+  <div class="ev" id="e1958" style="--c:var(--fg3)">
+   <span class="yr">1958</span><h3>I. J. Good</h3>
+   <div class="body"><p>The British statistician (and former Bletchley Park codebreaker) published a fast method for transform sizes built from coprime factors. Cooley and Tukey later cited it.</p>
+   <span class="why">The idea of splitting a big transform along the factors of <span class="m">N</span> was in the literature. What was missing was a reason to compute huge transforms.</span></div>
+  </div>
+ </div>
+</section>
+
+<!-- ================= ACT IV ================= -->
+<section id="act4" class="wrap narrow">
+ <h2><span class="act">Act IV · 1963–1965</span>The Cold War needs a faster transform</h2>
+ <div class="tl">
+  <div class="ev" id="e1963" style="--c:var(--rose)">
+   <span class="yr">1963</span><h3>A conversation at the President's Science Advisory Committee</h3>
+   <div class="body">
+    <p>The United States and the Soviet Union were negotiating limits on nuclear testing. A treaty is only useful if you can check it. Underground explosions shake the Earth, and seismometers record the shaking, but telling a bomb from an earthquake meant analysing the frequencies in huge amounts of seismic data.</p>
+    <p>At a meeting of President Kennedy's Science Advisory Committee, the physicist <strong>Richard Garwin</strong> noticed the Princeton statistician <strong>John Tukey</strong> scribbling. Tukey was sketching a way to compute Fourier transforms much faster. Garwin immediately saw the use.</p>
+    <p>Garwin took the idea to <strong>James Cooley</strong>, a programmer at IBM's Watson Research Center. To avoid the military context he described the problem as finding periodicities in the spins of a helium-3 crystal. Cooley wrote the program. It worked.</p>
+    <span class="why">The algorithm met its moment: electronic computers, plus an urgent, large-scale need. Gauss had the idea but not the machine. Danielson and Lanczos had the idea but not the scale.</span>
+   </div>
+  </div>
+  <div class="ev" id="e1965" style="--c:var(--amber)">
+   <span class="yr">1965</span><h3>"An algorithm for the machine calculation of complex Fourier series"</h3>
+   <div class="body">
+    <p>Cooley and Tukey's paper appeared in <i>Mathematics of Computation</i>, volume 19: five pages. It showed how to compute the discrete Fourier transform of <span class="m">N</span> points in about <span class="m">N log₂ N</span> operations instead of <span class="m">N²</span>.</p>
+    <p>IBM chose not to patent it, and requests for the program poured in. Within a few years FFT programs and special-purpose FFT hardware had spread through laboratories, and the new field of <strong>digital signal processing</strong> grew around it.</p>
+    <span class="why">A five-page piece of mathematics moved the Fourier transform from "too expensive" to "basically free". Everything in Act V follows from that.</span>
+   </div>
+  </div>
+ </div>
+ <div class="callout">In 2000 the journal <i>Computing in Science &amp; Engineering</i> listed the ten algorithms with the greatest influence on 20th-century science and engineering. The Cooley–Tukey FFT was on it, next to the simplex method, quicksort and the Monte Carlo method.</div>
+</section>
+
+<!-- ================= HOW IT WORKS ================= -->
+<section id="how" class="wrap narrow">
+ <h2><span class="act">Interlude</span>How it works: two changes of perspective and three properties</h2>
+ <p class="sub">You don't need advanced math to follow this. The whole algorithm comes from looking at the problem the right way and noticing a few symmetries.</p>
+
+ <h3>1 · The problem, written down</h3>
+ <p>Take <span class="m">N</span> samples <span class="m">x₀, x₁, …, x<sub>N−1</sub></span>. The discrete Fourier transform (DFT) produces <span class="m">N</span> numbers <span class="m">X₀ … X<sub>N−1</sub></span>, one per frequency:</p>
+ <div class="eq"><i>X<sub>k</sub></i> = Σ<sub><i>n</i>=0</sub><sup><i>N</i>−1</sup> <i>x<sub>n</sub></i> · <span class="hl"><i>ω</i><sup><i>kn</i></sup></span>,&nbsp;&nbsp; where <span class="hl"><i>ω</i> = e<sup>−2π<i>i</i>/<i>N</i></sup></span><span class="note">ω is a point on the unit circle. Multiplying by ω means "turn by one N-th of a full circle". Each X<sub>k</sub> asks: if I spin at speed k, how much of the signal lines up with me?</span></div>
+ <p>Computed directly, each of the <span class="m">N</span> outputs sums <span class="m">N</span> products, so <span class="m">N²</span> work. Written as a matrix, it is an <span class="m">N × N</span> grid of powers of ω, completely full. Nothing looks skippable.</p>
+
+ <h3>2 · Look at the numbers ω differently: they are points on a circle</h3>
+ <p>The powers of ω are the <strong>N-th roots of unity</strong>: <span class="m">N</span> points evenly spaced around the unit circle. They are not random numbers. They have structure, and the FFT is nothing more than using that structure. Play with them:</p>
+
+ <div class="lab" id="roots">
+  <p class="lt">Try it · roots of unity</p>
+  <h4>The three properties the FFT uses</h4>
+  <svg id="rootSvg" viewBox="0 0 320 320" style="max-width:340px;margin:0 auto" aria-label="roots of unity on the unit circle"></svg>
+  <div class="ctrls" style="justify-content:center">
+   <button class="btn" data-n="4">N = 4</button><button class="btn on" data-n="8">N = 8</button><button class="btn" data-n="16">N = 16</button>
+  </div>
+  <div class="ctrls" style="justify-content:center">
+   <button class="btn" id="bPer">① Periodicity</button><button class="btn" id="bSym">② Symmetry</button><button class="btn" id="bSq">③ Square them</button>
+  </div>
+  <p class="cap" id="rootCap">Tap a property to see it.</p>
+ </div>
+
+ <div class="grid">
+  <div class="bp" style="--c:var(--cyan)"><h4>① Periodicity</h4><p><span class="m">ω<sup>N</sup> = 1</span>. Turning N times brings you home, so exponents wrap around: <span class="m">ω<sup>k+N</sup> = ω<sup>k</sup></span>. Huge exponents like <span class="m">ω<sup>kn</sup></span> collapse to just N distinct values.</p></div>
+  <div class="bp" style="--c:var(--amber)"><h4>② Symmetry (half-turn)</h4><p><span class="m">ω<sup>k+N/2</sup> = −ω<sup>k</sup></span>. Half a circle further is the exact opposite point. So once you know a product, you get its "opposite" for free, just by flipping a sign.</p></div>
+  <div class="bp" style="--c:var(--violet)"><h4>③ Halving</h4><p><span class="m">(ω<sub>N</sub>)² = ω<sub>N/2</sub></span>. Squaring the N-th roots gives the (N/2)-th roots, each one twice. So a problem about N points secretly contains problems about N/2 points.</p></div>
+ </div>
+
+ <h3>3 · Split the work: even samples and odd samples</h3>
+ <p>Now Cooley and Tukey's move, which is also Gauss's and Danielson–Lanczos's. Separate the sum into the even-numbered samples and the odd-numbered samples:</p>
+ <div class="eq"><i>X<sub>k</sub></i> = <span class="hc">Σ <i>x</i><sub>2<i>m</i></sub> (<i>ω</i>²)<sup><i>km</i></sup></span> + <i>ω<sup>k</sup></i> · <span class="hl">Σ <i>x</i><sub>2<i>m</i>+1</sub> (<i>ω</i>²)<sup><i>km</i></sup></span> = <span class="hc"><i>E<sub>k</sub></i></span> + <i>ω<sup>k</sup></i> <span class="hl"><i>O<sub>k</sub></i></span><span class="note">Because ω² is the (N/2)-th root of unity (property ③), E is the DFT of the N/2 even samples and O is the DFT of the N/2 odd samples. Two half-size problems.</span></div>
+ <p>Then property ② does the rest. For the second half of the outputs, the same <span class="m">E<sub>k</sub></span> and <span class="m">O<sub>k</sub></span> come back (property ①), and the twiddle factor <span class="m">ω<sup>k</sup></span> just flips sign:</p>
+ <div class="eq"><i>X<sub>k</sub></i> = <i>E<sub>k</sub></i> + <i>ω<sup>k</sup>O<sub>k</sub></i>&nbsp;&nbsp;&nbsp; and &nbsp;&nbsp;&nbsp;<i>X</i><sub><i>k</i>+<i>N</i>/2</sub> = <i>E<sub>k</sub></i> − <i>ω<sup>k</sup>O<sub>k</sub></i><span class="note">One multiplication gives two outputs. This pair of formulas is called a "butterfly" because of how it looks when you draw it.</span></div>
+ <p>Each half-size problem splits again, and again, until the pieces have one sample each (the DFT of one number is the number itself). Halving <span class="m">N</span> takes <span class="m">log₂ N</span> rounds, and each round does about <span class="m">N</span> work in butterflies. Total: <strong><span class="m">N log₂ N</span></strong>.</p>
+
+ <div class="lab" id="bfly">
+  <p class="lt">Try it · the butterfly diagram</p>
+  <h4>An 8-point FFT: 3 stages of 4 butterflies</h4>
+  <div class="bfwrap"><svg id="bfSvg" viewBox="0 0 620 380" aria-label="FFT butterfly diagram for 8 points"></svg></div>
+  <div class="ctrls">
+   <button class="btn" data-s="1">Stage 1</button><button class="btn" data-s="2">Stage 2</button><button class="btn" data-s="3">Stage 3</button><button class="btn on" data-s="0">All</button>
+  </div>
+  <p class="cap" id="bfCap">Inputs on the left come in "bit-reversed" order (x0, x4, x2, x6, …): that is what repeated even/odd splitting produces. Each crossing is one butterfly: one multiplication, two outputs.</p>
+ </div>
+
+ <h3>4 · A tiny example you can check by hand</h3>
+ <p>Take four samples <span class="m">x = [1, 2, 3, 4]</span>. For <span class="m">N = 4</span>, <span class="m">ω = −i</span> (a quarter turn clockwise).</p>
+ <ol class="steps">
+  <li><b>Split</b> into even samples <code>[1, 3]</code> and odd samples <code>[2, 4]</code>.</li>
+  <li><b>Two tiny DFTs.</b> For two numbers <span class="m">[a, b]</span> the DFT is <span class="m">[a+b, a−b]</span>. So <span class="m">E = [4, −2]</span> and <span class="m">O = [6, −2]</span>.</li>
+  <li><b>Butterflies.</b> <span class="m">X₀ = E₀ + O₀ = 10</span>, &nbsp;<span class="m">X₂ = E₀ − O₀ = −2</span>. &nbsp;<span class="m">X₁ = E₁ + ω·O₁ = −2 + (−i)(−2) = −2 + 2i</span>, &nbsp;<span class="m">X₃ = E₁ − ω·O₁ = −2 − 2i</span>.</li>
+  <li><b>Check against the slow formula</b> for one value: <span class="m">X₁ = 1 + 2(−i) + 3(−1) + 4(i) = −2 + 2i</span>. ✓ Same answer, with fewer multiplications.</li>
+ </ol>
+
+ <h3>5 · The whole algorithm in ten lines</h3>
+ <pre><code><span class="k">import</span> cmath
+
+<span class="k">def</span> fft(x):                       <span class="c"># len(x) must be a power of 2</span>
+    N = len(x)
+    <span class="k">if</span> N == 1:
+        <span class="k">return</span> x                    <span class="c"># DFT of one number is itself</span>
+    even = fft(x[0::2])             <span class="c"># half-size problem 1</span>
+    odd  = fft(x[1::2])             <span class="c"># half-size problem 2</span>
+    X = [0] * N
+    <span class="k">for</span> k <span class="k">in</span> range(N // 2):
+        t = cmath.exp(-2j * cmath.pi * k / N) * odd[k]   <span class="c"># twiddle × odd</span>
+        X[k]          = even[k] + t                     <span class="c"># butterfly, top</span>
+        X[k + N // 2] = even[k] - t                     <span class="c"># butterfly, bottom (symmetry ②)</span>
+    <span class="k">return</span> X
+
+print(fft([1, 2, 3, 4]))   <span class="c"># [10, (-2+2j), -2, (-2-2j)]</span></code></pre>
+ <p>A JavaScript version of exactly this function runs the signal mixer at the top of this page. Production libraries such as FFTW, or the FFT inside your phone's modem, add many engineering tricks, but the idea is the same.</p>
+
+ <h3>6 · Feel the difference</h3>
+ <div class="lab" id="race">
+  <p class="lt">Try it · the cost race</p>
+  <h4>Direct DFT (<span class="m">N²</span>) vs FFT (<span class="m">N log₂ N</span>)</h4>
+  <div class="ctrls"><label>N = 2^<b id="eLbl">20</b> <input type="range" id="eSl" min="3" max="24" value="20" style="width:200px"></label></div>
+  <div class="ctrls" id="presets"></div>
+  <div class="race">
+   <div class="row"><span>Direct DFT</span><div class="bar"><i id="bD" style="background:var(--rose)"></i><span id="tD"></span></div></div>
+   <div class="row"><span>FFT</span><div class="bar"><i id="bF" style="background:var(--green)"></i><span id="tF"></span></div></div>
+  </div>
+  <p class="cap" id="raceCap"></p>
+  <p class="cap" style="font-size:12.5px;color:var(--fg3)">Bars use a logarithmic scale, or the FFT bar would be invisible. Times assume a computer doing one billion operations per second and count rough operations, not exact cycles.</p>
+ </div>
+ <div class="callout green"><b>The numbers, checked.</b> For <span class="m">N = 2²⁰ ≈ 1,000,000</span>: the direct method needs about <span class="m">1.1 × 10¹²</span> operations, the FFT about <span class="m">2.1 × 10⁷</span>. That is roughly <b>50,000 times less work</b>: about 18 minutes against 0.02 seconds at a billion operations per second. The gap keeps growing as <span class="m">N</span> grows, because the ratio is <span class="m">N / log₂ N</span>.</div>
+
+ <h3>7 · The second change of perspective: multiplying by evaluating</h3>
+ <p>There is a second, less obvious way the FFT changes the representation of a problem, and it powers big-number arithmetic and modern cryptography.</p>
+ <p>A polynomial such as <span class="m">3 + 2x + 5x²</span> can be stored in two ways: as its <strong>coefficients</strong> <span class="m">[3, 2, 5]</span>, or as its <strong>values</strong> at a few points (three points determine a degree-2 polynomial). Multiplying two polynomials is slow in coefficient form: every coefficient meets every other, so <span class="m">n²</span> work. In value form it is trivial: multiply the values point by point, <span class="m">n</span> work.</p>
+ <p>So switch representations: evaluate, multiply pointwise, then convert back. Evaluating at arbitrary points costs <span class="m">n²</span> again, unless you choose the points cleverly. If you evaluate at the <strong>roots of unity</strong>, "evaluate" is exactly the DFT, and the FFT does it in <span class="m">n log n</span>.</p>
+ <div class="eq">coefficients <span class="hl">—FFT→</span> values <span class="hc">—multiply point by point→</span> values <span class="hl">—inverse FFT→</span> coefficients<span class="note">This is the convolution theorem. A whole number is a polynomial in disguise: 352 = 3·10² + 5·10 + 2, so the same pipeline multiplies huge integers.</span></div>
+ <p>This is how Schönhage and Strassen multiplied <span class="m">n</span>-digit integers in nearly <span class="m">n log n</span> time in 1971, and it is the reason the encryption in today's browsers can use lattice cryptography efficiently (see Act VI).</p>
+
+ <div class="callout violet"><b>A third view: linear algebra.</b> The DFT is multiplication by one dense <span class="m">N × N</span> matrix. The FFT says that this matrix is secretly the product of <span class="m">log₂ N</span> very sparse matrices, each with only two non-zero entries per row, times a reordering. It is the same linear map, factored into cheap steps. Wigderson's book points to a deep generalisation: fast transforms exist for every commutative (Abelian) group, and versions for non-commutative groups are tied to open questions about how fast matrices can be multiplied.</div>
+</section>
+
+<!-- ================= ACT V ================= -->
+<section id="act5" class="wrap narrow">
+ <h2><span class="act">Act V · 1965–2010s</span>Everywhere at once</h2>
+ <p class="sub">Once the Fourier transform was cheap, engineers could think in frequencies in real time. Here is what followed.</p>
+ <div class="tl">
+  <div class="ev" id="e1971" style="--c:var(--cyan)">
+   <span class="yr">1971</span><h3>Fast multiplication, and a design for future modems</h3>
+   <div class="body">
+    <p>Schönhage and Strassen used the FFT to multiply huge integers in <span class="m">O(n log n log log n)</span> time, far faster than the schoolbook <span class="m">n²</span>. The same year, Weinstein and Ebert showed that a DFT, and therefore an FFT, could implement <strong>frequency-division multiplexing</strong>: send data on many carrier frequencies at once and separate them digitally.</p>
+    <span class="why">Two seeds: one for computer arithmetic and cryptography, one for every broadband and wireless standard to come.</span>
+   </div>
+  </div>
+  <div class="ev" id="e1975" style="--c:var(--cyan)">
+   <span class="yr">1975</span><h3>MRI learns to see with Fourier</h3>
+   <div class="body">
+    <p>An MRI scanner does not take a photo. It records radio signals from hydrogen atoms in magnetic fields that vary across the body. Those signals are samples of the image's <strong>frequency content</strong> (called <i>k-space</i>). Richard Ernst's group proposed Fourier imaging in 1975: collect k-space, then apply a 2D Fourier transform to get the picture.</p>
+    <p>Every slice in a modern scan is reconstructed by an FFT. Ernst received the 1991 Nobel Prize in Chemistry, and Lauterbur and Mansfield the 2003 Nobel Prize in Medicine, for MRI.</p>
+    <span class="why">Fast reconstruction makes scanning practical. Without the FFT, each image would take hours to compute.</span>
+   </div>
+  </div>
+  <div class="ev" id="e1984" style="--c:var(--violet)">
+   <span class="yr">1984</span><h3>Gauss is rediscovered</h3>
+   <div class="body">
+    <p>Michael Heideman, Don Johnson and Sidney Burrus traced the FFT's history and found it in Gauss's posthumous Latin manuscript on interpolation, written around 1805. That is before Fourier presented his own work in 1807.</p>
+    <span class="why">The fastest way to compute Fourier's transform is older than Fourier's transform. Ideas need the right moment, not just the right mind.</span>
+   </div>
+  </div>
+  <div class="ev" id="e1992" style="--c:var(--cyan)">
+   <span class="yr">1992–93</span><h3>JPEG and MP3: throw away what you can't perceive</h3>
+   <div class="body">
+    <p>JPEG (standardised in 1992) cuts an image into 8×8 blocks and converts each into frequencies using the <strong>discrete cosine transform</strong> (DCT, Ahmed, Natarajan and Rao, 1974), a close cousin of the DFT. Fine high-frequency detail, which the eye barely notices, is stored roughly or dropped. MP3 (1993) does the same for sound with a related transform (the MDCT) and a model of human hearing.</p>
+    <p>The DCT and MDCT are computed with fast algorithms built on the same divide-and-conquer idea as the FFT. (JPEG 2000 uses a different family, wavelets, which have their own fast algorithms.)</p>
+    <span class="why">Photos and music became small enough to email and stream. Compression is the frequency view plus the fact that human senses ignore some frequencies.</span>
+   </div>
+  </div>
+  <div class="ev" id="e1994" style="--c:var(--cyan)">
+   <span class="yr">1994</span><h3>Shor's quantum algorithm</h3>
+   <div class="body">
+    <p>Peter Shor showed that a quantum computer could factor large integers quickly, which would break RSA encryption. The key subroutine is a <strong>quantum Fourier transform</strong> over an exponentially large group: interference makes the period of a hidden pattern stand out, just as the three spikes stood out in the mixer above.</p>
+    <span class="why">The Fourier idea reaches all the way to quantum computing, and to the reason the world is now changing its encryption.</span>
+   </div>
+  </div>
+  <div class="ev" id="e1999" style="--c:var(--cyan)">
+   <span class="yr">1999</span><h3>Wi-Fi (802.11a) and OFDM</h3>
+   <div class="body">
+    <p>ADSL broadband in the 1990s and then Wi-Fi standard 802.11a (1999) used <strong>OFDM</strong>, orthogonal frequency-division multiplexing. Data is spread over many narrow subcarriers, 64 FFT bins in 802.11a, and the receiver separates them with an FFT on every symbol, every few microseconds. Today's Wi-Fi uses FFTs with thousands of points.</p>
+    <span class="why">OFDM shrugs off echoes from walls and buildings, and only the FFT made it cheap enough for a chip in every laptop and phone.</span>
+   </div>
+  </div>
+  <div class="ev" id="e2009" style="--c:var(--cyan)">
+   <span class="yr">2009</span><h3>4G LTE, then 5G (2019)</h3>
+   <div class="body">
+    <p>4G LTE launched commercially in 2009 using OFDM with FFT sizes up to 2048, and 5G NR keeps the same core. Your phone runs an FFT for each OFDM symbol it receives: in LTE that is 14 symbols every millisecond, about 14,000 FFTs a second for each antenna.</p>
+    <span class="why">Mobile internet is, at the bottom, a huge number of Fourier transforms done in silicon.</span>
+   </div>
+  </div>
+ </div>
+
+ <h3>Where the FFT hides in your day</h3>
+ <div class="tbl"><table>
+  <thead><tr><th>You do this</th><th>The FFT does this</th></tr></thead>
+  <tbody>
+   <tr><td><b>Join Wi-Fi, use 4G or 5G</b></td><td>Splits the radio signal into subcarriers (OFDM) and decodes each one.</td></tr>
+   <tr><td><b>Get an MRI scan</b></td><td>Turns k-space measurements into an image, slice by slice.</td></tr>
+   <tr><td><b>Take a photo, play a song</b></td><td>Compression in frequency space (DCT and MDCT, the FFT's cousins), plus FFT-based filters and equalisers.</td></tr>
+   <tr><td><b>Ask an app "what song is this?"</b></td><td>A spectrogram, made of many short FFTs, gives a fingerprint of the song.</td></tr>
+   <tr><td><b>Open an HTTPS page</b></td><td>Modern post-quantum key exchange multiplies polynomials with the Number Theoretic Transform, an FFT over whole numbers mod a prime.</td></tr>
+   <tr><td><b>Look at a weather or earthquake report</b></td><td>Spectral analysis of seismic and climate data, the original 1963 motivation.</td></tr>
+  </tbody>
+ </table></div>
+</section>
+
+<!-- ================= ACT VI ================= -->
+<section id="act6" class="wrap narrow">
+ <h2><span class="act">Act VI · today</span>The frontier: still not finished</h2>
+ <div class="tl">
+  <div class="ev" id="e2019" style="--c:var(--green)">
+   <span class="yr">2019</span><h3>Multiplication in <span class="m">n log n</span></h3>
+   <div class="body">
+    <p>Wigderson's book, in its 2019 draft, describes integer multiplication as still slower than <span class="m">n log n</span>. That same year David Harvey and Joris van der Hoeven posted an algorithm that multiplies <span class="m">n</span>-digit numbers in <span class="m">O(n log n)</span>, using multidimensional FFTs (published in the <i>Annals of Mathematics</i>, 2021). It is believed to be optimal, but nobody can prove it.</p>
+    <span class="why">The FFT is still producing new results, half a century on.</span>
+   </div>
+  </div>
+  <div class="ev" id="e2024" style="--c:var(--green)">
+   <span class="yr">2024</span><h3>Post-quantum cryptography goes standard</h3>
+   <div class="body">
+    <p>Because of Shor's algorithm, NIST standardised new encryption in 2024 (FIPS 203, ML-KEM). Its core operation is multiplying polynomials, done with the <strong>Number Theoretic Transform</strong>, the FFT over integers modulo a prime. The FFT helps create the quantum threat and also defends against it.</p>
+    <span class="why">The FFT went from detecting bombs to protecting your messages.</span>
+   </div>
+  </div>
+ </div>
+ <h3>The open question: is <span class="m">N log N</span> the best possible?</h3>
+ <p>Here is the surprising part. Nobody has proved that the Fourier transform needs <span class="m">N log N</span> operations. For all we can prove, a linear-time algorithm might exist. Wigderson calls this a "sad state of affairs" for complexity theory:</p>
+ <blockquote>"…establishing a nontrivial lower bound (if true) for even more basic (and practically burning) questions like integer multiplication or the discrete Fourier transform elude us as well."<cite>Avi Wigderson, <i>Mathematics and Computation</i> (2019), Chapter 20</cite></blockquote>
+ <p>There are partial results. For example, Thompson's 1979 work on chip layout proves that any chip computing the Fourier transform must pay in area × time², but the general question is open. The algorithm everyone uses every second is not known to be optimal.</p>
+</section>
+
+<!-- ================= LESSONS ================= -->
+<section id="lessons" class="wrap narrow">
+ <h2><span class="act">Epilogue</span>Five lessons from the FFT</h2>
+ <div class="lesson" style="--c:var(--amber)"><div class="n">1</div><div><h4>The representation decides the cost</h4><p>A signal as samples or as frequencies, a polynomial as coefficients or as values: same information, very different cost for each task. Most of the FFT's power comes from choosing the view in which the work is easy, and paying a small fee to switch views.</p></div></div>
+ <blockquote>"The very reason that the decimal system survived as the dominant way to represent numbers is the usefulness of these efficient algorithms for performing arithmetic on arbitrarily large numbers so represented."<cite>Avi Wigderson, <i>Mathematics and Computation</i>, Chapter 1. The same lesson as the FFT, a thousand years earlier.</cite></blockquote>
+ <div class="lesson" style="--c:var(--cyan)"><div class="n">2</div><div><h4>Hidden structure is free work</h4><p>The DFT matrix looks full and random. It is not: its entries are points on a circle, with periodicity, symmetry and halving. Every one of those properties removes redundant work. Before optimising code, look for symmetry in the mathematics.</p></div></div>
+ <div class="lesson" style="--c:var(--violet)"><div class="n">3</div><div><h4>Divide and conquer turns N² into N log N</h4><p>Split into halves, solve each, combine cheaply. If combining costs about N, the total is N log N. The same pattern drives merge sort and many other algorithms you already use.</p></div></div>
+ <div class="lesson" style="--c:var(--rose)"><div class="n">4</div><div><h4>An idea needs its moment</h4><p>Gauss (1805), Runge (1903) and Danielson–Lanczos (1942) all had the trick. It changed the world only in 1965, when computers existed, a pressing problem needed huge transforms, and IBM left the method free for everyone to use.</p></div></div>
+ <div class="lesson" style="--c:var(--green)"><div class="n">5</div><div><h4>Algorithms are the invisible heroes of technology</h4><p>Wigderson describes asking audiences whether they know Gutenberg, Edison and Watt (they do) and then Dijkstra, Knuth, <strong>Tukey</strong> and Berlekamp ("here I mostly draw blanks"). Yet a few lines of pseudocode for the FFT enabled medical imaging, every storage and communication device, and the wireless internet. When we credit "technology", much of the credit belongs to mathematics.</p></div></div>
+
+ <div class="callout cyan"><b>The whole story in one paragraph.</b> The Fourier transform describes a signal by its frequencies instead of its moments in time. Computing it directly costs <span class="m">N²</span>. The Cooley–Tukey FFT notices that the transform is built from points on a circle, which repeat, mirror each other and halve when squared. That lets a size-<span class="m">N</span> transform split into two size-<span class="m">N/2</span> transforms plus cheap "butterflies", recursively, for <span class="m">N log N</span> total. That drop, about 50,000× at a million points, turned a theoretical tool into the engine of Wi-Fi, 4G and 5G, MRI, media compression, fast arithmetic and post-quantum cryptography. Gauss had found it in 1805.</div>
+
+ <div class="callout rose"><b>A note on common claims.</b> Explanations of the FFT often contain a few slips worth fixing. (1) At a million points the speed-up is about <b>50,000×</b>, not 50×: <span class="m">10¹² ÷ 2×10⁷ ≈ 50,000</span>. (2) The FFT goes from <b>quadratic</b> (<span class="m">N²</span>) to nearly linear (<span class="m">N log N</span>), not from exponential or cubic. (3) JPEG and MP3 use the DCT and MDCT, Fourier-family transforms with FFT-style fast algorithms, and JPEG 2000 uses wavelets, so "JPEG uses the FFT" is true in spirit, not literally.</div>
+</section>
+
+<!-- ================= SOURCES ================= -->
+<section id="sources" class="wrap narrow">
+ <h2><span class="act">Further reading</span>Sources</h2>
+ <ul class="src">
+  <li>Avi Wigderson, <i>Mathematics and Computation: A Theory Revolutionizing Technology and Science</i>, Princeton University Press, 2019. Free draft at <a href="https://www.math.ias.edu/avi/book">math.ias.edu/avi/book</a>. Used here: Ch. 1 (Gauss and the FFT; representation and the decimal system), Ch. 5 and 12 (FFT-based multiplication and convolution), Ch. 11 (quantum Fourier transform), Ch. 15 (Thompson's chip bounds), Ch. 20 (algorithmic heroes; open lower bounds).</li>
+  <li>J. W. Cooley and J. W. Tukey, "An algorithm for the machine calculation of complex Fourier series," <i>Mathematics of Computation</i> 19 (1965), 297–301.</li>
+  <li>M. T. Heideman, D. H. Johnson and C. S. Burrus, "Gauss and the history of the fast Fourier transform," <i>IEEE ASSP Magazine</i> 1(4), 1984.</li>
+  <li>J. W. Cooley, "The re-discovery of the fast Fourier transform algorithm," <i>Mikrochimica Acta</i>, 1987: the Garwin story in Cooley's own words.</li>
+  <li>J. Dongarra and F. Sullivan, "Top ten algorithms of the century," <i>Computing in Science &amp; Engineering</i> 2(1), 2000.</li>
+  <li>S. B. Weinstein and P. M. Ebert, "Data transmission by frequency-division multiplexing using the discrete Fourier transform," <i>IEEE Trans. Communication Technology</i>, 1971.</li>
+  <li>A. Schönhage and V. Strassen, "Schnelle Multiplikation großer Zahlen," <i>Computing</i> 7, 1971; D. Harvey and J. van der Hoeven, "Integer multiplication in time O(n log n)," <i>Annals of Mathematics</i> 193, 2021.</li>
+  <li>NIST FIPS 203, <i>Module-Lattice-Based Key-Encapsulation Mechanism Standard</i> (ML-KEM), 2024.</li>
+ </ul>
+</section>
+</main>
+
+<footer class="wrap narrow">
+ <div class="card"><strong>Notes.</strong> Quotes from Wigderson's book are short and attributed. Dates and claims were checked against the sources above; where accounts differ, the original papers are the final word.</div>
+ <p>Nguyễn Đăng Khoa · <a href="./">More posts</a></p>
+</footer>
+
+<script>
+(function(){
+"use strict";
+/* ---------- the same FFT as in the article ---------- */
+function fft(re, im){
+  var N=re.length; if(N===1) return [re.slice(), im.slice()];
+  var er=[],ei=[],or=[],oi=[];
+  for(var n=0;n<N;n+=2){er.push(re[n]);ei.push(im[n]);or.push(re[n+1]);oi.push(im[n+1]);}
+  var E=fft(er,ei),O=fft(or,oi),Xr=new Array(N),Xi=new Array(N);
+  for(var k=0;k<N/2;k++){
+    var a=-2*Math.PI*k/N,c=Math.cos(a),s=Math.sin(a);
+    var tr=c*O[0][k]-s*O[1][k], ti=c*O[1][k]+s*O[0][k];
+    Xr[k]=E[0][k]+tr; Xi[k]=E[1][k]+ti; Xr[k+N/2]=E[0][k]-tr; Xi[k+N/2]=E[1][k]-ti;
+  }
+  return [Xr,Xi];
+}
+window.__fft=fft;
+
+/* ---------- signal mixer ---------- */
+var N=64, noise=[];
+for(var i=0;i<N;i++) noise.push(Math.random()*2-1);
+function setupCanvas(cv){var dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight||170;cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);var g=cv.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);return {g:g,w:w,h:h};}
+function drawMixer(){
+  var a1=+document.getElementById("a1").value/100,a2=+document.getElementById("a2").value/100,a3=+document.getElementById("a3").value/100,nz=+document.getElementById("nz").value/100;
+  var x=[],zero=[];
+  for(var n=0;n<N;n++){x.push(a1*Math.sin(2*Math.PI*3*n/N)+a2*Math.sin(2*Math.PI*7*n/N+0.6)+a3*Math.sin(2*Math.PI*12*n/N+1.3)+0.6*nz*noise[n]);zero.push(0);}
+  var T=setupCanvas(document.getElementById("cvTime")),g=T.g,w=T.w,h=T.h;
+  g.clearRect(0,0,w,h);g.strokeStyle="#24314E";g.beginPath();g.moveTo(0,h/2);g.lineTo(w,h/2);g.stroke();
+  var sc=(h/2-12)/2.4;g.strokeStyle="#3FB8C4";g.lineWidth=1.6;g.beginPath();
+  for(n=0;n<N;n++){var px=8+n*(w-16)/(N-1),py=h/2-x[n]*sc;n?g.lineTo(px,py):g.moveTo(px,py);}g.stroke();
+  g.fillStyle="#E8EDF7";for(n=0;n<N;n++){g.beginPath();g.arc(8+n*(w-16)/(N-1),h/2-x[n]*sc,1.8,0,7);g.fill();}
+  var X=fft(x,zero),F=setupCanvas(document.getElementById("cvFreq"));g=F.g;w=F.w;h=F.h;g.clearRect(0,0,w,h);
+  var bw=(w-16)/32;g.font="10px system-ui";g.textAlign="center";
+  for(var k=0;k<32;k++){
+    var mag=Math.hypot(X[0][k],X[1][k])*2/N,bh=Math.min(h-30,mag*(h-30));
+    var hot=(k===3||k===7||k===12);g.fillStyle=hot?"#F2A93B":"#4A5A7A";
+    g.fillRect(8+k*bw+1,h-18-bh,bw-2,bh);
+    if(hot||k%4===0){g.fillStyle=hot?"#F2A93B":"#6F7F9B";g.fillText(String(k),8+k*bw+bw/2,h-5);}
+  }
+}
+["a1","a2","a3","nz"].forEach(function(id){document.getElementById(id).addEventListener("input",drawMixer);});
+window.addEventListener("resize",drawMixer);drawMixer();
+
+/* ---------- roots of unity ---------- */
+var rs=document.getElementById("rootSvg"),RN=8,mode="",anim=null,CX=160,CY=160,R=118;
+function pt(theta){return [CX+R*Math.cos(theta),CY-R*Math.sin(theta)];}
+function drawRoots(t){
+  t=t||0;var h='<circle cx="'+CX+'" cy="'+CY+'" r="'+R+'" fill="none" stroke="#24314E" stroke-width="2"/>'+
+   '<line x1="'+(CX-R-14)+'" y1="'+CY+'" x2="'+(CX+R+14)+'" y2="'+CY+'" stroke="#1C2742"/><line x1="'+CX+'" y1="'+(CY-R-14)+'" x2="'+CX+'" y2="'+(CY+R+14)+'" stroke="#1C2742"/>';
+  var cols=["#F2A93B","#3FB8C4","#8B7FD4","#5FB88A","#E2725B","#F6D9A8","#7FB3F2","#C9A0E8"];
+  if(mode==="sym"){for(var k=0;k<RN/2;k++){var p=pt(-2*Math.PI*k/RN),q=pt(-2*Math.PI*(k+RN/2)/RN);h+='<line x1="'+p[0]+'" y1="'+p[1]+'" x2="'+q[0]+'" y2="'+q[1]+'" stroke="'+cols[k%8]+'" stroke-width="2" opacity=".75"/>';}}
+  if(mode==="per"){h+='<path d="M'+(CX+R+22)+' '+CY+' A '+(R+22)+' '+(R+22)+' 0 1 1 '+(CX+R+22)+' '+(CY-0.1)+'" fill="none" stroke="#3FB8C4" stroke-width="2" stroke-dasharray="5 5"/>';}
+  for(k=0;k<RN;k++){
+    var th=-2*Math.PI*k/RN*(1+t),p2=pt(th),c=mode==="sym"?cols[(k%(RN/2))%8]:mode==="sq"?cols[(k%(RN/2))%8]:"#F2A93B";
+    h+='<circle cx="'+p2[0].toFixed(1)+'" cy="'+p2[1].toFixed(1)+'" r="'+(RN>8?7:9)+'" fill="'+c+'" stroke="#0B1220" stroke-width="2" opacity="'+(mode==="sq"&&t>0.99&&k>=RN/2?0.55:1)+'"/>';
+    if(!(mode==="sq"&&t>0)){var lp=[CX+(R+(RN>8?22:26))*Math.cos(th),CY-(R+(RN>8?22:26))*Math.sin(th)];
+      h+='<text x="'+lp[0].toFixed(1)+'" y="'+(lp[1]+4).toFixed(1)+'" text-anchor="middle" font-size="'+(RN>8?10:12)+'" fill="#9AA9C4" font-family="Georgia,serif" font-style="italic">ω'+(k===0?'⁰':k===1?'':sup(k))+'</text>';}
+  }
+  h+='<text x="'+CX+'" y="'+(CY+5)+'" text-anchor="middle" font-size="13" fill="#6F7F9B" font-family="system-ui">'+(mode==="sq"&&t>0.99?RN/2+" spots":"N = "+RN)+'</text>';
+  rs.innerHTML=h;
+}
+function sup(n){var m={"0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹"};return String(n).split("").map(function(d){return m[d];}).join("");}
+var capEl=document.getElementById("rootCap");
+function setMode(m){
+  mode=m;if(anim)cancelAnimationFrame(anim);
+  ["bPer","bSym","bSq"].forEach(function(id){document.getElementById(id).classList.toggle("on",(id==="bPer"&&m==="per")||(id==="bSym"&&m==="sym")||(id==="bSq"&&m==="sq"));});
+  if(m==="per"){drawRoots(0);capEl.innerHTML="① Start at ω⁰ = 1 and keep multiplying by ω: after "+RN+" turns you are back where you started. ω<sup>"+RN+"</sup> = 1, so every power of ω is one of these "+RN+" points.";}
+  else if(m==="sym"){drawRoots(0);capEl.innerHTML="② Each line joins ω<sup>k</sup> to ω<sup>k+"+RN/2+"</sup>. They are exact opposites: ω<sup>k+N/2</sup> = −ω<sup>k</sup>. Compute one product, get the other by flipping a sign.";}
+  else if(m==="sq"){var t0=performance.now();capEl.innerHTML="③ Squaring doubles each angle…";
+    (function step(){var t=Math.min(1,(performance.now()-t0)/1400),e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;drawRoots(e);
+      if(t<1)anim=requestAnimationFrame(step);else capEl.innerHTML="③ The "+RN+" points landed on just "+RN/2+" spots, each hit twice. The squares of the "+RN+"th roots are the "+RN/2+"th roots, so a size-"+RN+" problem contains two size-"+RN/2+" problems.";})();}
+  else {drawRoots(0);capEl.textContent="Tap a property to see it.";}
+}
+document.querySelectorAll("#roots [data-n]").forEach(function(b){b.onclick=function(){RN=+b.dataset.n;document.querySelectorAll("#roots [data-n]").forEach(function(x){x.classList.toggle("on",x===b);});setMode(mode);};});
+document.getElementById("bPer").onclick=function(){setMode(mode==="per"?"":"per");};
+document.getElementById("bSym").onclick=function(){setMode(mode==="sym"?"":"sym");};
+document.getElementById("bSq").onclick=function(){setMode("sq");};
+drawRoots(0);
+
+/* ---------- butterfly diagram (8 points, radix-2 DIT) ---------- */
+(function(){
+  var svg=document.getElementById("bfSvg"),xs=[70,240,410,580],y=function(i){return 30+i*45;};
+  var rev=[0,4,2,6,1,5,3,7],h="",cols={1:"#3FB8C4",2:"#8B7FD4",3:"#F2A93B"};
+  for(var s=1;s<=3;s++){
+    var half=1<<(s-1);
+    for(var b=0;b<8;b+=2*half)for(var j=0;j<half;j++){
+      var t=b+j,u=b+j+half,x0=xs[s-1],x1=xs[s],c=cols[s];
+      h+='<g class="st st'+s+'" data-s="'+s+'">'+
+        '<line x1="'+x0+'" y1="'+y(t)+'" x2="'+x1+'" y2="'+y(t)+'" stroke="'+c+'"/>'+
+        '<line x1="'+x0+'" y1="'+y(u)+'" x2="'+x1+'" y2="'+y(t)+'" stroke="'+c+'"/>'+
+        '<line x1="'+x0+'" y1="'+y(t)+'" x2="'+x1+'" y2="'+y(u)+'" stroke="'+c+'"/>'+
+        '<line x1="'+x0+'" y1="'+y(u)+'" x2="'+x1+'" y2="'+y(u)+'" stroke="'+c+'"/>'+
+        '<text x="'+(x0+16)+'" y="'+(y(u)+15)+'" font-size="11" fill="'+c+'" font-family="Georgia,serif" font-style="italic">ω'+'<tspan font-size="8" dy="4">'+(2*half)+'</tspan><tspan font-size="8" dy="-9">'+j+'</tspan></text>'+
+        '<text x="'+(x1-30)+'" y="'+(y(u)+15)+'" font-size="12" fill="'+c+'" font-family="system-ui">−</text></g>';
+    }
+  }
+  for(var i=0;i<8;i++){
+    for(var cI=0;cI<4;cI++)h+='<circle cx="'+xs[cI]+'" cy="'+y(i)+'" r="4.5" fill="#E8EDF7"/>';
+    h+='<text x="'+(xs[0]-14)+'" y="'+(y(i)+5)+'" text-anchor="end" font-size="14" fill="#E8EDF7" font-family="Georgia,serif" font-style="italic">x<tspan font-size="10" dy="3">'+rev[i]+'</tspan></text>';
+    h+='<text x="'+(xs[3]+14)+'" y="'+(y(i)+5)+'" font-size="14" fill="#F2A93B" font-family="Georgia,serif" font-style="italic">X<tspan font-size="10" dy="3">'+i+'</tspan></text>';
+  }
+  h+='<text x="155" y="374" text-anchor="middle" font-size="11.5" fill="#6F7F9B" font-family="system-ui">stage 1 · size-2</text><text x="325" y="374" text-anchor="middle" font-size="11.5" fill="#6F7F9B" font-family="system-ui">stage 2 · size-4</text><text x="495" y="374" text-anchor="middle" font-size="11.5" fill="#6F7F9B" font-family="system-ui">stage 3 · size-8</text>';
+  svg.innerHTML='<style>#bfSvg line{stroke-width:1.6;opacity:.85;transition:opacity .2s}#bfSvg .st text{transition:opacity .2s}#bfSvg[data-s="1"] .st:not(.st1),#bfSvg[data-s="2"] .st:not(.st2),#bfSvg[data-s="3"] .st:not(.st3){opacity:.12}</style>'+h;
+  var caps={0:"Inputs on the left come in “bit-reversed” order (x0, x4, x2, x6, …): that is what repeated even/odd splitting produces. Each crossing is one butterfly: one multiplication, two outputs.",
+    1:"Stage 1: four size-2 DFTs. Each butterfly takes a pair and outputs (a + b, a − b). The twiddle here is ω₂⁰ = 1, so there is no real multiplication yet.",
+    2:"Stage 2: combine pairs into size-4 DFTs. The twiddles are ω₄⁰ = 1 and ω₄¹ = −i, a quarter turn. The bottom output always gets the minus sign (symmetry ②).",
+    3:"Stage 3: combine into the full size-8 DFT, with twiddles ω₈⁰ … ω₈³. That gives 3 stages × 4 butterflies = 12 multiplications, against 64 for the direct method. At a million points the same pattern saves about 50,000×."};
+  document.querySelectorAll("#bfly button[data-s]").forEach(function(btn){btn.onclick=function(){var s=btn.dataset.s;svg.setAttribute("data-s",s);document.querySelectorAll("#bfly button[data-s]").forEach(function(x){x.classList.toggle("on",x===btn);});document.getElementById("bfCap").textContent=caps[s];};});
+})();
+
+/* ---------- cost race ---------- */
+(function(){
+  var sl=document.getElementById("eSl"),MAXLOG=Math.log10(Math.pow(2,48));
+  var presets=[[6,"Wi-Fi symbol · 64"],[11,"4G symbol · 2,048"],[16,"MRI slice 256×256"],[20,"1 megapixel"],[24,"16 M points"]];
+  var pc=document.getElementById("presets");
+  presets.forEach(function(p){var b=document.createElement("button");b.className="btn";b.textContent=p[1];b.onclick=function(){sl.value=p[0];upd();};pc.appendChild(b);});
+  function fmtT(sec){if(sec<1e-6)return (sec*1e9).toFixed(0)+" ns";if(sec<1e-3)return (sec*1e6).toFixed(1)+" µs";if(sec<1)return (sec*1e3).toFixed(1)+" ms";if(sec<120)return sec.toFixed(1)+" s";if(sec<7200)return (sec/60).toFixed(1)+" min";if(sec<172800)return (sec/3600).toFixed(1)+" hours";if(sec<3.15e7*2)return (sec/86400).toFixed(1)+" days";return (sec/3.15e7).toFixed(1)+" years";}
+  function fmtN(v){return v>=1e9?v.toExponential(1).replace("e+"," × 10^"):Math.round(v).toLocaleString("en-US");}
+  function upd(){
+    var e=+sl.value,n=Math.pow(2,e),d=n*n,f=n*e;
+    document.getElementById("eLbl").textContent=e;
+    document.getElementById("bD").style.width=Math.max(2,100*Math.log10(d)/MAXLOG)+"%";
+    document.getElementById("bF").style.width=Math.max(2,100*Math.log10(f)/MAXLOG)+"%";
+    document.getElementById("tD").textContent=fmtN(d)+" ops · "+fmtT(d/1e9);
+    document.getElementById("tF").textContent=fmtN(f)+" ops · "+fmtT(f/1e9);
+    document.getElementById("raceCap").innerHTML='N = <b>'+n.toLocaleString("en-US")+'</b> points → the FFT does <span class="big">'+Math.round(d/f).toLocaleString("en-US")+'×</span> less work.';
+  }
+  sl.addEventListener("input",upd);upd();
+})();
+
+/* ---------- TOC highlight ---------- */
+var links=[].slice.call(document.querySelectorAll("nav.toc a"));
+if("IntersectionObserver" in window){
+  var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){links.forEach(function(a){a.classList.toggle("on",a.getAttribute("href")==="#"+e.target.id);});}});},{rootMargin:"-45% 0px -50% 0px"});
+  document.querySelectorAll("main section").forEach(function(s){io.observe(s);});
+}
+})();
+</script>
+</body>
+</html>
