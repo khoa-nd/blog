@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 07 &mdash; Efficient Verification &amp; the Class NP</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html {
+      scroll-behavior: smooth;
+      font-size: 125%;
+    }
+    .gemma-stage {
+      background: #ffffff;
+      color: #111827;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+    }
+    .gemma-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      color: #111827;
+      background: #ffffff;
+    }
+    .gemma-table th, .gemma-table td {
+      border: 1.5px solid #1f2937;
+      padding: 10px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .gemma-table th {
+      text-align: center;
+      font-weight: 700;
+      background: #f8fafc;
+    }
+    .gemma-table th span {
+      display: block;
+      font-weight: 400;
+      font-style: italic;
+      color: #475569;
+      font-size: 0.78rem;
+      margin-top: 2px;
+    }
+    .toc-link {
+      display: block;
+      padding: 5px 0 5px 12px;
+      border-left: 2px solid transparent;
+      color: var(--muted-foreground);
+      font-size: 0.85rem;
+      text-decoration: none;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .toc-link:hover, .toc-link.active {
+      color: var(--primary);
+      border-left-color: var(--primary);
+      font-weight: 600;
+    }
+    .toc-sub {
+      padding-left: 22px;
+      font-size: 0.8rem;
+    }
+    input[type="range"] {
+      accent-color: #d97706;
+    }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #ffffff;
+    --content: #f8fafc;
+    --card: #ffffff;
+    --sidebar: #f8fafc;
+    --border: #e2e8f0;
+    --card-border: #e2e8f0;
+    --foreground: #0f172a;
+    --muted-foreground: #475569;
+    --placeholder: #94a3b8;
+    --code-foreground: #0f172a;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --secondary: #eff6ff;
+    --secondary-foreground: #1d4ed8;
+    --accent: #dbeafe;
+    --link: #2563eb;
+    --success: #16a34a;
+    --warning: #d97706;
+    --error: #dc2626;
+    --chart-1: #2563eb;
+    --chart-2: #0d9488;
+    --chart-3: #d97706;
+    --chart-4: #16a34a;
+    --chart-5: #7c3aed;
+    --chart-6: #dc2626;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .pub-nav-bar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #475569;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../math-comp.html">&larr; Math &amp; Computation</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/math-comp/labs/day-07-ch03-verification-and-np.py" target="_blank" rel="noopener">Hands-On Lab (GitHub)</a></div><div class="pub-nav-pills"><a href="day-06-ch03-efficient-computation-p.html">&larr; Day 06</a> &middot; <span style="font-weight:600;color:#0f172a;">Day 07 / 75 &middot; §3.3</span></div></div></nav>
+
+
+  <!-- TOP DOCS HEADER BAR -->
+  <header class="sticky top-0 z-20 bg-[var(--card)] border-b border-[var(--border)] px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold text-white" style="background: #7c3aed">&#10022;</span>
+        <span class="font-semibold text-sm tracking-tight">Efficient Verification &amp; the Class NP</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium">Day 07 / 75</span>
+        <span class="hidden sm:inline text-[var(--muted-foreground)]">Ch. 3 &middot; &sect;3.3 &middot; pp. 20&ndash;23</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN 2-COLUMN READING LAYOUT -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER READING ARTICLE -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10">
+
+      <!-- ========================================================= -->
+      <!-- HERO & FEYNMAN HOOK                                       -->
+      <!-- ========================================================= -->
+      <section id="paradox" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">
+          Arc 1: The Big Questions &rsaquo; Chapter 3 &rsaquo; &sect;3.3
+        </div>
+        <h1 class="text-3xl md:text-4xl font-bold tracking-tight leading-tight">
+          Three Years of Sundays vs. Three Minutes at the Blackboard
+        </h1>
+        <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+          In October 1903, mathematician Frank Nelson Cole walked to the blackboard at an American Mathematical Society meeting for a talk titled <em>&ldquo;On the Factorization of Large Numbers.&rdquo;</em> Without speaking a single word, he computed <span style="color: #2563eb; font-weight: 700;">2<sup>67</sup> &minus; 1 = 147,573,952,589,676,412,927</span> on one side, then multiplied <span style="color: #15803d; font-weight: 700;">193,707,721 &times; 761,838,257,287</span> by hand on the other. The two numbers matched, the room erupted in applause, and nobody asked a single question.
+        </p>
+        <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+          Later, Cole admitted that finding those two factors had cost him <strong class="text-[var(--foreground)]">&ldquo;three years of Sundays.&rdquo;</strong> Yet once he wrote the <span style="color: #15803d; font-weight: 700;">witness</span> on the board, every mathematician in the room could <span style="color: #7c3aed; font-weight: 700;">verify</span> it in minutes. That jaw-dropping asymmetry between <em>discovering</em> a solution and <em>checking</em> a solution is the exact birthplace of <strong class="text-[var(--foreground)]">Class NP</strong>.
+        </p>
+
+        <!-- Note Admonition -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm leading-relaxed flex gap-3">
+          <div class="shrink-0 w-1 rounded-full" style="background: #7c3aed"></div>
+          <div>
+            <div class="font-semibold text-xs uppercase tracking-wider mb-1" style="color: #7c3aed">Kill the #1 Myth Immediately</div>
+            <p class="text-[var(--muted-foreground)] m-0">
+              <strong class="text-[var(--foreground)]">NP does NOT stand for &ldquo;Not Polynomial.&rdquo;</strong> It stands for <em>Nondeterministic Polynomial time</em>: the set of properties <span style="color: #2563eb; font-weight: 600;">C</span> whose true claims <span style="color: #2563eb; font-weight: 600;">x &isin; C</span> admit a short <span style="color: #15803d; font-weight: 600;">witness y</span> that a fast deterministic referee <span style="color: #7c3aed; font-weight: 600;">V<sub>C</sub></span> can check in polynomial time. Every problem in <strong class="text-[var(--foreground)]">P</strong> is automatically in <strong class="text-[var(--foreground)]">NP</strong>!
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: DISCOVERY BEFORE DEFINITION (RASCHKA DIAGRAM)  -->
+      <!-- ========================================================= -->
+      <section id="verifier" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">1. Anatomy of an NP Verifier (Discovery Before Definition)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Wigderson gives a second everyday example: reading a math journal paper (<span style="color: #2563eb; font-weight: 600;">x &isin; THEOREMS</span>). A theorem might take centuries to prove, yet a journal referee checks the page-limited <span style="color: #15803d; font-weight: 600;">proof y</span> in a reasonable afternoon. Forget <em>how</em> the author found <span style="color: #15803d; font-weight: 600;">y</span>&mdash;imagine an all-powerful (and possibly dishonest!) genie hands you <span style="color: #15803d; font-weight: 600;">y</span>, and you only build a fast, gullibility-proof checker <span style="color: #7c3aed; font-weight: 600;">V<sub>C</sub>(x, y)</span>.
+        </p>
+
+        <!-- RASCHKA PROJECTED-COMPONENT DIAGRAM -->
+        <div class="gemma-stage p-5 overflow-x-auto">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+            Projected-Component Architecture &middot; Inside the NP Verification Machine V<sub>C</sub>
+          </div>
+          <svg viewBox="0 0 740 430" class="w-full min-w-[600px] h-auto" role="img" aria-label="Raschka projected-component diagram of an NP verifier V_C">
+            <defs>
+              <marker id="arr-blk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+              </marker>
+            </defs>
+
+            <!-- TOP-LEVEL UNCLUTTERED PIPELINE -->
+            <text x="20" y="24" font-size="12.5" font-weight="700" fill="#475569">HIGH-LEVEL VIEW: ONE CLAIM + ONE SHORT WITNESS &rarr; ONE FAST DECISION</text>
+
+            <!-- Input x -->
+            <rect x="20" y="42" width="150" height="52" rx="10" fill="#dbeafe" stroke="#111827" stroke-width="1.8" />
+            <text x="95" y="64" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">Claim / Input x</text>
+            <text x="95" y="82" text-anchor="middle" font-size="11.5" fill="#1e40af">bit-length n = |x|</text>
+
+            <!-- Witness y -->
+            <rect x="20" y="108" width="150" height="52" rx="10" fill="#c5f0b4" stroke="#111827" stroke-width="1.8" />
+            <text x="95" y="130" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">Witness / Proof y</text>
+            <text x="95" y="148" text-anchor="middle" font-size="11.5" fill="#166534">|y| &le; k &middot; |x|^k</text>
+
+            <!-- Arrows into Focal Component -->
+            <path d="M 170 68 L 246 88" stroke="#111827" stroke-width="1.8" fill="none" marker-end="url(#arr-blk)" />
+            <path d="M 170 134 L 246 114" stroke="#111827" stroke-width="1.8" fill="none" marker-end="url(#arr-blk)" />
+
+            <!-- FOCAL COMPONENT (Butter Yellow + Bold Dashed Border) -->
+            <rect x="252" y="54" width="212" height="92" rx="12" fill="#fef3b0" stroke="#111827" stroke-width="2.4" stroke-dasharray="6 4" />
+            <text x="358" y="84" text-anchor="middle" font-size="15" font-weight="700" fill="#111827">Verifier V_C(x, y)</text>
+            <text x="358" y="105" text-anchor="middle" font-size="12" font-weight="600" fill="#7c3aed">Deterministic algorithm in P</text>
+            <text x="358" y="126" text-anchor="middle" font-size="11.5" font-style="italic" fill="#92400e">Zoomed below &darr;</text>
+
+            <!-- Output Arrow & Decision Pills -->
+            <line x1="464" y1="100" x2="526" y2="100" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-blk)" />
+            <rect x="532" y="56" width="110" height="36" rx="8" fill="#c5f0b4" stroke="#111827" stroke-width="1.6" />
+            <text x="587" y="79" text-anchor="middle" font-size="12.5" font-weight="700" fill="#14532d">1 (Accept)</text>
+            <rect x="532" y="106" width="110" height="36" rx="8" fill="#fca5a5" stroke="#111827" stroke-width="1.6" />
+            <text x="587" y="129" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7f1d1d">0 (Reject)</text>
+
+            <!-- Gemma dashed o---- callout on far right -->
+            <circle cx="645" cy="74" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+            <line x1="649" y1="74" x2="668" y2="74" stroke="#111827" stroke-width="1.4" stroke-dasharray="3 3" />
+            <text x="672" y="70" font-size="11.5" font-weight="700" fill="#111827">P &sube; NP</text>
+            <text x="672" y="85" font-size="11" fill="#475569">Ignore y</text>
+            <text x="672" y="98" font-size="11" fill="#475569">(y = &epsilon;)</text>
+
+            <!-- RASCHKA PROJECTION CONE + DIVERGING DASHED GUIDE RAYS -->
+            <polygon points="252,146 464,146 720,214 20,214" fill="#dbeafe" opacity="0.38" />
+            <line x1="252" y1="146" x2="20" y2="214" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4" />
+            <line x1="464" y1="146" x2="720" y2="214" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4" />
+
+            <!-- ZOOMED DETAIL PANEL -->
+            <rect x="20" y="214" width="700" height="202" rx="14" fill="#f8fafc" stroke="#111827" stroke-width="2" />
+            <text x="40" y="240" font-size="13.5" font-weight="700" fill="#111827">INSIDE V_C(x, y): THREE NON-NEGOTIABLE GUARANTEES (DEFINITION 3.3)</text>
+
+            <!-- Sub-box 1: Length Guard -->
+            <rect x="38" y="256" width="206" height="142" rx="10" fill="#fef3b0" stroke="#111827" stroke-width="1.6" />
+            <text x="141" y="278" text-anchor="middle" font-size="12.5" font-weight="700" fill="#92400e">1. Shortness Guard</text>
+            <text x="141" y="302" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">|y| &le; k &middot; |x|^k</text>
+            <text x="141" y="326" text-anchor="middle" font-size="11.5" fill="#374151">Proof must fit within a</text>
+            <text x="141" y="343" text-anchor="middle" font-size="11.5" fill="#374151">polynomial page limit so</text>
+            <text x="141" y="360" text-anchor="middle" font-size="11.5" fill="#374151">V_C can even read it in</text>
+            <text x="141" y="377" text-anchor="middle" font-size="11.5" font-weight="700" fill="#92400e">poly(|x|) time.</text>
+
+            <!-- Sub-box 2: Completeness -->
+            <rect x="267" y="256" width="206" height="142" rx="10" fill="#c5f0b4" stroke="#111827" stroke-width="1.6" />
+            <text x="370" y="278" text-anchor="middle" font-size="12.5" font-weight="700" fill="#14532d">2. Completeness (YES)</text>
+            <text x="370" y="302" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">x &isin; C &rArr; &exist;y: V_C(x,y)=1</text>
+            <text x="370" y="326" text-anchor="middle" font-size="11.5" fill="#374151">Every genuine member</text>
+            <text x="370" y="343" text-anchor="middle" font-size="11.5" fill="#374151">has AT LEAST ONE short</text>
+            <text x="370" y="360" text-anchor="middle" font-size="11.5" fill="#374151">witness that convinces</text>
+            <text x="370" y="377" text-anchor="middle" font-size="11.5" font-weight="700" fill="#14532d">the deterministic referee.</text>
+
+            <!-- Sub-box 3: Soundness -->
+            <rect x="496" y="256" width="206" height="142" rx="10" fill="#fca5a5" stroke="#111827" stroke-width="1.6" />
+            <text x="599" y="278" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7f1d1d">3. Soundness (NO)</text>
+            <text x="599" y="302" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">x &notin; C &rArr; &forall;y: V_C(x,y)=0</text>
+            <text x="599" y="326" text-anchor="middle" font-size="11.5" fill="#374151">For false claims, NO</text>
+            <text x="599" y="343" text-anchor="middle" font-size="11.5" fill="#374151">forged witness anywhere</text>
+            <text x="599" y="360" text-anchor="middle" font-size="11.5" fill="#374151">can trick V_C into</text>
+            <text x="599" y="377" text-anchor="middle" font-size="11.5" font-weight="700" fill="#7f1d1d">outputting 1.</text>
+          </svg>
+        </div>
+
+        <!-- Formal Definition emerges naturally -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm space-y-2">
+          <div class="font-bold text-[var(--foreground)]">Definition 3.3 (The Class NP) &amp; Corollary 3.4 (P &sube; NP)</div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed m-0">
+            A classification problem <span style="color: #2563eb; font-weight: 700;">C &sub; I</span> is in <strong class="text-[var(--foreground)]">NP</strong> if there exist a polynomial-time verifier <span style="color: #7c3aed; font-weight: 700;">V<sub>C</sub> &isin; P</span> and a constant <span style="color: #d97706; font-weight: 700;">k</span> such that:
+            (1) if <span style="color: #2563eb; font-weight: 600;">x &isin; C</span>, then <span style="color: #15803d; font-weight: 700;">&exist;y</span> with <span style="color: #d97706; font-weight: 600;">|y| &le; k&middot;|x|<sup>k</sup></span> and <span style="color: #7c3aed; font-weight: 600;">V<sub>C</sub>(x, y) = 1</span>;
+            (2) if <span style="color: #dc2626; font-weight: 600;">x &notin; C</span>, then <span style="color: #dc2626; font-weight: 700;">&forall;y</span> we have <span style="color: #7c3aed; font-weight: 600;">V<sub>C</sub>(x, y) = 0</span>.
+            Notice the subtle gem in Wigderson&rsquo;s Footnote 9: <em>Decision</em> (<span class="font-mono text-xs">COMPOSITES &isin; P</span> via AKS primality!) can occasionally be easier than <em>Search</em> (finding the actual prime factor witness <span style="color: #15803d; font-weight: 600;">y</span>), though for almost all NP problems decision and search are computationally equivalent.
+          </p>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: INTERACTIVE MORPH — COLE & THE PEREBOR WALL    -->
+      <!-- ========================================================= -->
+      <section id="perebor" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">2. Interactive: Checking Cole&rsquo;s Proof vs. the Brute-Force Wall</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Because every NP witness <span style="color: #15803d; font-weight: 700;">y</span> has polynomial length <span style="color: #d97706; font-weight: 700;">|y| &le; poly(n)</span>, we <em>always</em> have a trivial solver: loop over all <span style="color: #dc2626; font-weight: 700;">2<sup>|y|</sup></span> candidate witnesses and feed each one to <span style="color: #7c3aed; font-weight: 700;">V<sub>C</sub></span>. Step through Cole&rsquo;s blackboard check below, tamper with a single digit to see soundness catch a fake proof, then drag the bit-length slider to feel why beating exponential brute force (<strong class="text-[var(--foreground)]">Open Problem 3.5: Is P = NP?</strong>) is the central mountain of computer science.
+        </p>
+
+        <div class="gemma-stage p-5 space-y-5">
+          <!-- Controls Row 1: Cole Verifier Stepper -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-bold text-slate-800 uppercase tracking-wide">Cole&rsquo;s Blackboard:</span>
+              <button id="btn-cole-real" class="px-2.5 py-1 rounded-lg border border-slate-900 bg-green-100 font-semibold text-slate-900 cursor-pointer">Real Witness (Cole 1903)</button>
+              <button id="btn-cole-fake" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700 cursor-pointer">Tampered Witness (+2)</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-cole-play" class="px-3 py-1 rounded-lg bg-slate-900 text-white font-semibold cursor-pointer">&#9654; Play Check</button>
+              <button id="btn-cole-step" class="px-2.5 py-1 rounded-lg border border-slate-800 bg-amber-100 text-slate-900 font-semibold cursor-pointer">Step</button>
+              <button id="btn-cole-reset" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold cursor-pointer">Reset</button>
+            </div>
+          </div>
+
+          <!-- Animated SVG for Cole's Verifier -->
+          <div class="overflow-x-auto">
+            <svg viewBox="0 0 700 185" class="w-full min-w-[540px] h-auto" role="img" aria-label="Animated step-by-step verification of Cole's 1903 Mersenne factorization">
+              <!-- Target Box -->
+              <rect x="14" y="14" width="235" height="62" rx="10" fill="#dbeafe" stroke="#111827" stroke-width="1.7" />
+              <text x="131" y="36" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Target x = 2^67 &minus; 1 (67 bits)</text>
+              <text x="131" y="59" text-anchor="middle" font-size="12.5" font-family="monospace" font-weight="700" fill="#111827">147573952589676412927</text>
+
+              <!-- Witness Box -->
+              <rect id="cole-w-box" x="14" y="96" width="235" height="72" rx="10" fill="#c5f0b4" stroke="#111827" stroke-width="1.7" />
+              <text x="131" y="117" text-anchor="middle" font-size="12" font-weight="700" fill="#14532d">Witness y = (a, b)</text>
+              <text id="cole-a-txt" x="131" y="138" text-anchor="middle" font-size="12" font-family="monospace" font-weight="700" fill="#111827">a = 193,707,721</text>
+              <text id="cole-b-txt" x="131" y="156" text-anchor="middle" font-size="12" font-family="monospace" font-weight="700" fill="#111827">b = 761,838,257,287</text>
+
+              <!-- Step pipeline boxes -->
+              <g id="cole-steps-svg">
+                <rect id="cstep-0" x="278" y="20" width="126" height="44" rx="8" fill="#f8fafc" stroke="#111827" stroke-width="1.5" />
+                <text x="341" y="39" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">1. Bounds</text>
+                <text x="341" y="55" text-anchor="middle" font-size="11" fill="#475569">1 &lt; a, b &lt; x</text>
+
+                <rect id="cstep-1" x="418" y="20" width="126" height="44" rx="8" fill="#f8fafc" stroke="#111827" stroke-width="1.5" />
+                <text x="481" y="39" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">2. Multiply</text>
+                <text x="481" y="55" text-anchor="middle" font-size="11" fill="#475569">O(n^2) bit ops</text>
+
+                <rect id="cstep-2" x="558" y="20" width="128" height="44" rx="8" fill="#f8fafc" stroke="#111827" stroke-width="1.5" />
+                <text x="622" y="39" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">3. Compare</text>
+                <text x="622" y="55" text-anchor="middle" font-size="11" fill="#475569">a &times; b == x ?</text>
+              </g>
+
+              <!-- Product readout & Verdict -->
+              <rect id="cole-out-box" x="278" y="84" width="408" height="84" rx="10" fill="#f8fafc" stroke="#111827" stroke-width="1.8" />
+              <text id="cole-out-title" x="296" y="108" font-size="12" font-weight="700" fill="#7c3aed">V_COMPOSITES Ready &mdash; Press Play or Step</text>
+              <text id="cole-out-prod" x="296" y="132" font-size="12.5" font-family="monospace" font-weight="700" fill="#111827">a &times; b = (waiting to compute...)</text>
+              <text id="cole-out-verdict" x="296" y="154" font-size="12" font-weight="600" fill="#475569">Cost: ~4,500 bit operations (~1 microsecond on a laptop).</text>
+            </svg>
+          </div>
+
+          <!-- Slider: Perebor Wall -->
+          <div class="pt-3 border-t border-slate-200 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
+              <label class="font-semibold text-slate-800 flex items-center gap-3">
+                Input Bit-Length n:
+                <input id="n-slider" type="range" min="8" max="67" value="28" class="w-44" />
+                <span id="n-readout" class="font-mono font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-slate-900">n = 28 bits</span>
+              </label>
+              <span id="gap-readout" class="font-mono font-semibold text-red-700"></span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div class="p-3 rounded-xl border border-slate-900 bg-green-50 space-y-1.5">
+                <div class="flex justify-between font-bold text-green-900">
+                  <span>Verify one witness y: O(n&sup2;)</span>
+                  <span id="v-ops" class="font-mono">784 ops</span>
+                </div>
+                <div class="h-3 rounded-full bg-white border border-slate-800 overflow-hidden">
+                  <div id="v-bar" class="h-full bg-green-600 transition-all duration-200" style="width: 12%"></div>
+                </div>
+                <div id="v-time" class="text-slate-700 font-mono">0.0008 ms @ 10^9 ops/s</div>
+              </div>
+              <div class="p-3 rounded-xl border border-slate-900 bg-red-50 space-y-1.5">
+                <div class="flex justify-between font-bold text-red-900">
+                  <span>Brute-force search (Perebor): 2<sup>n/2</sup></span>
+                  <span id="s-ops" class="font-mono">16,384 tries</span>
+                </div>
+                <div class="h-3 rounded-full bg-white border border-slate-800 overflow-hidden">
+                  <div id="s-bar" class="h-full bg-red-600 transition-all duration-200" style="width: 40%"></div>
+                </div>
+                <div id="s-time" class="text-slate-700 font-mono">0.016 ms @ 10^9 ops/s</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: FIGURE 5 & SIX CANONICAL NP PROBLEMS           -->
+      <!-- ========================================================= -->
+      <section id="fig5-puzzle" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">3. Wigderson&rsquo;s Figure 5 Puzzle &amp; Six Classics in NP</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          On page 22, Wigderson drops three sleek 10-vertex graphs on the table (Figure 5) and asks two classic NP questions: <strong class="text-[var(--foreground)]">Which graphs have a Hamiltonian cycle?</strong> and <strong class="text-[var(--foreground)]">Which pair is isomorphic?</strong> Stare at them for ten seconds first&mdash;notice how frustrating it is to <em>search</em> by eye&mdash;then test the interactive witness verifier right below.
+        </p>
+
+        <!-- ORIGINAL BOOK FIGURE 5 CLIP -->
+        <div class="gemma-stage p-4 space-y-2">
+          <img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAtAC0AAD/4QCARXhpZgAATU0AKgAAAAgABAEaAAUAAAABAAAAPgEbAAUAAAABAAAARgEoAAMAAAABAAIAAIdpAAQAAAABAAAATgAAAAAAAAC0AAAAAQAAALQAAAABAAOgAQADAAAAAQABAACgAgAEAAAAAQAAA4SgAwAEAAAAAQAAAUgAAAAA/8AAEQgBSAOEAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC//EALURAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v/bAEMAAQEBAQEBAgEBAgMCAgIDBAMDAwMEBgQEBAQEBgcGBgYGBgYHBwcHBwcHBwgICAgICAkJCQkJCwsLCwsLCwsLC//bAEMBAgICAwMDBQMDBQsIBggLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLC//dAAQAOf/aAAwDAQACEQMRAD8A/v4ooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigD/0P7+KKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiio3lijIWRgpPQE4zQBJRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUU1mVFLuQAOST0FADqK+ctL/AGwP2VNb+IL/AAo0f4jeG7rxNHt3aXFqdu10NxwP3YfdyeOlfRoOeRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAf/R/v4ooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA+Ov+CgP7XXhv9hD9jf4g/tY+J7f7bD4M0mW8htQdv2i6YiK3iz28yZ0TPbNf4/v7Q3/BYj/gpN+0r8XLj4x+Ovi74ksb57prq1tNI1CewsbLP3UgghdVVFAAGck9WJJJP+ph/wAHAugfDbxH/wAEi/jVYfFnVI9H0YaGZPtMg3Yu4pY5LNVUcszXKxKqjkk1/jp658NviD4YfTI/EOiX1k2swx3FgJoHT7VFMAUeLI+cMCMFc5oA/wBLD/g1W/4LN/Gz9u7w14q/ZE/ar1KTxD4x8DWUWqaXrswHn3uls6wPHcMMb5oZGTEmMur/ADZKkt/YnX+ch/wZn/CfSfCn7YHxbufHbz6R460zQLO3j0W8iaCf+z7iUSyz7XAPDrCMY4DZ7iv9G+gAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAr+S//g7o/b8+MH7I37FHhT4MfA/U7rQdV+K+qXNne6pZSNDcQ6dpyRyTRRyIQyNO0sakg58sOO+a/oJ/bb/b1/Ze/wCCevwdufjZ+1D4lg0LTI8pa24/eXl9PjIhtoF+eVz6AYA5YgAmv4a/23fhz/wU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oAKKKKACiiigD//W/v4ooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigD/1/7+KKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA/9D+/iiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/R/v4ooooAK/Bn/g4E1jxL8OP2WfCPxd8DeLte8Hanb+O/DOkT3ej6zdaXG2najerHdJMIJY42DR5+dxlR0I5r95q/CH/gv7o3i34i/steEfhV8PfCeveLtWfx34Z1mW10fSrjUFTT9NvVluZJGijZF2oM7GO5uwNAHscvw3+CXxg+IcNr+x58TvEOo+KvhjrPhrWtVSx8YXupabcWF7eSLPZ3cb3U8Mm+2t7hjGyhgwjOcGvdP2cvjN8Ln+LPx+ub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8Uya1+0N4x8Zf2ro/ii0V7FdK0C11KO5uDefvJFNpBYt9k8rBWeSRQsYJYr+64BAAJya+VLXW7dv22b3Qz4S10TDwZbuPEjIn9iFBeS/6GjZ3/ast5jDGDGF9K+rKACiiigAooooA//S/v4ooooAKKKKACvMvjJ8IPAnx6+Geq/CT4lWrXmi6xGiTxo7ROrROssciOhDI8ciK6MpBVlBHSvTaKAPk/XP2VLbx4ui6b8XvGGt+LtI0PULTVItOvhaRQTXdhIs1tJMbe3hkk8mVVkVS20soLAkV9XkAnJpaKACiiigAprIsilHAIPY806igAAAGBRRRQAUgAHSlooAAAOlFFFABQQD1oooAKKKKACgDHAoooAKCAeDRRQAUUUUAGAOlIAB0paKADAzmuB+Knwx8GfGj4ca18KPiHafbtE8QWktlewBmQvFKMHDKQysOqspBBAIOa76igD498U/sgad8SfC9l8Pfi94y17xX4YtJ7aeXSr42qRXZs5ElgW4kgt4ppVSREYqZMPj95u5r7CoooATAzuxzXx/8Tv2PtH+J37Tvgr9qe88Xa5p2seA4Lu10yxtDa/YfI1HyhdpIslu8jidYUViX3IB+7KEk19g0UAFFFFACYGc96WiigBMAHIHJpaKKAAgHrRRRQAUUUUAJgZ3Y5paKKACiiigAowOtFFACYAOaWiigApMAnJHIpaKACiiigAooooACM8GggHg0UUAFFFFABRjvRRQAUUUUAfGngb9jLw/4E/a68VftjWPizXLrXfGVhZ6XqWnzm1OnvZ6d5xtI1RbdZF8hp5GVhJuYn5yw4r7LIzwaKKAADHAooooAQgEYNLRRQAEAjBooooAKMA9aKKACiiigAxjpSAADApaKADFeR/Gr4LeEfjr4Rh8J+LXuLc2N9a6pYXlnIYrmzvrJxJBPE/IDIw6EFWBKsCpIPrlFAHy/N+zDp3iXxv4Z8cfFfxNqvi+XwddnUdHtr8W0Ntb3/lPCLopawQ+ZKscrqu8sq7iVUNzX1BRRQAgABJA618f2H7H+kWH7YF3+2Wni7XH1y+0ePw/NprG1/s5tMhkknjg2fZ/NGyaVpA4k8wngsV+WvsGigAooooATAznvS0UUAIAB0FLRRQAYHWiiigApAAOBS0UAGKKKKACjA60UUAFfH3xz/Y/0f46fHLwB8eNU8Xa5o+ofDWee60e0082otRPdwvb3DyCW3kdzLBIYyC+1RgqFb5q+waKAADHAooooAKMd6KKACiiigAooooAKKKKAP/T/v4ooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigD/2Q==" alt="Wigderson Figure 5: three 10-vertex 3-regular graphs" class="w-full max-w-[680px] mx-auto block rounded-lg" />
+          <div class="text-center text-xs text-slate-600">
+            Original excerpt from Wigderson (2019), Chapter 3, p. 22. Every vertex has degree 3&mdash;yet one graph is secretly different!
+          </div>
+        </div>
+
+        <!-- INTERACTIVE FIGURE 5 WITNESS LAB -->
+        <div class="gemma-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-bold text-slate-800 uppercase tracking-wide">Witness Lab:</span>
+              <button id="mode-ham" class="px-2.5 py-1 rounded-lg border border-slate-900 bg-green-100 font-semibold text-slate-900 cursor-pointer">1. Hamiltonian Cycle (Left)</button>
+              <button id="mode-iso" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700 cursor-pointer">2. Isomorphism (Middle &harr; Right)</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-fig-anim" class="px-3 py-1 rounded-lg bg-slate-900 text-white font-semibold cursor-pointer">&#9654; Verify Witness</button>
+              <button id="btn-fig-reset" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold cursor-pointer">Reset</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <svg id="fig5-svg" viewBox="0 0 720 265" class="w-full min-w-[580px] h-auto" role="img" aria-label="Interactive Figure 5 Hamiltonian and Isomorphism witness verifier">
+              <g id="fig5-left-layer"></g>
+              <g id="fig5-mid-layer"></g>
+              <g id="fig5-right-layer"></g>
+            </svg>
+          </div>
+
+          <div id="fig5-status" class="p-3.5 rounded-xl border border-slate-900 bg-blue-50 text-xs leading-relaxed text-slate-800">
+            <strong>Click &ldquo;Verify Witness&rdquo;</strong> to watch V<sub>HAM</sub> trace the 10-vertex cycle on the Left graph (0&rarr;5&rarr;1&rarr;6&rarr;2&rarr;7&rarr;3&rarr;8&rarr;4&rarr;9&rarr;0), or switch to <strong>Isomorphism</strong> to see the color-coded bijection proving Middle and Right are both disguises of the non-Hamiltonian <em>Petersen graph</em>!
+          </div>
+        </div>
+
+        <!-- GEMMA TABLE: WIGDERSON'S 6 NP PROBLEMS -->
+        <div class="overflow-x-auto">
+          <table class="gemma-table">
+            <thead>
+              <tr>
+                <th>NP Problem <span>(&sect;3.3, p. 22)</span></th>
+                <th>Input Claim x <span>(sky blue)</span></th>
+                <th>Short Witness y <span>(mint green)</span></th>
+                <th>Fast Verifier V<sub>C</sub>(x, y) <span>(lavender)</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-semibold">Hamiltonian Cycle</td>
+                <td>Graph G = (V, E)</td>
+                <td>Ordered permutation of all |V| vertices</td>
+                <td>Check each vertex appears once &amp; every consecutive pair is an edge in E.</td>
+              </tr>
+              <tr>
+                <td class="font-semibold">Factoring Integers</td>
+                <td>Triple (x, a, b)</td>
+                <td>Integer d &isin; [a, b] (+ primality check)</td>
+                <td>Check a &le; d &le; b, d | x, and d is prime (in P via AKS!).</td>
+              </tr>
+              <tr>
+                <td class="font-semibold">Integer Programming</td>
+                <td>Linear system Ax &le; b</td>
+                <td>Integer vector z &isin; &Zopf;<sup>n</sup> (poly-bit bounded)</td>
+                <td>Multiply Az and check every inequality holds.</td>
+              </tr>
+              <tr>
+                <td class="font-semibold">Matrix Group Membership</td>
+                <td>Invertible A, B, C over &Fopf;<sub>2</sub></td>
+                <td>Short straight-line program (Babai&ndash;Szemer&eacute;di &rsquo;84)</td>
+                <td>Evaluate the poly-length product DAG over &Fopf;<sub>2</sub> and check result == A.</td>
+              </tr>
+              <tr>
+                <td class="font-semibold">Graph Isomorphism</td>
+                <td>Pair of graphs (G<sub>1</sub>, G<sub>2</sub>)</td>
+                <td>Bijection &phi; : V<sub>1</sub> &rarr; V<sub>2</sub></td>
+                <td>Check (u, v) &isin; E<sub>1</sub> &hArr; (&phi;(u), &phi;(v)) &isin; E<sub>2</sub> for all pairs.</td>
+              </tr>
+              <tr>
+                <td class="font-semibold">Degree-3 Poly Root</td>
+                <td>Multivariate p over &Fopf;<sub>2</sub></td>
+                <td>Bit assignment y &isin; {0, 1}<sup>n</sup></td>
+                <td>Plug y into every monomial mod 2 and check p(y) == 0.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: ORIGIN STORY & THE R VS. RE ANALOGY            -->
+      <!-- ========================================================= -->
+      <section id="origin" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">4. Origin Story: A Dying Giant, a Lost Letter, and Two Continents</h2>
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-5 text-sm leading-relaxed space-y-3">
+          <div class="text-xs font-bold uppercase tracking-wider" style="color: #d97706">Historical Turning Point &middot; 1956 &ndash; 1973</div>
+          <p class="text-[var(--muted-foreground)] m-0">
+            On March 20, 1956, Kurt G&ouml;del wrote a private letter to John von Neumann&mdash;who was already hospitalized and dying of cancer&mdash;asking whether a machine could decide if a mathematical formula has a proof of length &le; <em>n</em> in linear or quadratic time, eliminating the need for brute-force search. Von Neumann never replied, and the letter sat unnoticed until the 1990s! Meanwhile, in the Soviet Union, Sergei Yablonskii&rsquo;s school battled <em>Perebor</em> (literally &ldquo;exhaustive brute-force search&rdquo;), while in the West, Jack Edmonds (1966) proposed &ldquo;good characterizations&rdquo; using a teacher&ndash;student verification game. Finally, in the early 1970s, <strong class="text-[var(--foreground)]">Stephen Cook (1971)</strong> in North America and <strong class="text-[var(--foreground)]">Leonid Levin (1973)</strong> in the USSR independently crystallized the formal class <strong class="text-[var(--foreground)]">NP</strong> and posed <strong class="text-[var(--foreground)]">P = NP?</strong>&mdash;though early giants disagreed on the answer: G&ouml;del speculated that <span class="font-mono text-xs">THEOREMS</span> might lie in P, while Edmonds conjectured the Traveling Salesman Problem does not!
+          </p>
+        </div>
+
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Why did pioneers initially hope <strong class="text-[var(--foreground)]">P vs. NP</strong> would fall quickly? Because if you replace &ldquo;polynomial time&rdquo; with &ldquo;finite time,&rdquo; P becomes <strong class="text-[var(--foreground)]">R</strong> (Decidable / Recursive) and NP becomes <strong class="text-[var(--foreground)]">RE</strong> (Recursively Enumerable: problems with finite checkable witnesses, like solvable Diophantine equations or Peano theorems)&mdash;and we <em>already proved</em> <strong class="text-[var(--foreground)]">R &ne; RE</strong> in Chapter 2! Yet moving from qualitative (finite vs. infinite) to quantitative (poly vs. exp) is like moving from Euclid&rsquo;s proof of infinitely many primes to the Riemann Hypothesis.
+        </p>
+
+        <div class="overflow-x-auto">
+          <table class="gemma-table">
+            <thead>
+              <tr>
+                <th>Dimension</th>
+                <th>Computability (Ch. 2) <span>Qualitative: Finite Bounds</span></th>
+                <th>Complexity (Ch. 3) <span>Quantitative: Polynomial Bounds</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-semibold">Direct Solvers</td>
+                <td><strong class="text-blue-700">R</strong> (Decidable: halts in finite time)</td>
+                <td><strong class="text-green-700">P</strong> (Efficient: halts in poly(n) time)</td>
+              </tr>
+              <tr>
+                <td class="font-semibold">Checkable Proofs</td>
+                <td><strong class="text-purple-700">RE</strong> (Finite witness + finite verifier)</td>
+                <td><strong class="text-purple-700">NP</strong> (Poly-length witness + poly-time verifier)</td>
+              </tr>
+              <tr>
+                <td class="font-semibold">Status Today</td>
+                <td><strong class="text-green-700">Solved (1936): R &ne; RE</strong> via diagonalization</td>
+                <td><strong class="text-red-700">Open Problem 3.5: P = NP?</strong> ($1M Millennium Prize)</td>
+              </tr>
+              <tr>
+                <td class="font-semibold">Number Theory Twin</td>
+                <td>Euclid: infinitely many primes exist</td>
+                <td>Riemann Hypothesis: exact distribution of primes</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 5: PYTHON LAB & FEYNMAN CHECK                     -->
+      <!-- ========================================================= -->
+      <section id="lab" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">5. Hands-On Python Lab &amp; Feynman Check</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Run the standalone companion script below (pure Python standard library, zero installs) to verify Cole&rsquo;s 67-bit Mersenne factorization in microseconds, execute exact verifiers <span class="font-mono text-xs">V_HAM</span> and <span class="font-mono text-xs">V_ISO</span> on Wigderson&rsquo;s Figure 5 graphs, and benchmark fast verification against 65,536-case <em>Perebor</em> search on a degree-3 polynomial over &Fopf;<sub>2</sub>.
+        </p>
+
+        <!-- Python Lab Preview Card -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-xs font-semibold">
+              <span class="px-2 py-0.5 rounded bg-green-100 text-green-900 border border-slate-900 font-mono">Python 3</span>
+              <span class="font-mono text-[var(--foreground)]">day-07-ch03-verification-and-np.py</span>
+            </div>
+            <a href="https://github.com/khoa-nd/blog/blob/main/books/math-comp/labs/day-07-ch03-verification-and-np.py" target="_blank" rel="noopener" class="text-xs font-semibold underline" style="color: #2563eb">
+              View &amp; Download on GitHub &rarr;
+            </a>
+          </div>
+          <pre class="text-xs font-mono overflow-x-auto p-3 rounded-lg bg-slate-950 text-slate-100 leading-relaxed m-0"><code>def verify_hamiltonian_cycle(graph, cycle):
+    n = len(graph)
+    if len(cycle) != n or set(cycle) != set(graph.keys()):
+        return False
+    return all(cycle[(i + 1) % n] in graph[cycle[i]] for i in range(n))
+
+# Cole's 1903 witness checked in ~1 microsecond:
+m67 = (1 &lt;&lt; 67) - 1
+assert 193_707_721 * 761_838_257_287 == m67   # V_COMPOSITES = 1</code></pre>
+        </div>
+
+        <!-- FEYNMAN EXPLAIN-IT-SIMPLY CHECK -->
+        <div class="rounded-xl border-2 border-[var(--primary)] bg-[var(--card)] p-5 space-y-2">
+          <div class="text-xs font-bold uppercase tracking-wider" style="color: #2563eb">Feynman Explain-It-Simply Check (3 Sentences, Zero Symbols)</div>
+          <p class="text-sm text-[var(--foreground)] leading-relaxed m-0">
+            <strong>1.</strong> A problem belongs to NP whenever a true &ldquo;yes&rdquo; answer has a short receipt that a skeptical referee can check quickly, even if nobody knows how to discover that receipt without agonizing search.
+            <strong>2.</strong> The referee must never be fooled by a fake receipt for a &ldquo;no&rdquo; instance, which is why multiplying two prime factors settles Cole&rsquo;s 1903 blackboard claim beyond doubt in minutes.
+            <strong>3.</strong> Asking whether P equals NP simply asks whether every puzzle whose answer is easy to recognize when handed to you can also be solved from scratch without trying exponentially many guesses.
+          </p>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- BOTTOM 3-CARD "WHAT'S NEXT" GRID                          -->
+      <!-- ========================================================= -->
+      <section class="pt-4 border-t border-[var(--border)] space-y-3">
+        <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Continue the Arc</div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+          <a href="day-06-ch03-efficient-computation-p.html" class="block p-4 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition no-underline space-y-1">
+            <div class="font-semibold text-[var(--muted-foreground)]">&larr; Day 06 Recap</div>
+            <div class="font-bold text-sm text-[var(--foreground)]">Efficient Computation (Class P)</div>
+            <div class="text-[var(--muted-foreground)]">Why polynomial time &amp; worst-case bit-length anchor our model.</div>
+          </a>
+          <div class="p-4 rounded-xl border-2 border-[var(--primary)] bg-[var(--card)] space-y-1">
+            <div class="font-semibold" style="color: #7c3aed">Up Next &middot; Day 08</div>
+            <div class="font-bold text-sm text-[var(--foreground)]">The P vs. NP Question (&sect;3.4)</div>
+            <div class="text-[var(--muted-foreground)]">Why P = NP would automate creativity across science, math, and art.</div>
+          </div>
+          <div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)] space-y-1">
+            <div class="font-semibold text-[var(--muted-foreground)]">Ahead &middot; Day 09</div>
+            <div class="font-bold text-sm text-[var(--foreground)]">coNP &amp; Good Characterizations (&sect;3.5)</div>
+            <div class="text-[var(--muted-foreground)]">How do you certify a &ldquo;NO&rdquo; answer like &ldquo;Petersen has no Hamilton cycle&rdquo;?</div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- STICKY RIGHT "ON THIS PAGE" TOC -->
+    <aside class="hidden lg:block lg:col-span-3 sticky top-20 space-y-3">
+      <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] pl-3">On This Page</div>
+      <nav id="toc-nav" class="space-y-0.5">
+        <a href="#paradox" class="toc-link active">Cole&rsquo;s 1903 Paradox</a>
+        <a href="#verifier" class="toc-link">1. Anatomy of an NP Verifier</a>
+        <a href="#perebor" class="toc-link">2. Checking vs. Perebor Wall</a>
+        <a href="#fig5-puzzle" class="toc-link">3. Figure 5 &amp; Six NP Classics</a>
+        <a href="#origin" class="toc-link">4. Origin Story &amp; R vs. RE</a>
+        <a href="#lab" class="toc-link">5. Python Lab &amp; Feynman Check</a>
+      </nav>
+      <div class="mt-6 p-3.5 rounded-xl border border-[var(--border)] bg-[var(--card)] text-xs space-y-1.5">
+        <div class="font-bold text-[var(--foreground)]">Color Key (3B1B)</div>
+        <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm inline-block border border-slate-900" style="background:#dbeafe"></span><span class="text-[var(--muted-foreground)]">Input / Claim x</span></div>
+        <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm inline-block border border-slate-900" style="background:#c5f0b4"></span><span class="text-[var(--muted-foreground)]">Witness / Proof y</span></div>
+        <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm inline-block border border-slate-900" style="background:#e9c5f5"></span><span class="text-[var(--muted-foreground)]">Verifier V<sub>C</sub> &isin; P</span></div>
+        <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm inline-block border border-slate-900" style="background:#fef3b0"></span><span class="text-[var(--muted-foreground)]">Poly Bound / Focal</span></div>
+        <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm inline-block border border-slate-900" style="background:#fca5a5"></span><span class="text-[var(--muted-foreground)]">Perebor / Rejection</span></div>
+      </div>
+    </aside>
+
+  </div>
+
+  <script>
+    // ===============================================================
+    // 1. COLE'S 1903 VERIFIER STEPPER + PEREBOR SLIDER
+    // ===============================================================
+    let coleIsReal = true;
+    let coleStep = -1;
+    let coleTimer = null;
+
+    const btnColeReal = document.getElementById('btn-cole-real');
+    const btnColeFake = document.getElementById('btn-cole-fake');
+    const btnColePlay = document.getElementById('btn-cole-play');
+    const btnColeStep = document.getElementById('btn-cole-step');
+    const btnColeReset = document.getElementById('btn-cole-reset');
+
+    const coleWBox = document.getElementById('cole-w-box');
+    const coleATxt = document.getElementById('cole-a-txt');
+    const coleOutBox = document.getElementById('cole-out-box');
+    const coleOutTitle = document.getElementById('cole-out-title');
+    const coleOutProd = document.getElementById('cole-out-prod');
+    const coleOutVerdict = document.getElementById('cole-out-verdict');
+
+    function renderCole() {
+      coleWBox.setAttribute('fill', coleIsReal ? '#c5f0b4' : '#fca5a5');
+      coleATxt.textContent = coleIsReal ? 'a = 193,707,721' : 'a = 193,707,723  (tampered!)';
+
+      for (let i = 0; i < 3; i++) {
+        const el = document.getElementById('cstep-' + i);
+        if (i < coleStep) el.setAttribute('fill', '#c5f0b4');
+        else if (i === coleStep) el.setAttribute('fill', '#fef3b0');
+        else el.setAttribute('fill', '#f8fafc');
+      }
+
+      if (coleStep < 0) {
+        coleOutBox.setAttribute('fill', '#f8fafc');
+        coleOutTitle.textContent = 'V_COMPOSITES Ready — Press Play or Step';
+        coleOutTitle.setAttribute('fill', '#7c3aed');
+        coleOutProd.textContent = 'a × b = (waiting to compute...)';
+        coleOutVerdict.textContent = 'Cost: ~4,500 bit operations (~1 microsecond on a laptop).';
+      } else if (coleStep === 0) {
+        coleOutBox.setAttribute('fill', '#fef3b0');
+        coleOutTitle.textContent = 'Step 1/3: Checking nontrivial bounds & witness length...';
+        coleOutTitle.setAttribute('fill', '#92400e');
+        coleOutProd.textContent = '1 < a < 2^67-1  AND  1 < b < 2^67-1  ✓ (|y| = 68 bits ≤ |x|)';
+        coleOutVerdict.textContent = 'Length guard passed — witness is short (polynomial in |x|).';
+      } else if (coleStep === 1) {
+        coleOutBox.setAttribute('fill', '#e9c5f5');
+        coleOutTitle.textContent = 'Step 2/3: Multiplying a × b via schoolbook O(n²) algorithm...';
+        coleOutTitle.setAttribute('fill', '#6b21a8');
+        coleOutProd.textContent = coleIsReal
+          ? 'a × b = 147573952589676412927'
+          : 'a × b = 147573954113352927501';
+        coleOutVerdict.textContent = 'Product computed deterministically in polynomial time.';
+      } else {
+        if (coleIsReal) {
+          document.getElementById('cstep-2').setAttribute('fill', '#c5f0b4');
+          coleOutBox.setAttribute('fill', '#c5f0b4');
+          coleOutTitle.textContent = 'Step 3/3: V_COMPOSITES(x, y) = 1 (ACCEPT!)';
+          coleOutTitle.setAttribute('fill', '#14532d');
+          coleOutProd.textContent = '147573952589676412927 == 147573952589676412927 ✓';
+          coleOutVerdict.textContent = 'Completeness in action: zero questions from the 1903 AMS audience!';
+        } else {
+          document.getElementById('cstep-2').setAttribute('fill', '#fca5a5');
+          coleOutBox.setAttribute('fill', '#fca5a5');
+          coleOutTitle.textContent = 'Step 3/3: V_COMPOSITES(x, y) = 0 (REJECT!)';
+          coleOutTitle.setAttribute('fill', '#7f1d1d');
+          coleOutProd.textContent = '147573954113352927501 != 147573952589676412927 ✗';
+          coleOutVerdict.textContent = 'Soundness in action: a single digit flip is caught immediately.';
+        }
+      }
+    }
+
+    function stopColeTimer() {
+      if (coleTimer) { clearInterval(coleTimer); coleTimer = null; }
+    }
+
+    btnColeReal.addEventListener('click', () => {
+      stopColeTimer(); coleIsReal = true; coleStep = -1;
+      btnColeReal.className = 'px-2.5 py-1 rounded-lg border border-slate-900 bg-green-100 font-semibold text-slate-900 cursor-pointer';
+      btnColeFake.className = 'px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700 cursor-pointer';
+      renderCole();
+    });
+    btnColeFake.addEventListener('click', () => {
+      stopColeTimer(); coleIsReal = false; coleStep = -1;
+      btnColeFake.className = 'px-2.5 py-1 rounded-lg border border-slate-900 bg-red-100 font-semibold text-slate-900 cursor-pointer';
+      btnColeReal.className = 'px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700 cursor-pointer';
+      renderCole();
+    });
+    btnColeStep.addEventListener('click', () => {
+      stopColeTimer();
+      coleStep = coleStep >= 2 ? 0 : coleStep + 1;
+      renderCole();
+    });
+    btnColeReset.addEventListener('click', () => {
+      stopColeTimer(); coleStep = -1; renderCole();
+    });
+    btnColePlay.addEventListener('click', () => {
+      stopColeTimer(); coleStep = 0; renderCole();
+      coleTimer = setInterval(() => {
+        if (coleStep >= 2) { stopColeTimer(); return; }
+        coleStep++; renderCole();
+      }, 950);
+    });
+    renderCole();
+
+    // Perebor Wall Slider
+    const nSlider = document.getElementById('n-slider');
+    const nReadout = document.getElementById('n-readout');
+    const gapReadout = document.getElementById('gap-readout');
+    const vOps = document.getElementById('v-ops');
+    const sOps = document.getElementById('s-ops');
+    const vBar = document.getElementById('v-bar');
+    const sBar = document.getElementById('s-bar');
+    const vTime = document.getElementById('v-time');
+    const sTime = document.getElementById('s-time');
+
+    function formatTime(ops) {
+      const sec = ops / 1e9;
+      if (sec < 1e-3) return (sec * 1e6).toFixed(2) + ' µs @ 10^9 ops/s';
+      if (sec < 1) return (sec * 1e3).toFixed(2) + ' ms @ 10^9 ops/s';
+      if (sec < 60) return sec.toFixed(2) + ' sec @ 10^9 ops/s';
+      if (sec < 3600) return (sec / 60).toFixed(1) + ' min @ 10^9 ops/s';
+      if (sec < 86400) return (sec / 3600).toFixed(1) + ' hours @ 10^9 ops/s';
+      return (sec / 86400).toFixed(1) + ' days @ 10^9 ops/s';
+    }
+
+    function renderSlider() {
+      const n = Number(nSlider.value);
+      const verify = n * n;
+      const search = Math.pow(2, n / 2);
+      nReadout.textContent = 'n = ' + n + ' bits' + (n === 67 ? ' (Cole M_67!)' : '');
+      vOps.textContent = verify.toLocaleString() + ' ops';
+      sOps.textContent = search < 1e7 ? Math.round(search).toLocaleString() + ' tries' : search.toExponential(2) + ' tries';
+      vTime.textContent = formatTime(verify);
+      sTime.textContent = formatTime(search);
+      const ratio = search / verify;
+      gapReadout.textContent = 'Search / Verify gap: ' + (ratio < 1e5 ? Math.round(ratio).toLocaleString() : ratio.toExponential(1)) + '×';
+      vBar.style.width = Math.min(100, Math.max(4, (Math.log10(verify) / 11) * 100)) + '%';
+      sBar.style.width = Math.min(100, Math.max(6, (Math.log10(search) / 11) * 100)) + '%';
+    }
+    nSlider.addEventListener('input', renderSlider);
+    renderSlider();
+
+    // ===============================================================
+    // 2. INTERACTIVE FIGURE 5 WITNESS LAB (HAMILTONIAN & ISOMORPHISM)
+    // ===============================================================
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const fig5Left = document.getElementById('fig5-left-layer');
+    const fig5Mid = document.getElementById('fig5-mid-layer');
+    const fig5Right = document.getElementById('fig5-right-layer');
+    const fig5Status = document.getElementById('fig5-status');
+    const modeHamBtn = document.getElementById('mode-ham');
+    const modeIsoBtn = document.getElementById('mode-iso');
+    const btnFigAnim = document.getElementById('btn-fig-anim');
+    const btnFigReset = document.getElementById('btn-fig-reset');
+
+    function polyCoords(cx, cy, rOuter, rInner, startDeg) {
+      const pts = [];
+      for (let i = 0; i < 5; i++) {
+        const a = (startDeg + i * 72) * Math.PI / 180;
+        pts.push({ x: cx + rOuter * Math.cos(a), y: cy + rOuter * Math.sin(a) });
+      }
+      for (let i = 0; i < 5; i++) {
+        const a = (startDeg + i * 72) * Math.PI / 180;
+        pts.push({ x: cx + rInner * Math.cos(a), y: cy + rInner * Math.sin(a) });
+      }
+      return pts;
+    }
+
+    const leftPts = polyCoords(115, 138, 86, 40, -90);
+    const leftEdges = [];
+    for (let i = 0; i < 5; i++) {
+      leftEdges.push([i, 5 + i], [i, 5 + ((i + 1) % 5)], [i, 5 + ((i + 4) % 5)]);
+    }
+    const leftHamCycle = [0, 5, 1, 6, 2, 7, 3, 8, 4, 9];
+
+    const midPts = polyCoords(360, 138, 84, 42, -90);
+    const midEdges = [];
+    for (let i = 0; i < 5; i++) {
+      midEdges.push([i, (i + 1) % 5], [5 + i, 5 + ((i + 2) % 5)], [i, 5 + i]);
+    }
+
+    // Right graph: outer hex 0..5 + center 6 + inner 7(top), 8(BL), 9(BR)
+    const rCx = 605, rCy = 138, rOut = 84;
+    const rightPts = [
+      { x: rCx - 42, y: rCy - 73 }, // 0 TL
+      { x: rCx + 42, y: rCy - 73 }, // 1 TR
+      { x: rCx + 84, y: rCy },      // 2 R
+      { x: rCx + 42, y: rCy + 73 }, // 3 BR
+      { x: rCx - 42, y: rCy + 73 }, // 4 BL
+      { x: rCx - 84, y: rCy },      // 5 L
+      { x: rCx,      y: rCy },      // 6 C
+      { x: rCx,      y: rCy - 42 }, // 7 TI
+      { x: rCx - 38, y: rCy + 26 }, // 8 BLI
+      { x: rCx + 38, y: rCy + 26 }, // 9 BRI
+    ];
+    const rightEdges = [
+      [0,1],[1,2],[2,3],[3,4],[4,5],[5,0],
+      [6,7],[6,8],[6,9],[7,5],[7,2],[8,0],[8,3],[9,1],[9,4]
+    ];
+    // Verified isomorphism phi: mid_node -> right_node
+    const isoPhi = { 0:0, 1:1, 2:2, 3:3, 4:8, 5:5, 6:9, 7:7, 8:4, 9:6 };
+    const isoColors = ['#ef4444','#f97316','#eab308','#22c55e','#14b8a6','#06b6d4','#3b82f6','#6366f1','#a855f7','#ec4899'];
+
+    let figMode = 'ham';
+    let animProgress = 0;
+    let figTimer = null;
+
+    function svgEl(tag, attrs) {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      return el;
+    }
+
+    function drawGraph(layer, title, sub, pts, edges, opts) {
+      layer.innerHTML = '';
+      const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
+      layer.appendChild(svgEl('text', { x: cx, y: 20, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 700, fill: opts.titleColor || '#111827' })).textContent = title;
+      layer.appendChild(svgEl('text', { x: cx, y: 36, 'text-anchor': 'middle', 'font-size': 11, fill: '#475569' })).textContent = sub;
+
+      edges.forEach(([u, v]) => {
+        const key = Math.min(u, v) + '-' + Math.max(u, v);
+        const hi = opts.highlightEdges && opts.highlightEdges.has(key);
+        layer.appendChild(svgEl('line', {
+          x1: pts[u].x, y1: pts[u].y, x2: pts[v].x, y2: pts[v].y,
+          stroke: hi ? opts.hiColor : '#94a3b8',
+          'stroke-width': hi ? 4.2 : 1.7,
+          'stroke-linecap': 'round'
+        }));
+      });
+
+      pts.forEach((p, idx) => {
+        const fill = opts.nodeFill ? opts.nodeFill(idx) : '#dbeafe';
+        const label = opts.nodeLabel ? opts.nodeLabel(idx) : String(idx);
+        const txtColor = opts.nodeTextColor ? opts.nodeTextColor(idx) : '#111827';
+        layer.appendChild(svgEl('circle', {
+          cx: p.x, cy: p.y, r: 12.5, fill, stroke: '#111827', 'stroke-width': 1.7
+        }));
+        layer.appendChild(svgEl('text', {
+          x: p.x, y: p.y + 4, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 700, fill: txtColor
+        })).textContent = label;
+      });
+    }
+
+    function renderFig5() {
+      if (figMode === 'ham') {
+        const hiEdges = new Set();
+        const visited = new Set();
+        for (let k = 0; k < animProgress; k++) {
+          const u = leftHamCycle[k];
+          const v = leftHamCycle[(k + 1) % 10];
+          hiEdges.add(Math.min(u, v) + '-' + Math.max(u, v));
+          visited.add(u); visited.add(v);
+        }
+        drawGraph(fig5Left, 'Left (A)', animProgress === 10 ? '✓ HAMILTONIAN (V_HAM = 1)' : 'Bipartite · 10 vertices', leftPts, leftEdges, {
+          titleColor: '#15803d', highlightEdges: hiEdges, hiColor: '#15803d',
+          nodeFill: i => visited.has(i) ? '#c5f0b4' : '#dbeafe'
+        });
+        drawGraph(fig5Mid, 'Middle (B)', 'Petersen · NOT Hamiltonian', midPts, midEdges, {
+          titleColor: '#dc2626', nodeFill: () => animProgress > 0 ? '#fee2e2' : '#f1f5f9'
+        });
+        drawGraph(fig5Right, 'Right (C)', 'Petersen · NOT Hamiltonian', rightPts, rightEdges, {
+          titleColor: '#dc2626', nodeFill: () => animProgress > 0 ? '#fee2e2' : '#f1f5f9'
+        });
+
+        if (animProgress === 0) {
+          fig5Status.className = 'p-3.5 rounded-xl border border-slate-900 bg-blue-50 text-xs leading-relaxed text-slate-800';
+          fig5Status.innerHTML = '<strong>Hamiltonian Mode:</strong> Click <em>Verify Witness</em> to animate V<sub>HAM</sub> walking the 10-edge witness cycle on Left (A). Middle (B) and Right (C) have no Hamiltonian cycle.';
+        } else if (animProgress < 10) {
+          fig5Status.className = 'p-3.5 rounded-xl border border-slate-900 bg-amber-50 text-xs leading-relaxed text-slate-800';
+          fig5Status.innerHTML = '<strong>Checking edge ' + animProgress + '/10:</strong> ' + leftHamCycle[animProgress - 1] + ' &rarr; ' + leftHamCycle[animProgress % 10] + ' exists in E(Left) &check;';
+        } else {
+          fig5Status.className = 'p-3.5 rounded-xl border border-slate-900 bg-green-50 text-xs leading-relaxed text-slate-800';
+          fig5Status.innerHTML = '<strong>V_HAM(Left, y) = 1 (ACCEPT!):</strong> Witness <span class="font-mono">[0&rarr;5&rarr;1&rarr;6&rarr;2&rarr;7&rarr;3&rarr;8&rarr;4&rarr;9&rarr;0]</span> hits all 10 vertices cleanly in O(|V|) checks! Neither Middle nor Right has such a tour.';
+        }
+      } else {
+        // Isomorphism mode: color matching vertices 0..animProgress-1 across Mid & Right
+        const invPhi = {};
+        for (const [m, r] of Object.entries(isoPhi)) invPhi[r] = Number(m);
+        const mappedMid = new Set();
+        const mappedRight = new Set();
+        for (let k = 0; k < animProgress; k++) { mappedMid.add(k); mappedRight.add(isoPhi[k]); }
+
+        const hiMid = new Set();
+        const hiRight = new Set();
+        midEdges.forEach(([u, v]) => {
+          if (mappedMid.has(u) && mappedMid.has(v)) {
+            hiMid.add(Math.min(u, v) + '-' + Math.max(u, v));
+            const ru = isoPhi[u], rv = isoPhi[v];
+            hiRight.add(Math.min(ru, rv) + '-' + Math.max(ru, rv));
+          }
+        });
+
+        drawGraph(fig5Left, 'Left (A)', 'Girth 4 · NOT Isomorphic', leftPts, leftEdges, {
+          titleColor: '#64748b', nodeFill: () => '#f1f5f9'
+        });
+        drawGraph(fig5Mid, 'Middle (B)', 'Petersen (5-fold view)', midPts, midEdges, {
+          titleColor: '#7c3aed', highlightEdges: hiMid, hiColor: '#7c3aed',
+          nodeFill: i => mappedMid.has(i) ? isoColors[i] : '#dbeafe',
+          nodeTextColor: i => mappedMid.has(i) ? '#ffffff' : '#111827'
+        });
+        drawGraph(fig5Right, 'Right (C)', 'Petersen (3-fold view)', rightPts, rightEdges, {
+          titleColor: '#7c3aed', highlightEdges: hiRight, hiColor: '#7c3aed',
+          nodeFill: i => mappedRight.has(i) ? isoColors[invPhi[i]] : '#dbeafe',
+          nodeLabel: i => mappedRight.has(i) ? String(invPhi[i]) : '?',
+          nodeTextColor: i => mappedRight.has(i) ? '#ffffff' : '#111827'
+        });
+
+        if (animProgress === 0) {
+          fig5Status.className = 'p-3.5 rounded-xl border border-slate-900 bg-purple-50 text-xs leading-relaxed text-slate-800';
+          fig5Status.innerHTML = '<strong>Isomorphism Mode:</strong> Click <em>Verify Witness</em> to apply bijection &phi; vertex-by-vertex and watch all 15 edges of Middle (B) lock into exact correspondence with Right (C).';
+        } else if (animProgress < 10) {
+          fig5Status.className = 'p-3.5 rounded-xl border border-slate-900 bg-amber-50 text-xs leading-relaxed text-slate-800';
+          fig5Status.innerHTML = '<strong>Verifying &phi;(' + (animProgress - 1) + ') = right-node ' + isoPhi[animProgress - 1] + ':</strong> ' + hiMid.size + '/15 edges confirmed so far&hellip;';
+        } else {
+          fig5Status.className = 'p-3.5 rounded-xl border border-slate-900 bg-green-50 text-xs leading-relaxed text-slate-800';
+          fig5Status.innerHTML = '<strong>V_ISO((Middle, Right), &phi;) = 1 (ACCEPT!):</strong> All 10 matched colors and all 15/15 edges align! Left (A) has 4-cycles (girth 4), so no bijection can map it to the girth-5 Petersen graph.';
+        }
+      }
+    }
+
+    function stopFigTimer() { if (figTimer) { clearInterval(figTimer); figTimer = null; } }
+
+    modeHamBtn.addEventListener('click', () => {
+      stopFigTimer(); figMode = 'ham'; animProgress = 0;
+      modeHamBtn.className = 'px-2.5 py-1 rounded-lg border border-slate-900 bg-green-100 font-semibold text-slate-900 cursor-pointer';
+      modeIsoBtn.className = 'px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700 cursor-pointer';
+      renderFig5();
+    });
+    modeIsoBtn.addEventListener('click', () => {
+      stopFigTimer(); figMode = 'iso'; animProgress = 0;
+      modeIsoBtn.className = 'px-2.5 py-1 rounded-lg border border-slate-900 bg-purple-100 font-semibold text-slate-900 cursor-pointer';
+      modeHamBtn.className = 'px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700 cursor-pointer';
+      renderFig5();
+    });
+    btnFigAnim.addEventListener('click', () => {
+      stopFigTimer(); animProgress = 0; renderFig5();
+      figTimer = setInterval(() => {
+        if (animProgress >= 10) { stopFigTimer(); return; }
+        animProgress++; renderFig5();
+      }, 360);
+    });
+    btnFigReset.addEventListener('click', () => { stopFigTimer(); animProgress = 0; renderFig5(); });
+    renderFig5();
+
+    // ===============================================================
+    // 3. SCROLL-SPY FOR RIGHT TOC
+    // ===============================================================
+    const tocLinks = Array.from(document.querySelectorAll('#toc-nav a'));
+    const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          tocLinks.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + entry.target.id));
+        }
+      });
+    }, { rootMargin: '-20% 0px -65% 0px' });
+    sections.forEach(s => observer.observe(s));
+  </script>
+</body>
+</html>
