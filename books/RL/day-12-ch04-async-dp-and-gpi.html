@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 12 — Asynchronous DP, Generalized Policy Iteration &amp; Complexity</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 125%; }
+    .gemma-stage { background: #ffffff; color: #111827; border: 1px solid var(--border); border-radius: 16px; }
+    .gemma-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; color: #111827; background: #ffffff; }
+    .gemma-table th, .gemma-table td { border: 1.5px solid #1f2937; padding: 10px 13px; text-align: left; vertical-align: top; }
+    .gemma-table th { text-align: center; font-weight: 700; background: #f8fafc; }
+    .gemma-table th span { display: block; font-weight: 400; font-style: italic; color: #475569; font-size: 0.8rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: var(--muted-foreground); font-size: 0.85rem; text-decoration: none; transition: color 0.15s, border-color 0.15s; }
+    .toc-link:hover, .toc-link.active { color: var(--primary); border-left-color: var(--primary); font-weight: 600; }
+    input[type="range"] { accent-color: #2563eb; }
+    button { cursor: pointer; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #ffffff;
+    --content: #f8fafc;
+    --card: #ffffff;
+    --sidebar: #f8fafc;
+    --border: #e2e8f0;
+    --card-border: #e2e8f0;
+    --foreground: #0f172a;
+    --muted-foreground: #475569;
+    --placeholder: #94a3b8;
+    --code-foreground: #0f172a;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --secondary: #eff6ff;
+    --secondary-foreground: #1d4ed8;
+    --accent: #dbeafe;
+    --link: #2563eb;
+    --success: #16a34a;
+    --warning: #d97706;
+    --error: #dc2626;
+    --chart-1: #2563eb;
+    --chart-2: #0d9488;
+    --chart-3: #d97706;
+    --chart-4: #16a34a;
+    --chart-5: #7c3aed;
+    --chart-6: #dc2626;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .pub-nav-bar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #475569;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../RL.html">&larr; RL Visual Index</a></div><div class="pub-nav-pills"><a href="day-11-ch04-policy-iteration-and-value-iteration.html">&larr; Day 11</a> &middot; <span style="font-weight:600;color:#0f172a;">Day 12 / 49 &middot; &sect;4.5–4.8</span></div></div></nav>
+
+
+  <!-- TOP DOCS HEADER -->
+  <header class="sticky top-0 z-20 bg-[var(--card)] border-b border-[var(--border)] px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold text-white" style="background: #2563eb">&#10022;</span>
+        <span class="font-semibold text-sm tracking-tight">RL Visual Guide &middot; Day 12</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium">Ch. 4 &middot; &sect;4.5&ndash;4.8</span>
+        <span class="hidden sm:inline text-[var(--muted-foreground)]">Sutton &amp; Barto (pp. 85&ndash;90)</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN GEMMA READING LAYOUT -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- HERO -->
+      <section id="overview" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Visual Guides &rsaquo; Reinforcement Learning &rsaquo; Chapter 4</div>
+        <h1 class="text-3xl md:text-4xl font-bold tracking-tight leading-tight">
+          Asynchronous DP, Generalized Policy Iteration &amp; Complexity
+        </h1>
+        <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+          Classical Policy Iteration and Value Iteration sweep systematically through <strong class="text-[var(--foreground)]">every state</strong> in the MDP.
+          In backgammon, which has over <code class="px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--foreground)] text-xs font-mono">10^20</code> states, even at one million backups per second a single sweep would take <strong class="text-[var(--foreground)]">over a thousand years</strong>.
+        </p>
+        <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+          Sections 4.5&ndash;4.8 close Chapter 4 with three liberating ideas: update states in <strong class="text-[var(--foreground)]">any order</strong> (Asynchronous DP), view almost every RL algorithm as two interacting forces (<strong class="text-[var(--foreground)]">Generalized Policy Iteration</strong>), and recognize <strong class="text-[var(--foreground)]">bootstrapping</strong> as the core DP mechanism we can later decouple from models.
+        </p>
+
+        <!-- Note Admonition -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm leading-relaxed flex gap-3">
+          <div class="shrink-0 w-1 rounded-full" style="background: #3b82f6"></div>
+          <div>
+            <div class="font-semibold text-xs uppercase tracking-wider mb-1" style="color: #2563eb">Core Intuition (&sect;4.5&ndash;4.8)</div>
+            <p class="text-[var(--muted-foreground)] m-0">
+              <strong class="text-[var(--foreground)]">1. Drop full sweeps:</strong> Back up whichever states matter right now&mdash;even in real time while the agent acts&mdash;as long as no state is permanently starved.
+              <strong class="text-[var(--foreground)]">2. GPI unifies RL:</strong> Evaluation (<code class="font-mono text-xs">V &rarr; v_&pi;</code>) and Improvement (<code class="font-mono text-xs">&pi; &rarr; greedy(V)</code>) compete locally yet cooperate globally to lock onto <code class="font-mono text-xs">(v*, &pi;*)</code>.
+              <strong class="text-[var(--foreground)]">3. Polynomial, not hopeless:</strong> DP solves MDPs in polynomial time in <code class="font-mono text-xs">|S|, |A|</code>, exponentially faster than searching <code class="font-mono text-xs">k^n</code> policies.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: ASYNCHRONOUS DP + LIVE GRIDWORLD RACER         -->
+      <!-- ========================================================= -->
+      <section id="async-dp" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">1. Asynchronous DP: Breaking Free from Full Sweeps</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          <strong class="text-[var(--foreground)]">Asynchronous DP</strong> updates individual states <code class="font-mono text-xs">s_k</code> in place, in any order, using whatever successor values happen to be sitting in memory.
+          Some states may be backed up dozens of times before distant states are touched once&mdash;yet for <code class="font-mono text-xs">0 &le; &gamma; &lt; 1</code>, convergence to <code class="font-mono text-xs">v*</code> is still guaranteed if every state appears infinitely often in the update sequence.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          The real superpower is <strong class="text-[var(--foreground)]">real-time focusing</strong>: run DP backups simultaneously as an agent interacts with the environment, updating states along visited trajectories so value information flows straight toward the states that actually control behavior.
+        </p>
+
+        <!-- INTERACTIVE WIDGET 1: SYNC VS ASYNC GRIDWORLD RACER -->
+        <div class="gemma-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Interactive Simulation &middot; &sect;4.5 Sweepless Backups</div>
+              <div class="text-sm font-bold text-slate-900">Compare Single-State Backup Efficiency on a 5&times;5 Maze (<code class="font-mono text-xs">&gamma; = 0.9</code>, step = <code class="font-mono text-xs">-1</code>, Goal = <code class="font-mono text-xs">+10</code>)</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-xs">
+              <button class="dp-mode px-2.5 py-1 rounded-lg border border-slate-900 font-semibold" data-mode="sync" style="background:#ffffff;color:#111827">Sync Sweep</button>
+              <button class="dp-mode px-2.5 py-1 rounded-lg border border-slate-900 font-semibold" data-mode="inplace" style="background:#ffffff;color:#111827">In-Place Sweep</button>
+              <button class="dp-mode px-2.5 py-1 rounded-lg border border-slate-900 font-semibold" data-mode="focused" style="background:#2563eb;color:#ffffff">Async Focused</button>
+              <button class="dp-mode px-2.5 py-1 rounded-lg border border-slate-900 font-semibold" data-mode="random" style="background:#ffffff;color:#111827">Random Async</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+            <div class="md:col-span-7 overflow-x-auto">
+              <svg id="async-grid-svg" viewBox="0 0 360 320" class="w-full max-w-[360px] mx-auto h-auto" role="img" aria-label="Interactive 5x5 gridworld comparing synchronous and asynchronous value iteration backups"></svg>
+            </div>
+            <div class="md:col-span-5 space-y-3 text-xs">
+              <div class="flex flex-wrap gap-2">
+                <button id="dp-step1" class="px-3 py-1.5 rounded-lg border border-slate-900 font-bold bg-[#fef3b0] text-slate-900 hover:brightness-95">+1 Backup</button>
+                <button id="dp-step10" class="px-3 py-1.5 rounded-lg border border-slate-900 font-bold bg-[#c5f0b4] text-slate-900 hover:brightness-95">+10 Backups</button>
+                <button id="dp-play" class="px-3 py-1.5 rounded-lg border border-slate-900 font-bold bg-[#dbeafe] text-slate-900 hover:brightness-95">&#9654; Play</button>
+                <button id="dp-reset" class="px-3 py-1.5 rounded-lg border border-slate-400 font-semibold bg-white text-slate-700 hover:bg-slate-50">Reset</button>
+              </div>
+
+              <div class="rounded-xl border border-slate-300 bg-slate-50 p-3 space-y-2">
+                <div class="flex justify-between"><span class="text-slate-600">Single-state backups:</span><strong id="dp-count" class="font-mono text-slate-900">0</strong></div>
+                <div class="flex justify-between"><span class="text-slate-600">Start value <code class="font-mono">V(S0)</code>:</span><strong id="dp-vs0" class="font-mono text-blue-700">0.00 / 2.28</strong></div>
+                <div class="flex justify-between"><span class="text-slate-600">Max error vs. <code class="font-mono">v*</code> (corridor):</span><strong id="dp-err" class="font-mono text-rose-700">10.00</strong></div>
+                <div class="flex justify-between"><span class="text-slate-600">Last backed-up state:</span><strong id="dp-last" class="font-mono text-slate-900">&mdash;</strong></div>
+              </div>
+
+              <div id="dp-note" class="rounded-xl border border-slate-300 bg-[#fef3b0]/40 p-3 text-slate-800 leading-relaxed">
+                <strong>Async Focused (Real-Time):</strong> Updates only states along the agent&rsquo;s live corridor trajectory (plus backward propagation toward <code class="font-mono">S0</code>), ignoring dead-end pockets until needed!
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: PROJECTED-COMPONENT DIAGRAM (GPI)              -->
+      <!-- ========================================================= -->
+      <section id="gpi" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">2. Generalized Policy Iteration (GPI): The Grand Pattern of RL</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Policy Iteration runs evaluation to completion before improving. Value Iteration runs just one evaluation sweep. Asynchronous DP interleaves them down to a single state.
+          <strong class="text-[var(--foreground)]">Generalized Policy Iteration (GPI)</strong> is the overarching idea of letting <strong class="text-[var(--foreground)]">policy evaluation</strong> and <strong class="text-[var(--foreground)]">policy improvement</strong> interact at <em>any</em> granularity.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          These two processes both <strong class="text-[var(--foreground)]">compete</strong> (making <code class="font-mono text-xs">&pi;</code> greedy breaks <code class="font-mono text-xs">V = v_&pi;</code>, and updating <code class="font-mono text-xs">V</code> makes <code class="font-mono text-xs">&pi;</code> non-greedy) and <strong class="text-[var(--foreground)]">cooperate</strong>: the only point where both stop changing is where <code class="font-mono text-xs">&pi;</code> is greedy with respect to its own true value&mdash;meaning the Bellman optimality equation holds!
+        </p>
+
+        <!-- RASCHKA PROJECTED-COMPONENT DIAGRAM -->
+        <div class="gemma-stage p-5 overflow-x-auto">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+            Architecture View &rarr; Projected Zoom into the Generalized Policy Iteration (GPI) Engine
+          </div>
+          <svg viewBox="0 0 740 460" class="w-full min-w-[620px] h-auto" role="img" aria-label="Raschka projected-component diagram showing the RL agent architecture projecting into Sutton and Barto's GPI cycle and two-line convergence geometry">
+            <defs>
+              <marker id="arr-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+              </marker>
+              <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+              </marker>
+            </defs>
+
+            <!-- COMPACT TOP-LEVEL RL ARCHITECTURE -->
+            <rect x="14" y="10" width="712" height="104" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+            <text x="28" y="30" font-size="12" font-weight="700" fill="#475569">TOP-LEVEL RL CONTROL ARCHITECTURE (DP, MONTE CARLO, TD &amp; PLANNING)</text>
+
+            <rect x="28" y="44" width="154" height="54" rx="8" fill="#dbeafe" stroke="#111827" stroke-width="1.6" />
+            <text x="105" y="67" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Environment</text>
+            <text x="105" y="85" text-anchor="middle" font-size="12" fill="#1e3a8a">Model p or Samples</text>
+
+            <line x1="182" y1="62" x2="226" y2="62" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+            <text x="204" y="54" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">S, R</text>
+            <line x1="226" y1="84" x2="182" y2="84" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+            <text x="204" y="101" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">A</text>
+
+            <!-- FOCAL HIGHLIGHTED COMPONENT: GPI CORE -->
+            <rect x="230" y="38" width="286" height="66" rx="10" fill="#fef3b0" stroke="#2563eb" stroke-width="2.4" stroke-dasharray="6 3" />
+            <text x="373" y="63" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">GPI Core: Policy &harr; Value</text>
+            <text x="373" y="84" text-anchor="middle" font-size="12" font-weight="600" fill="#1d4ed8">Evaluation &amp; Improvement Interact</text>
+
+            <line x1="516" y1="71" x2="554" y2="71" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <rect x="558" y="44" width="152" height="54" rx="8" fill="#c5f0b4" stroke="#111827" stroke-width="1.6" />
+            <text x="634" y="67" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Fixed Point</text>
+            <text x="634" y="85" text-anchor="middle" font-size="12" fill="#14532d">Optimal (&pi;*, v*)</text>
+
+            <!-- DIVERGING PROJECTION RAYS (RASCHKA STYLE) -->
+            <polygon points="230,104 516,104 726,156 14,156" fill="#dbeafe" opacity="0.38" />
+            <line x1="230" y1="104" x2="14" y2="156" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4" />
+            <line x1="516" y1="104" x2="726" y2="156" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4" />
+
+            <!-- ZOOMED-IN GPI PANEL -->
+            <rect x="14" y="156" width="712" height="292" rx="14" fill="#ffffff" stroke="#2563eb" stroke-width="2" />
+            <rect x="28" y="168" width="234" height="24" rx="6" fill="#111827" />
+            <text x="145" y="184" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">ZOOMED VIEW: TWO FACES OF GPI</text>
+
+            <!-- LEFT SUB-PANEL: CYCLE DIAGRAM (p. 86) -->
+            <rect x="28" y="204" width="322" height="230" rx="12" fill="#f8fafc" stroke="#111827" stroke-width="1.6" />
+            <text x="189" y="226" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">A. Interacting Loop (p. 86)</text>
+
+            <!-- Policy pill & Value pill -->
+            <rect x="54" y="276" width="60" height="36" rx="18" fill="#c5f0b4" stroke="#111827" stroke-width="1.8" />
+            <text x="84" y="299" text-anchor="middle" font-size="16" font-weight="800" fill="#111827">&pi;</text>
+
+            <rect x="264" y="276" width="60" height="36" rx="18" fill="#e9c5f5" stroke="#111827" stroke-width="1.8" />
+            <text x="294" y="299" text-anchor="middle" font-size="16" font-weight="800" fill="#111827">V</text>
+
+            <!-- Top Evaluation Arc -->
+            <path d="M 102 272 Q 189 224 274 272" fill="none" stroke="#2563eb" stroke-width="2.4" marker-end="url(#arr-b)" />
+            <text x="189" y="246" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1d4ed8">Evaluation</text>
+            <text x="189" y="264" text-anchor="middle" font-size="12" font-style="italic" fill="#374151">V &rarr; v_&pi;</text>
+
+            <!-- Bottom Improvement Arc -->
+            <path d="M 274 316 Q 189 362 102 316" fill="none" stroke="#111827" stroke-width="2.4" marker-end="url(#arr-k)" />
+            <text x="189" y="334" text-anchor="middle" font-size="12" font-style="italic" fill="#374151">&pi; &rarr; greedy(V)</text>
+            <text x="189" y="356" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">Improvement</text>
+
+            <!-- Vertical dots to optimal -->
+            <circle cx="189" cy="369" r="2.2" fill="#64748b" />
+            <circle cx="189" cy="379" r="2.2" fill="#64748b" />
+            <circle cx="189" cy="389" r="2.2" fill="#64748b" />
+
+            <!-- Optimal Equilibrium -->
+            <rect x="58" y="396" width="52" height="28" rx="6" fill="#111827" />
+            <text x="84" y="415" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">&pi;*</text>
+            <line x1="116" y1="406" x2="258" y2="406" stroke="#2563eb" stroke-width="2" marker-end="url(#arr-b)" />
+            <line x1="258" y1="415" x2="116" y2="415" stroke="#111827" stroke-width="2" marker-end="url(#arr-k)" />
+            <rect x="268" y="396" width="52" height="28" rx="6" fill="#111827" />
+            <text x="294" y="415" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">v*</text>
+
+            <!-- RIGHT SUB-PANEL: TWO-LINE CONSTRAINT GEOMETRY (p. 87) -->
+            <rect x="366" y="204" width="346" height="230" rx="12" fill="#f8fafc" stroke="#111827" stroke-width="1.6" />
+            <text x="539" y="226" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">B. Competing Constraints Geometry (p. 87)</text>
+
+            <!-- Two non-orthogonal constraint lines meeting at (678, 326) -->
+            <line x1="398" y1="242" x2="678" y2="326" stroke="#7c3aed" stroke-width="2.4" />
+            <text x="546" y="274" font-size="12.5" font-weight="700" fill="#6d28d9" transform="rotate(16.7 546 274)">v = v_&pi; (eval goal)</text>
+
+            <line x1="398" y1="406" x2="678" y2="326" stroke="#15803d" stroke-width="2.4" />
+            <text x="526" y="388" font-size="12.5" font-weight="700" fill="#166534" transform="rotate(-15.9 526 388)">&pi; = greedy(v) (improve)</text>
+
+            <!-- Policy Iteration zig-zag bounce -->
+            <circle cx="404" cy="316" r="4.5" fill="#111827" />
+            <text x="386" y="334" font-size="12" font-weight="700" fill="#111827">v, &pi;</text>
+            <line x1="406" y1="312" x2="432" y2="255" stroke="#2563eb" stroke-width="2" marker-end="url(#arr-b)" />
+            <line x1="434" y1="255" x2="466" y2="383" stroke="#111827" stroke-width="2" marker-end="url(#arr-k)" />
+            <line x1="468" y1="382" x2="508" y2="278" stroke="#2563eb" stroke-width="2" marker-end="url(#arr-b)" />
+            <line x1="510" y1="278" x2="538" y2="363" stroke="#111827" stroke-width="2" marker-end="url(#arr-k)" />
+            <line x1="540" y1="362" x2="572" y2="297" stroke="#2563eb" stroke-width="2" marker-end="url(#arr-b)" />
+            <line x1="574" y1="297" x2="594" y2="347" stroke="#111827" stroke-width="2" marker-end="url(#arr-k)" />
+
+            <!-- Intersection star -->
+            <circle cx="678" cy="326" r="6" fill="#fef3b0" stroke="#111827" stroke-width="2" />
+            <text x="678" y="352" text-anchor="middle" font-size="12.5" font-weight="800" fill="#111827">(v*, &pi;*)</text>
+
+            <!-- Gemma dashed o---- callout -->
+            <circle cx="433" cy="254" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+            <line x1="437" y1="254" x2="470" y2="244" stroke="#111827" stroke-width="1.4" stroke-dasharray="3 3" />
+            <text x="475" y="246" font-size="12" font-style="italic" fill="#475569">Non-orthogonal &rarr; zig-zag pulls closer!</text>
+          </svg>
+        </div>
+
+        <!-- INTERACTIVE WIDGET 2: GPI GRANULARITY EXPLORER -->
+        <div class="gemma-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Interactive Geometry &middot; &sect;4.6 Granularity Spectrum</div>
+              <div class="text-sm font-bold text-slate-900">Slide Evaluation &amp; Improvement Completeness from Fine-Grained Async/TD to Full Policy Iteration</div>
+            </div>
+            <div class="flex gap-1.5 text-xs">
+              <button class="gpi-preset px-2.5 py-1 rounded-lg border border-slate-900 font-semibold" data-e="1.0" data-i="1.0" style="background:#2563eb;color:#ffffff">Policy Iteration</button>
+              <button class="gpi-preset px-2.5 py-1 rounded-lg border border-slate-900 font-semibold" data-e="0.4" data-i="1.0" style="background:#ffffff;color:#111827">Value Iteration</button>
+              <button class="gpi-preset px-2.5 py-1 rounded-lg border border-slate-900 font-semibold" data-e="0.25" data-i="0.25" style="background:#ffffff;color:#111827">Async / TD GPI</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <label class="space-y-1">
+              <div class="flex justify-between font-medium text-slate-700">
+                <span>Evaluation step fraction (<code class="font-mono">V &rarr; v_&pi;</code>)</span>
+                <span id="gpi-eval-val" class="font-mono font-bold text-blue-700">100%</span>
+              </div>
+              <input id="gpi-eval" type="range" min="15" max="100" step="5" value="100" class="w-full" />
+            </label>
+            <label class="space-y-1">
+              <div class="flex justify-between font-medium text-slate-700">
+                <span>Improvement step fraction (<code class="font-mono">&pi; &rarr; greedy</code>)</span>
+                <span id="gpi-imp-val" class="font-mono font-bold text-emerald-700">100%</span>
+              </div>
+              <input id="gpi-imp" type="range" min="15" max="100" step="5" value="100" class="w-full" />
+            </label>
+          </div>
+
+          <div class="overflow-x-auto">
+            <svg id="gpi-sim-svg" viewBox="0 0 680 260" class="w-full min-w-[540px] h-auto" role="img" aria-label="Interactive two-line GPI convergence trajectory"></svg>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex gap-2">
+              <button id="gpi-step" class="px-3 py-1.5 rounded-lg border border-slate-900 font-bold bg-[#fef3b0] text-slate-900">Step</button>
+              <button id="gpi-play" class="px-3 py-1.5 rounded-lg border border-slate-900 font-bold bg-[#dbeafe] text-slate-900">&#9654; Play</button>
+              <button id="gpi-reset" class="px-3 py-1.5 rounded-lg border border-slate-400 font-semibold bg-white text-slate-700">Reset</button>
+            </div>
+            <div id="gpi-status" class="text-slate-700 font-medium"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: EFFICIENCY OF DP & CURSE OF DIMENSIONALITY     -->
+      <!-- ========================================================= -->
+      <section id="efficiency" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">3. Efficiency of DP &amp; The Curse of Dimensionality</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          DP is often blamed for the <strong class="text-[var(--foreground)]">curse of dimensionality</strong> (Bellman, 1957)&mdash;the fact that the number of states <code class="font-mono text-xs">n = |S|</code> grows exponentially with the number of state variables.
+          Yet Sutton &amp; Barto stress a critical correction: that explosion is an inherent difficulty of the <em>problem</em>, not of DP!
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          In worst-case time, DP is <strong class="text-[var(--foreground)]">polynomial</strong> in <code class="font-mono text-xs">n</code> and <code class="font-mono text-xs">k = |A|</code>, making it exponentially faster than searching <code class="font-mono text-xs">k^n</code> deterministic policies&mdash;and practically able to solve MDPs roughly <strong class="text-[var(--foreground)]">100&times; larger</strong> than Linear Programming can handle.
+        </p>
+
+        <!-- GEMMA-TABLE COMPARISON -->
+        <div class="overflow-x-auto rounded-2xl">
+          <table class="gemma-table">
+            <thead>
+              <tr>
+                <th>MDP Solver Family<span>How it searches for &pi;*</span></th>
+                <th>Worst-Case Scaling<span>in n = |S|, k = |A|</span></th>
+                <th>Practical State Limit<span>on standard hardware</span></th>
+                <th>Key Trade-Off<span>(&sect;4.5 &amp; &sect;4.7)</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="background:#fee2e2">
+                <td><strong>Direct Policy Search</strong></td>
+                <td><code class="font-mono text-xs">O(k^n)</code> (exponential!)</td>
+                <td>Tiny (~10&ndash;20 states)</td>
+                <td>Must test every deterministic policy to guarantee optimality.</td>
+              </tr>
+              <tr>
+                <td><strong>Linear Programming</strong></td>
+                <td>Polynomial in <code class="font-mono text-xs">n, k</code></td>
+                <td>~100&times; smaller than DP</td>
+                <td>Strong theory, but huge memory &amp; solver overhead at scale.</td>
+              </tr>
+              <tr style="background:#dbeafe">
+                <td><strong>Synchronous DP</strong> (PI / VI)</td>
+                <td>Polynomial in <code class="font-mono text-xs">n, k</code></td>
+                <td>Millions of states</td>
+                <td>Fast in practice with warm starts, but locked into full sweeps.</td>
+              </tr>
+              <tr style="background:#c5f0b4">
+                <td><strong>Asynchronous DP</strong></td>
+                <td>Polynomial (sweepless)</td>
+                <td>Huge (sparse trajectories)</td>
+                <td>Focuses updates on visited states; skips irrelevant regions.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: BOOTSTRAPPING & BRIDGE TO CH. 5–6              -->
+      <!-- ========================================================= -->
+      <section id="bootstrapping" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">4. Bootstrapping &amp; How DP Bridges to Model-Free RL</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          All Chapter 4 DP algorithms share one signature habit: they update an estimate of <code class="font-mono text-xs">V(s)</code> using <em>other</em> current estimates <code class="font-mono text-xs">V(s&prime;)</code>.
+          Sutton &amp; Barto call this <strong class="text-[var(--foreground)]">bootstrapping</strong>.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Crucially, <strong class="text-[var(--foreground)]">having a model</strong> and <strong class="text-[var(--foreground)]">bootstrapping</strong> are separable choices! That 2&times;2 decoupling charts our exact path through the rest of Part I:
+        </p>
+
+        <!-- 2x2 BOOTSTRAPPING VS MODEL MATRIX (GEMMA STAGE) -->
+        <div class="gemma-stage p-5 overflow-x-auto">
+          <svg viewBox="0 0 700 265" class="w-full min-w-[560px] h-auto" role="img" aria-label="2x2 matrix separating Model-Based vs Model-Free and Bootstrapping vs Complete Returns across Chapters 4, 5, 6, and 8">
+            <text x="395" y="22" text-anchor="middle" font-size="13" font-weight="800" fill="#111827">HOW VALUE ESTIMATES ARE UPDATED</text>
+            <text x="275" y="46" text-anchor="middle" font-size="13" font-weight="700" fill="#1d4ed8">Bootstraps (Estimate &rarr; Estimate)</text>
+            <text x="530" y="46" text-anchor="middle" font-size="13" font-weight="700" fill="#475569">No Bootstrapping (Full Return G_t)</text>
+
+            <text x="72" y="106" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Needs Model</text>
+            <text x="72" y="124" text-anchor="middle" font-size="12" font-style="italic" fill="#475569">p(s&prime;, r | s, a)</text>
+
+            <text x="72" y="200" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Model-Free</text>
+            <text x="72" y="218" text-anchor="middle" font-size="12" font-style="italic" fill="#475569">Raw Experience</text>
+
+            <!-- Top-Left: DP (Ch. 4) -->
+            <rect x="150" y="60" width="250" height="90" rx="12" fill="#fef3b0" stroke="#2563eb" stroke-width="2.2" />
+            <rect x="164" y="72" width="112" height="22" rx="6" fill="#111827" />
+            <text x="220" y="87" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Ch. 4 (HERE)</text>
+            <text x="275" y="116" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Dynamic Programming</text>
+            <text x="275" y="136" text-anchor="middle" font-size="12" fill="#374151">Expected updates &middot; Full model</text>
+
+            <!-- Top-Right: Model Rollouts (Ch. 8) -->
+            <rect x="414" y="60" width="250" height="90" rx="12" fill="#e8d9be" stroke="#111827" stroke-width="1.6" />
+            <rect x="428" y="72" width="90" height="22" rx="6" fill="#475569" />
+            <text x="473" y="87" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Ch. 8</text>
+            <text x="539" y="116" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Simulated Rollouts</text>
+            <text x="539" y="136" text-anchor="middle" font-size="12" fill="#44403c">Sample model + full episodes</text>
+
+            <!-- Bottom-Left: TD Learning (Ch. 6) -->
+            <rect x="150" y="162" width="250" height="90" rx="12" fill="#e9c5f5" stroke="#111827" stroke-width="1.8" />
+            <rect x="164" y="174" width="90" height="22" rx="6" fill="#6d28d9" />
+            <text x="209" y="189" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Ch. 6</text>
+            <text x="275" y="218" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">TD Learning (Sarsa / Q)</text>
+            <text x="275" y="238" text-anchor="middle" font-size="12" fill="#3b0764">Online &middot; Model-free + Bootstrap</text>
+
+            <!-- Bottom-Right: Monte Carlo (Ch. 5 - NEXT!) -->
+            <rect x="414" y="162" width="250" height="90" rx="12" fill="#c5f0b4" stroke="#111827" stroke-width="1.8" />
+            <rect x="428" y="174" width="110" height="22" rx="6" fill="#15803d" />
+            <text x="483" y="189" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Ch. 5 (NEXT)</text>
+            <text x="539" y="218" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Monte Carlo Methods</text>
+            <text x="539" y="238" text-anchor="middle" font-size="12" fill="#14532d">Average complete episode returns</text>
+          </svg>
+        </div>
+
+        <!-- COMPACT COPY-TO-CLIPBOARD PYTHON SNIPPET -->
+        <div id="code-snippet" class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-3 scroll-mt-20">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Minimal Python Pattern &middot; &sect;4.5</div>
+              <div class="text-sm font-bold">Real-Time Asynchronous Value Iteration (16 Lines)</div>
+            </div>
+            <button id="copy-code-btn" class="px-3 py-1 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-semibold hover:opacity-90">Copy</button>
+          </div>
+          <pre id="async-code" class="text-xs font-mono overflow-x-auto p-3 rounded-xl bg-slate-900 text-slate-100 leading-relaxed m-0">def async_real_time_vi(env, V, gamma=0.9, episodes=200):
+    """Update only states visited in real time (in-place Bellman optimality)."""
+    for _ in range(episodes):
+        s = env.reset()
+        while not env.is_terminal(s):
+            # 1. Single-state in-place Bellman optimality backup
+            q_vals = {
+                a: sum(p * (r + gamma * V[s_next]) for p, s_next, r in env.P(s, a))
+                for a in env.actions(s)
+            }
+            best_a = max(q_vals, key=q_vals.get)
+            V[s] = q_vals[best_a]
+            # 2. Act epsilon-greedily so every reachable state is revisited
+            a = env.random_action(s) if env.rand() &lt; 0.1 else best_a
+            s = env.step(s, a)
+    return V</pre>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- BOTTOM 3-CARD "WHAT'S NEXT" GRID                          -->
+      <!-- ========================================================= -->
+      <section id="next" class="space-y-4 scroll-mt-20 pt-2">
+        <h2 class="text-xl font-bold tracking-tight">What&rsquo;s Next</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+          <a href="day-11-ch04-policy-iteration-and-value-iteration.html" class="block rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 hover:border-[var(--primary)] transition-colors no-underline">
+            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">&larr; Day 11 Review</div>
+            <div class="font-bold text-[var(--foreground)] mb-1">Policy vs. Value Iteration</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">The two classical synchronous endpoints of the GPI spectrum (&sect;4.3&ndash;4.4).</p>
+          </a>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+            <div class="text-xs font-semibold uppercase tracking-wider mb-1" style="color: #15803d">Up Next &middot; Day 13 &rarr;</div>
+            <div class="font-bold text-[var(--foreground)] mb-1">Monte Carlo Prediction</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">Drop the MDP model entirely: estimate <code class="font-mono">v_&pi;</code> and <code class="font-mono">q_&pi;</code> from sample episode returns (&sect;5.1&ndash;5.2).</p>
+          </div>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">Ahead &middot; Day 17</div>
+            <div class="font-bold text-[var(--foreground)] mb-1">TD(0) Prediction</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">Combine DP&rsquo;s bootstrapping with Monte Carlo&rsquo;s model-free sampling (&sect;6.1&ndash;6.3).</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- STICKY RIGHT "ON THIS PAGE" TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-3">
+      <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] pl-3">On This Page</div>
+      <nav id="toc-nav" class="space-y-1">
+        <a href="#overview" class="toc-link active">Overview &amp; Intuition</a>
+        <a href="#async-dp" class="toc-link">1. Asynchronous DP</a>
+        <a href="#gpi" class="toc-link">2. Generalized Policy Iteration</a>
+        <a href="#efficiency" class="toc-link">3. DP Efficiency &amp; Complexity</a>
+        <a href="#bootstrapping" class="toc-link">4. Bootstrapping &amp; Bridge</a>
+        <a href="#next" class="toc-link">What&rsquo;s Next</a>
+      </nav>
+    </aside>
+
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. SCROLL-SPY TOC
+    // =========================================================
+    const sections = document.querySelectorAll('main section[id]');
+    const tocLinks = document.querySelectorAll('#toc-nav a');
+    const obs = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          tocLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + entry.target.id));
+        }
+      });
+    }, { rootMargin: '-15% 0px -70% 0px' });
+    sections.forEach(s => obs.observe(s));
+
+    // Copy snippet button
+    document.getElementById('copy-code-btn').addEventListener('click', () => {
+      const code = document.getElementById('async-code').textContent;
+      navigator.clipboard?.writeText(code);
+      const btn = document.getElementById('copy-code-btn');
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
+    });
+
+    // =========================================================
+    // 2. WIDGET 1: SYNC VS ASYNC GRIDWORLD DP RACER
+    // =========================================================
+    const N = 5, GAMMA = 0.9;
+    // Walls create a corridor + an irrelevant lower-left pocket
+    const WALLS = new Set(['1,0', '1,1', '1,2', '3,2', '3,3', '3,4']);
+    const GOAL = '4,4', START = '0,0';
+    const DIRS = [[-1,0,'↑'], [1,0,'↓'], [0,-1,'←'], [0,1,'→']];
+    const NON_TERM = [];
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const k = `${r},${c}`;
+        if (!WALLS.has(k) && k !== GOAL) NON_TERM.push([r, c]);
+      }
+    }
+    // Exact 12-cell optimal path from Goal backwards toward Start S0 (real-time focus set)
+    const OPT_PATH = [
+      [4,3],[4,2],[4,1],[3,1],[2,1],[2,2],[2,3],[1,3],[0,3],[0,2],[0,1],[0,0]
+    ];
+
+    function stepEnv(r, c, dr, dc) {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= N || nc < 0 || nc >= N || WALLS.has(`${nr},${nc}`)) return [r, c, -1];
+      if (`${nr},${nc}` === GOAL) return [nr, nc, 10];
+      return [nr, nc, -1];
+    }
+
+    function backupVal(r, c, table) {
+      let best = -Infinity, bestArrow = '·';
+      for (const [dr, dc, sym] of DIRS) {
+        const [nr, nc, rew] = stepEnv(r, c, dr, dc);
+        const val = rew + (`${nr},${nc}` === GOAL ? 0 : GAMMA * table[nr][nc]);
+        if (val > best + 1e-9) { best = val; bestArrow = sym; }
+      }
+      return { val: best, arrow: bestArrow };
+    }
+
+    // Precompute exact v* for error readout
+    const VSTAR = Array.from({ length: N }, () => Array(N).fill(0));
+    for (let it = 0; it < 60; it++) {
+      for (const [r, c] of NON_TERM) VSTAR[r][c] = backupVal(r, c, VSTAR).val;
+    }
+
+    let dpMode = 'focused';
+    let V = Array.from({ length: N }, () => Array(N).fill(0));
+    let Vbuf = Array.from({ length: N }, () => Array(N).fill(0));
+    let backups = 0, sweepIdx = 0, focusIdx = 0, lastCell = null, dpTimer = null;
+
+    const MODE_NOTES = {
+      sync: '<strong>Synchronous Sweep (Jacobi):</strong> Updates a shadow buffer one cell at a time and only swaps after all 18 states finish&mdash;delaying value propagation.',
+      inplace: '<strong>In-Place Sweep (Gauss&ndash;Seidel):</strong> Still sweeps row-by-row over irrelevant cells, though fresh values propagate slightly sooner.',
+      focused: '<strong>Async Focused (Real-Time):</strong> Prioritizes states along the live agent corridor from Goal back toward <code class="font-mono">S0</code>&mdash;solving the start path in a fraction of the backups!',
+      random: '<strong>Random Async:</strong> Picks any state <code class="font-mono">s_k</code> at random in place. Still converges to <code class="font-mono">v*</code> as long as every state is revisited.'
+    };
+
+    function resetDP() {
+      if (dpTimer) { clearInterval(dpTimer); dpTimer = null; document.getElementById('dp-play').innerHTML = '&#9654; Play'; }
+      V = Array.from({ length: N }, () => Array(N).fill(0));
+      Vbuf = Array.from({ length: N }, () => Array(N).fill(0));
+      backups = 0; sweepIdx = 0; focusIdx = 0; lastCell = null;
+      document.getElementById('dp-note').innerHTML = MODE_NOTES[dpMode];
+      renderDP();
+    }
+
+    function stepDP(count = 1) {
+      for (let i = 0; i < count; i++) {
+        let r, c;
+        if (dpMode === 'sync') {
+          [r, c] = NON_TERM[sweepIdx];
+          Vbuf[r][c] = backupVal(r, c, V).val;
+          sweepIdx++;
+          if (sweepIdx >= NON_TERM.length) {
+            V = Vbuf.map(row => [...row]);
+            sweepIdx = 0;
+          }
+        } else if (dpMode === 'inplace') {
+          [r, c] = NON_TERM[sweepIdx];
+          V[r][c] = backupVal(r, c, V).val;
+          sweepIdx = (sweepIdx + 1) % NON_TERM.length;
+        } else if (dpMode === 'focused') {
+          // Focus on the 12-cell optimal corridor backward from Goal, occasionally refreshing off-path states
+          const pool = (backups % 14 < 12) ? OPT_PATH : NON_TERM;
+          [r, c] = pool[focusIdx % pool.length];
+          V[r][c] = backupVal(r, c, V).val;
+          focusIdx++;
+        } else {
+          [r, c] = NON_TERM[Math.floor(Math.random() * NON_TERM.length)];
+          V[r][c] = backupVal(r, c, V).val;
+        }
+        backups++;
+        lastCell = `${r},${c}`;
+      }
+      renderDP();
+    }
+
+    function renderDP() {
+      const svg = document.getElementById('async-grid-svg');
+      const cell = 58, ox = 35, oy = 14;
+      let html = '';
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          const x = ox + c * cell, y = oy + r * cell, k = `${r},${c}`;
+          const isWall = WALLS.has(k), isGoal = k === GOAL, isStart = k === START, isLast = k === lastCell;
+          let fill = '#f8fafc';
+          if (isWall) fill = '#334155';
+          else if (isGoal) fill = '#c5f0b4';
+          else {
+            const ratio = Math.max(0, Math.min(1, (V[r][c] + 5) / 15));
+            fill = V[r][c] > 0.05 ? `rgba(197,240,180,${0.28 + ratio * 0.6})` : (V[r][c] < -0.05 ? '#fee2e2' : '#f8fafc');
+          }
+          const stroke = isLast ? '#2563eb' : '#111827';
+          const sw = isLast ? 3 : 1.5;
+          html += `<rect x="${x}" y="${y}" width="${cell-4}" height="${cell-4}" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+          if (isWall) {
+            html += `<text x="${x+27}" y="${y+32}" text-anchor="middle" font-size="12" font-weight="700" fill="#cbd5e1">WALL</text>`;
+          } else if (isGoal) {
+            html += `<text x="${x+27}" y="${y+24}" text-anchor="middle" font-size="12" font-weight="800" fill="#14532d">GOAL</text>`;
+            html += `<text x="${x+27}" y="${y+42}" text-anchor="middle" font-size="12" font-weight="700" fill="#14532d">+10</text>`;
+          } else {
+            const { arrow } = backupVal(r, c, V);
+            if (isStart) {
+              html += `<rect x="${x+4}" y="${y+4}" width="22" height="14" rx="4" fill="#111827"/><text x="${x+15}" y="${y+14}" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">S0</text>`;
+            }
+            html += `<text x="${x+27}" y="${y+31}" text-anchor="middle" font-size="13" font-weight="800" fill="#111827">${V[r][c].toFixed(1)}</text>`;
+            html += `<text x="${x+27}" y="${y+47}" text-anchor="middle" font-size="13" font-weight="700" fill="#2563eb">${V[r][c] === 0 ? '·' : arrow}</text>`;
+          }
+        }
+      }
+      svg.innerHTML = html;
+
+      // Compute max error along optimal start corridor
+      let maxErr = 0;
+      for (const [r, c] of OPT_PATH) {
+        maxErr = Math.max(maxErr, Math.abs(V[r][c] - VSTAR[r][c]));
+      }
+      document.getElementById('dp-count').textContent = backups;
+      document.getElementById('dp-vs0').textContent = `${V[0][0].toFixed(2)} / ${VSTAR[0][0].toFixed(2)}`;
+      document.getElementById('dp-err').textContent = maxErr.toFixed(2);
+      document.getElementById('dp-last').textContent = lastCell ? `(${lastCell})` : '—';
+    }
+
+    document.querySelectorAll('.dp-mode').forEach(btn => {
+      btn.addEventListener('click', () => {
+        dpMode = btn.dataset.mode;
+        document.querySelectorAll('.dp-mode').forEach(b => {
+          const on = b === btn;
+          b.style.background = on ? '#2563eb' : '#ffffff';
+          b.style.color = on ? '#ffffff' : '#111827';
+        });
+        resetDP();
+      });
+    });
+    document.getElementById('dp-step1').addEventListener('click', () => stepDP(1));
+    document.getElementById('dp-step10').addEventListener('click', () => stepDP(10));
+    document.getElementById('dp-reset').addEventListener('click', resetDP);
+    document.getElementById('dp-play').addEventListener('click', () => {
+      const btn = document.getElementById('dp-play');
+      if (dpTimer) {
+        clearInterval(dpTimer); dpTimer = null; btn.innerHTML = '&#9654; Play';
+      } else {
+        btn.innerHTML = '&#9646;&#9646; Pause';
+        dpTimer = setInterval(() => { stepDP(1); }, 110);
+      }
+    });
+    resetDP();
+
+    // =========================================================
+    // 3. WIDGET 2: INTERACTIVE GPI 2-LINE GEOMETRY
+    // =========================================================
+    const GPI_APEX = { x: 600, y: 130 };
+    // Upper line (v = v_pi): slope +0.25, Lower line (pi = greedy(v)): slope -0.25
+    const SLOPE = 0.25;
+    const upperY = x => GPI_APEX.y - SLOPE * (GPI_APEX.x - x);
+    const lowerY = x => GPI_APEX.y + SLOPE * (GPI_APEX.x - x);
+
+    let gpiPts = [{ x: 140, y: 130, kind: 'start' }];
+    let gpiNextEval = true, gpiTimer = null;
+
+    function projectToLine(pt, targetIsUpper, frac) {
+      const dx = pt.x - GPI_APEX.x, dy = pt.y - GPI_APEX.y;
+      const m = targetIsUpper ? SLOPE : -SLOPE;
+      const denom = 1 + m * m;
+      const t = (dx + m * dy) / denom;
+      const fx = GPI_APEX.x + t;
+      const fy = GPI_APEX.y + m * t;
+      return {
+        x: pt.x + frac * (fx - pt.x),
+        y: pt.y + frac * (fy - pt.y),
+        kind: targetIsUpper ? 'eval' : 'imp'
+      };
+    }
+
+    function stepGPI() {
+      const eFrac = parseInt(document.getElementById('gpi-eval').value, 10) / 100;
+      const iFrac = parseInt(document.getElementById('gpi-imp').value, 10) / 100;
+      const cur = gpiPts[gpiPts.length - 1];
+      if (Math.hypot(GPI_APEX.x - cur.x, GPI_APEX.y - cur.y) < 5) return;
+      const nxt = projectToLine(cur, gpiNextEval, gpiNextEval ? eFrac : iFrac);
+      gpiPts.push(nxt);
+      gpiNextEval = !gpiNextEval;
+      renderGPI();
+    }
+
+    function resetGPI(autoSteps = 10) {
+      if (gpiTimer) { clearInterval(gpiTimer); gpiTimer = null; document.getElementById('gpi-play').innerHTML = '&#9654; Play'; }
+      gpiPts = [{ x: 140, y: 130, kind: 'start' }];
+      gpiNextEval = true;
+      for (let i = 0; i < autoSteps; i++) stepGPI();
+      renderGPI();
+    }
+
+    function renderGPI() {
+      const ePct = parseInt(document.getElementById('gpi-eval').value, 10);
+      const iPct = parseInt(document.getElementById('gpi-imp').value, 10);
+      document.getElementById('gpi-eval-val').textContent = `${ePct}%`;
+      document.getElementById('gpi-imp-val').textContent = `${iPct}%`;
+
+      const svg = document.getElementById('gpi-sim-svg');
+      let arrows = '';
+      for (let i = 1; i < gpiPts.length; i++) {
+        const a = gpiPts[i - 1], b = gpiPts[i];
+        const col = b.kind === 'eval' ? '#2563eb' : '#15803d';
+        arrows += `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${col}" stroke-width="2.2" marker-end="url(#gpi-arr-${b.kind})"/>`;
+      }
+      const last = gpiPts[gpiPts.length - 1];
+      const dist = Math.hypot(GPI_APEX.x - last.x, GPI_APEX.y - last.y);
+
+      svg.innerHTML = `
+        <defs>
+          <marker id="gpi-arr-eval" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+          </marker>
+          <marker id="gpi-arr-imp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#15803d"/>
+          </marker>
+        </defs>
+        <rect x="10" y="8" width="660" height="244" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.4"/>
+        <line x1="120" y1="${upperY(120).toFixed(1)}" x2="${GPI_APEX.x}" y2="${GPI_APEX.y}" stroke="#7c3aed" stroke-width="2.6"/>
+        <line x1="120" y1="${lowerY(120).toFixed(1)}" x2="${GPI_APEX.x}" y2="${GPI_APEX.y}" stroke="#15803d" stroke-width="2.6"/>
+        <text x="315" y="42" font-size="12.5" font-weight="700" fill="#6d28d9">v = v_&pi; (evaluation goal)</text>
+        <text x="315" y="232" font-size="12.5" font-weight="700" fill="#166534">&pi; = greedy(v) (improvement goal)</text>
+        ${arrows}
+        <circle cx="140" cy="130" r="5" fill="#111827"/>
+        <text x="128" y="134" text-anchor="end" font-size="12" font-weight="700" fill="#111827">Start (v, &pi;)</text>
+        <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="5.5" fill="#fef3b0" stroke="#111827" stroke-width="2"/>
+        <circle cx="${GPI_APEX.x}" cy="${GPI_APEX.y}" r="6.5" fill="#c5f0b4" stroke="#111827" stroke-width="2"/>
+        <text x="${GPI_APEX.x}" y="${GPI_APEX.y + 24}" text-anchor="middle" font-size="13" font-weight="800" fill="#111827">(v*, &pi;*)</text>
+      `;
+
+      let regime = 'Modified / Generalized Policy Iteration';
+      if (ePct >= 95 && iPct >= 95) regime = 'Classical Policy Iteration (hits each constraint line completely)';
+      else if (ePct <= 50 && iPct >= 90) regime = 'Value Iteration / Truncated PI (partial evaluation, full greedy step)';
+      else if (ePct <= 45 && iPct <= 45) regime = 'Fine-Grained Async DP / TD Control (small simultaneous steps down the funnel)';
+
+      document.getElementById('gpi-status').innerHTML =
+        `<strong>${gpiPts.length - 1}</strong> half-steps &middot; Distance to <code class="font-mono">(v*,&pi;*)</code>: <strong>${dist.toFixed(0)} px</strong> &middot; <span class="text-blue-700">${regime}</span>`;
+    }
+
+    ['gpi-eval', 'gpi-imp'].forEach(id => document.getElementById(id).addEventListener('input', () => resetGPI(10)));
+    document.querySelectorAll('.gpi-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('gpi-eval').value = Math.round(parseFloat(btn.dataset.e) * 100);
+        document.getElementById('gpi-imp').value = Math.round(parseFloat(btn.dataset.i) * 100);
+        document.querySelectorAll('.gpi-preset').forEach(b => {
+          const on = b === btn;
+          b.style.background = on ? '#2563eb' : '#ffffff';
+          b.style.color = on ? '#ffffff' : '#111827';
+        });
+        resetGPI(10);
+      });
+    });
+    document.getElementById('gpi-step').addEventListener('click', stepGPI);
+    document.getElementById('gpi-reset').addEventListener('click', () => resetGPI(0));
+    document.getElementById('gpi-play').addEventListener('click', () => {
+      const btn = document.getElementById('gpi-play');
+      if (gpiTimer) {
+        clearInterval(gpiTimer); gpiTimer = null; btn.innerHTML = '&#9654; Play';
+      } else {
+        if (gpiPts.length > 10) resetGPI(0);
+        btn.innerHTML = '&#9646;&#9646; Pause';
+        gpiTimer = setInterval(() => {
+          const cur = gpiPts[gpiPts.length - 1];
+          if (Math.hypot(GPI_APEX.x - cur.x, GPI_APEX.y - cur.y) < 5 || gpiPts.length > 36) {
+            clearInterval(gpiTimer); gpiTimer = null; btn.innerHTML = '&#9654; Play';
+            return;
+          }
+          stepGPI();
+        }, 300);
+      }
+    });
+    resetGPI(10);
+  </script>
+</body>
+</html>
