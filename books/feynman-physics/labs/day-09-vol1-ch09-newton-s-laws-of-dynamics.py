@@ -39,7 +39,7 @@ def spring_leapfrog_vs_euler(eps: float = 0.1, steps: int = 16) -> None:
         xe = xe + eps * ve
         ve = ve + eps * ae
 
-        # Advance Feynman Leapfrog (Eq. 9.16)
+        # Advance Velocity-Verlet Leapfrog (Eq. 9.16)
         xl = xl + eps * vl_half
         al = -xl
         vl_half = vl_half + eps * al
