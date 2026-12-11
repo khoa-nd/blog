@@ -199,6 +199,30 @@ function postCard(b) {
 </a>`;
 }
 
+/* Home page Books: three columns by category, compact cards (cover, title,
+   authors only). Parenthetical titles ("Meditations (Τὰ εἰς ἑαυτόν)") are
+   shortened to the part before the bracket. Prerender-only. */
+const BOOK_COLUMNS = ["Classics", "Math & Science", "Engineering"];
+function miniBook(b) {
+  const title = String(b.title).replace(/\s*\([^)]*\)\s*/g, " ").trim();
+  const cover = b.cover ? `<img src="${esc(b.cover)}" alt="" loading="lazy">` : esc(title.slice(0, 1));
+  const tag = b.url ? "a" : "div";
+  return `<${tag} class="mini-book"${b.url ? ` href="${esc(b.url)}"` : ""}>
+<span class="mini-cover">${cover}</span>
+<span class="mini-text"><b class="mini-title">${esc(title)}</b><span class="mini-author">${esc(b.author)}</span></span>
+</${tag}>`;
+}
+function bookColumns() {
+  const known = new Set(BOOK_COLUMNS);
+  BOOKS.forEach(function (b) {
+    if (!known.has(b.category)) throw new Error(`books.json: "${b.title}" needs "category" to be one of ${BOOK_COLUMNS.join(", ")}`);
+  });
+  return BOOK_COLUMNS.map(function (c) {
+    const items = BOOKS.filter(b => b.category === c).map(miniBook).join("\n");
+    return `<div class="book-col"><h3 class="book-col-title">${esc(c)}</h3>\n${items}\n</div>`;
+  }).join("\n");
+}
+
 /* ---------- regions ---------- */
 const STATUS_ORDER = { reading: 0, finished: 1, queued: 2 };
 
@@ -219,9 +243,7 @@ tags ? `\n<div class="tags">${tags}</div>` : ""}</div></article>`;
 
   "highlight-list": HIGHLIGHTS.map((h, i) => highlightCard(h, i, esc)).join("\n"),
 
-  "books-preview": BOOKS.slice()
-    .sort((a, b) => (STATUS_ORDER[a.status] ?? 3) - (STATUS_ORDER[b.status] ?? 3))
-    .slice(0, 3).map(bookCard).join("\n"),
+  "books-columns": bookColumns(),
 
   "hobby-grid": SIDE.map(h =>
     `<article class="hobby-card"><div class="hobby-icon">${esc(h.icon || "")}</div>
@@ -247,7 +269,8 @@ tags ? `\n<div class="tags">${tags}</div>` : ""}</div></article>`;
 function headFor(page) {
   const meta = {
     "index.html": {
-      title: `${SITE.name} — ${SITE.role}`,
+      title: "Nguyen Dang Khoa Blog",
+      socialTitle: `${SITE.name} — ${SITE.role}`, // og:/twitter: titles keep the full name and role
       desc: plain(SITE.intro || "").slice(0, 160),
       url: SITE_URL + "/",
     },
@@ -287,11 +310,11 @@ function headFor(page) {
 <meta property="og:type" content="website">
 <meta property="og:locale" content="en_US">
 <meta property="og:site_name" content="${esc(SITE.name)}">
-<meta property="og:title" content="${esc(meta.title)}">
+<meta property="og:title" content="${esc(meta.socialTitle || meta.title)}">
 <meta property="og:description" content="${esc(meta.desc)}">
 <meta property="og:url" content="${esc(meta.url)}">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="${esc(meta.title)}">
+<meta name="twitter:title" content="${esc(meta.socialTitle || meta.title)}">
 <meta name="twitter:description" content="${esc(meta.desc)}">${
   ld ? `\n<script type="application/ld+json">\n${JSON.stringify(ld, null, 2)}\n</script>` : ""}`;
 }

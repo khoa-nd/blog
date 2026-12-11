@@ -103,17 +103,6 @@
     });
   }
 
-  /* ---------- Books preview: 3 most relevant ---------- */
-  const booksPreview = document.getElementById("books-preview");
-  if (booksPreview) {
-    booksPreview.textContent = "";
-    const order = { reading: 0, finished: 1, queued: 2 };
-    BOOKS.slice()
-      .sort(function (a, b) { return (order[a.status] ?? 3) - (order[b.status] ?? 3); })
-      .slice(0, 3)
-      .forEach(function (b) { booksPreview.appendChild(Site.bookCard(b)); });
-  }
-
   /* ---------- Hobby skeleton cards ---------- */
   const hobbyGrid = document.getElementById("hobby-grid");
   if (hobbyGrid) {
