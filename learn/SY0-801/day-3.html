@@ -1,0 +1,1007 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Day 3 · Security Architecture — Security+ SY0-701 sprint</title><meta name="description" content="Cloud and network design, zero-trust in practice, data protection, resilience and recovery"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="light dark"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/sy.css"></head><body data-day="3"><header class="topbar"><div class="topbar-in"><a class="brand" href="index.html"><span class="logo">&#128737;</span>Security+ 5-day sprint</a><div class="tb-right"><span class="pill" id="scorechip">Day 3 / 5</span><a class="pill" href="day-2.html">&larr; Day 2</a><a class="pill" href="day-4.html">Day 4 &rarr;</a></div></div></header><div class="layout"><main class="article"><section class="hero"><div class="eyebrow">Day 3 of 5 · Domain 3</div><h1>Security Architecture</h1><p class="lede">How to build systems that fail safely: where to put controls, how to protect data in every state, and how to recover when something breaks anyway.</p><div class="chips"><span class="chip">18% of the exam</span><span class="chip">Objectives 3.1, 3.2, 3.3, 3.4</span><span class="chip">~3 h</span></div></section><div class="recap"><b>Yesterday, Day 2, in three bullets</b>
+<ul>
+<li>Attackers differ in motive and resources, but each one needs a weakness <i>and</i> a way to reach it (the <b>attack surface</b>). Fewer reachable weaknesses means fewer break-ins.</li>
+<li>Indicators of compromise tell you something is happening. <b>Mitigations</b> (segmentation, patching, least privilege, hardening, encryption) are what actually stop it.</li>
+<li>Many of those mitigations are not products you bolt on later. They are <b>design choices</b>, and design is today’s topic.</li>
+</ul>
+<p style="margin:6px 0 0"><a href="day-2.html">&larr; Re-read Day 2 if any of that felt shaky</a></p></div>
+
+<div class="callout note"><b>Your plan for today (about 3 hours)</b>
+<p>1&nbsp;·&nbsp;Cloud (15 min) &nbsp;2&nbsp;·&nbsp;Network design, IoT, availability (20 min) &nbsp;3&nbsp;·&nbsp;Zones and failure modes (20 min) &nbsp;4&nbsp;·&nbsp;Appliances, ports, firewalls (20 min) &nbsp;5&nbsp;·&nbsp;Secure communication (25 min) &nbsp;6&nbsp;·&nbsp;Data protection (15 min) &nbsp;7&nbsp;·&nbsp;Resilience and recovery (25 min) &nbsp;8&nbsp;·&nbsp;Cheat sheet (5 min) &nbsp;then the quiz (40 min).</p>
+<p>Domain 3 is worth <b>18%</b> of the exam. The pattern to keep in mind all day: <i>assume something will fail, then decide where the failure lands</i>.</p></div>
+
+<!-- ============================ 1. CLOUD ============================ -->
+<h2 id="cloud" data-toc="Cloud &amp; shared responsibility"><span class="num">1</span>Cloud: who looks after which layer?</h2>
+<p class="sub">Objective 3.1 · Neil chapter 10 · Chapple chapters 10 and 9</p>
+
+<p>Think of housing. Buy land and build, and everything is yours: foundations, walls, locks. Rent an empty shell, and the landlord owns the building but you furnish it and lock your own door. Rent a furnished flat, and you only bring your belongings. Book a hotel room, and all you control is who has a key.</p>
+<p>Cloud service models are exactly this ladder. The security question at every rung is the same: <b>who must fix this when it breaks?</b> A one-line rule covers the whole topic: <b>the provider secures the cloud itself; you secure what you put in it.</b></p>
+
+<h3>Where the cloud lives: deployment models</h3>
+<div class="tw"><table class="t"><tr><th>Model</th><th>What it means</th><th>Remember</th></tr>
+<tr><td><b>Public</b></td><td>A provider (AWS, Azure…) hosts many customers, sometimes on the same hardware</td><td><b>Multi-tenant</b>. One tenant’s actions can affect another. Buying VMs from a public provider is still public cloud, even if only <i>you</i> use those VMs.</td></tr>
+<tr><td><b>Private</b></td><td>Hardware dedicated to one organisation, owned by you or hosted for you</td><td><b>Single-tenant</b>, more control, usually the most secure</td></tr>
+<tr><td><b>Community</b></td><td>Organisations from the same industry share the cost of a bespoke application</td><td>Same industry, shared bill</td></tr>
+<tr><td><b>Hybrid</b></td><td>A mix of <b>on-premises</b> and cloud</td><td>A factory that keeps its plant systems on site but hosts the sales team’s apps in the cloud</td></tr>
+<tr><td><b>Multi-cloud</b></td><td>Using <b>several cloud providers</b> at once</td><td>Not the same as hybrid. Hybrid = on-prem + cloud. Multi-cloud = cloud + cloud (more in section 7).</td></tr></table></div>
+
+<h3>What you rent: service models</h3>
+<div class="tw"><table class="t"><tr><th>Model</th><th>Provider gives you</th><th>You still handle</th><th>Example</th></tr>
+<tr><td><b>IaaS</b> · Infrastructure</td><td>Virtual servers, storage, network</td><td>Install, configure and <b>patch the OS</b>, plus everything above it</td><td>Virtual machines</td></tr>
+<tr><td><b>PaaS</b> · Platform</td><td>A ready environment for developers to run code</td><td>Your application and data</td><td>Azure App Service, managed MySQL</td></tr>
+<tr><td><b>SaaS</b> · Software</td><td>A finished application used in a browser; it cannot be modified</td><td>Your data and who can sign in</td><td>Salesforce, Office 365</td></tr>
+<tr><td><b>SECaaS</b> · Security</td><td>Security delivered as a service: IAM, or a managed security provider supplying staff</td><td>Choosing it and configuring it</td><td>Managed identity, managed detection</td></tr>
+<tr><td><b>XaaS</b> · Anything</td><td>Any other “as a service”: Network, Desktop, Backup…</td><td>Varies</td><td>NaaS, DaaS, BaaS</td></tr></table></div>
+
+<div class="widget"><div class="wt">&#9729;&#65039; Shared-responsibility stack</div>
+<p class="sub" style="margin-top:0">Pick a model and watch the line move. <span class="tag c-blue" style="border-color:var(--blue)">Blue</span> layers are <b>yours</b>. <span class="tag c-purple" style="border-color:var(--purple)">Purple</span> layers are the <b>provider’s</b>.</p>
+<div class="row" id="d3-sr-btns"></div>
+<div id="d3-sr-stack" style="margin:12px 0 8px"></div>
+<div id="d3-sr-note" class="why show"></div></div>
+<script>(function(){
+var L=["Data and its classification","Accounts and access (IAM)","Application code","Runtime and middleware","Operating system","Hypervisor (virtualisation)","Servers, storage, network hardware","Physical datacentre: power, locks, guards"];
+var M=[
+ {k:"On-premises",o:[1,1,1,1,1,1,1,1],t:"No cloud at all: you own every layer, including the guard at the door and the power bill. Maximum control, maximum work."},
+ {k:"IaaS",o:[1,1,1,1,1,0,0,0],t:"The provider runs the building, hardware and hypervisor. <b>You install, configure and patch the operating system</b> and everything above it."},
+ {k:"PaaS",o:[1,1,1,0,0,0,0,0],t:"The provider also patches the OS and runtime. You write and secure the <b>application</b>, and you still own the data and who can log in."},
+ {k:"Serverless",o:[1,1,1,0,0,0,0,0],t:"Like PaaS, but even the servers vanish from your view: you upload functions and the provider scales them. Your <b>code, its permissions and its data</b> stay yours (Neil: you keep responsibility for the applications and the data)."},
+ {k:"SaaS",o:[1,1,0,0,0,0,0,0],t:"The provider runs everything up to the finished app. You keep <b>your data and your user accounts</b>: who can sign in, with what rights, and whether MFA is on. SaaS is where the provider carries the <b>most</b> responsibility."}];
+var btns=document.getElementById("d3-sr-btns"),stack=document.getElementById("d3-sr-stack"),note=document.getElementById("d3-sr-note");
+function show(i){var m=M[i],you=0,h="";
+ L.forEach(function(n,j){var y=m.o[j];you+=y;var c=y?"blue":"purple";
+  h+='<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 12px;margin:3px 0;border-radius:9px;border:1.5px solid var(--'+c+');background:var(--'+c+'-bg);font-size:.92rem"><span>'+n+'</span><b style="color:var(--'+c+');white-space:nowrap">'+(y?"YOU":"PROVIDER")+'</b></div>';});
+ stack.innerHTML=h;note.innerHTML="<b>"+m.k+": you own "+you+" of 8 layers.</b> "+m.t;
+ Array.prototype.forEach.call(btns.children,function(b,j){b.classList.toggle("on",j===i)});}
+M.forEach(function(m,i){var b=document.createElement("button");b.className="btn";b.type="button";b.textContent=m.k;b.onclick=function(){show(i)};btns.appendChild(b);});
+show(1);})();</script>
+
+<div class="callout mnemonic"><b>Mnemonic · what you do in each model</b><p><b>IaaS = you <u>I</u>nstall</b> (the OS). <b>PaaS = you <u>P</u>rogram</b> (the app). <b>SaaS = you <u>S</u>ign in</b> (and guard the data). The further right, the less of the stack is yours.</p></div>
+
+<h3>The responsibility matrix</h3>
+<p>Contracts and diagrams that split the work are called a <b>responsibility matrix</b>. Neil’s example split is below. The exact lines move with the service model and the contract, but two rows never move: <b>physical security is the provider’s</b>, and <b>your data is yours</b>.</p>
+<div class="tw"><table class="t"><tr><th>Domain</th><th>Customer</th><th>Provider</th></tr>
+<tr><td>Physical security</td><td></td><td>&#10003;</td></tr>
+<tr><td>Identification and access management</td><td>&#10003;</td><td>&#10003; (offers the tools; you configure them)</td></tr>
+<tr><td>Security monitoring</td><td></td><td>&#10003;</td></tr>
+<tr><td>Application security</td><td>&#10003;</td><td></td></tr>
+<tr><td>Configuration management</td><td>&#10003;</td><td></td></tr>
+<tr><td>Incident response</td><td></td><td>&#10003; (in Neil’s example; you still need your own plan for your data and accounts)</td></tr>
+<tr><td>Awareness training</td><td>&#10003;</td><td></td></tr>
+<tr><td>Maintenance (of the underlying platform)</td><td></td><td>&#10003;</td></tr></table></div>
+
+<h3>Hybrid, multi-vendor and “someone else’s code”</h3>
+<div class="grid2">
+<div class="card b-amber"><b class="c-amber">Hybrid headaches (Neil)</b><ul style="margin-bottom:0"><li><b>Data management</b>: keeping control and visibility across two worlds</li><li><b>Latency</b>: slow when apps talk across long distances</li><li><b>Lack of synchronisation</b>: replication lags when bandwidth is short</li><li><b>Maintenance overhead</b>: two estates to oversee</li></ul></div>
+<div class="card b-red"><b class="c-red">Third-party vendor risks</b><ul style="margin-bottom:0"><li><b>Data breach</b> at the vendor exposes your data</li><li><b>Vulnerabilities</b> arrive in their software, for example an update that opens a backdoor</li><li><b>Compliance</b> failures become your fines</li><li><b>Operational disruption</b> when the vendor goes down (a single point of failure)</li></ul></div></div>
+<p>A <b>supply chain attack</b> is what happens when a weak vendor is the way in. Neil’s example is the retailer from Day 1: the attackers started with the credentials of the company that maintained Target’s HVAC (heating and cooling) systems.</p>
+
+<h3>Three ways to build for the cloud</h3>
+<div class="tw"><table class="t"><tr><th>Pattern</th><th>What it is</th><th>Security upside</th><th>Watch out for</th></tr>
+<tr><td><b>Infrastructure as code (IaC)</b></td><td>Servers, networks and storage described in machine-readable files (YAML, JSON) and built by tools such as Terraform, Ansible, Puppet or Chef</td><td>Every build is <b>consistent and repeatable</b>; files go into version control, so changes are reviewed and tracked</td><td>A mistake in the file is copied everywhere, fast. Protect the repository like production. <i>Clicking in a web console is not IaC.</i></td></tr>
+<tr><td><b>Serverless</b></td><td>You deploy functions; the provider runs and scales the servers (no capital spend)</td><td>The provider patches and secures the platform</td><td>You still own the <b>code, permissions and data</b></td></tr>
+<tr><td><b>Microservices</b></td><td>One application split into small, independent services that talk through APIs (application programming interfaces): login, payments, search…</td><td>A failure is <b>isolated</b>; services scale and deploy on their own</td><td>Many more APIs and connections to secure</td></tr></table></div>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. Who owns what.</b> Most provider responsibility = <b>SaaS</b>. Least = <b>IaaS</b>. In every model the customer keeps <b>data and accounts</b>.</p>
+<p><b>2. Hybrid vs multi-cloud.</b> Hybrid mixes on-premises with cloud. Multi-cloud uses more than one cloud provider.</p>
+<p><b>3. “Public” is about shared hardware, not about who can log in.</b> A VM only your staff can reach is still public cloud if it runs on the provider’s shared estate.</p>
+<p><b>4. IaC needs code.</b> Anything that automates provisioning from files or an API is IaC. Manual clicking is not.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A firm runs virtual machines at a large cloud provider and its team installs and patches the guest operating systems itself. Which service model is this?","opts":["IaaS","SaaS","PaaS","Serverless"],"a":0,"why":"When you install and patch the OS yourself, you are renting infrastructure (IaaS). In PaaS and SaaS the provider takes the OS off your hands."},
+{"q":"An organisation keeps its production plant systems in its own building but hosts its field sales applications at a cloud provider. What is this deployment?","opts":["Community cloud","Hybrid cloud","Multi-cloud","Private cloud"],"a":1,"why":"On-premises plus cloud is hybrid. Multi-cloud would mean two or more cloud providers."},
+{"q":"Which of these is NOT infrastructure as code?","opts":["Defining servers in a YAML file run by a provisioning tool","Writing a script that calls the cloud provider’s API","Clicking through the provider’s web console to create servers","Storing network definitions in a version-controlled JSON file"],"a":2,"why":"IaC means automated, file- or API-driven provisioning. Manual console clicks are repeatable only by memory, so they are not IaC."}]'></div>
+
+<!-- ============================ 2. NETWORK DESIGN / CONSTRAINED / HA ============================ -->
+<h2 id="infra" data-toc="Network design, IoT, availability"><span class="num">2</span>Network design, awkward devices and keeping things up</h2>
+<p class="sub">Objective 3.1 · Neil chapter 10 · Chapple chapters 11 and 12</p>
+
+<h3>Separating things: physically or logically</h3>
+<p>The cheapest way to stop an attack spreading is to make sure the attacker has nowhere to walk. There are two ways to build the wall.</p>
+<figure class="svgbox"><svg viewBox="0 0 760 260" role="img" aria-label="Physical isolation with an air gap, compared with logical segmentation using VLANs">
+  <defs><marker id="ar-d3-1" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <rect x="10" y="10" width="360" height="240" rx="14" class="sv-blue" fill-opacity=".25"/>
+  <text x="190" y="34" text-anchor="middle" class="md b t-blue">Physical isolation · air gap</text>
+  <rect x="28" y="62" width="112" height="92" rx="12" class="sv-card"/><text x="84" y="92" text-anchor="middle" class="md b">Company</text><text x="84" y="110" text-anchor="middle" class="md b">network</text><text x="84" y="134" text-anchor="middle" class="sm m">internet · Wi-Fi</text>
+  <rect x="248" y="62" width="106" height="92" rx="12" class="sv-blue"/><text x="301" y="92" text-anchor="middle" class="md b">R&amp;D</text><text x="301" y="110" text-anchor="middle" class="md b">computer</text><text x="301" y="134" text-anchor="middle" class="sm m">air-gapped</text>
+  <line class="ln dash" x1="144" y1="108" x2="244" y2="108"/>
+  <path d="M184 94 L206 122 M206 94 L184 122" class="ln" style="stroke:var(--red);stroke-width:3"/>
+  <text x="194" y="146" text-anchor="middle" class="sm m">no cable, no radio</text>
+  <rect x="164" y="182" width="62" height="24" rx="6" class="sv-amber"/><text x="195" y="199" text-anchor="middle" class="sm b">USB stick</text>
+  <line class="ln" x1="110" y1="158" x2="162" y2="188" marker-end="url(#ar-d3-1)"/><line class="ln" x1="228" y1="190" x2="280" y2="158" marker-end="url(#ar-d3-1)"/>
+  <text x="190" y="232" text-anchor="middle" class="sm m">the only way in or out is removable media</text>
+  <rect x="390" y="10" width="360" height="240" rx="14" class="sv-green" fill-opacity=".25"/>
+  <text x="570" y="34" text-anchor="middle" class="md b t-green">Logical segmentation · VLANs and subnets</text>
+  <rect x="480" y="56" width="180" height="40" rx="10" class="sv-purple"/><text x="570" y="81" text-anchor="middle" class="md b">One physical switch</text>
+  <line class="ln" x1="525" y1="98" x2="480" y2="146"/><line class="ln" x1="615" y1="98" x2="660" y2="146"/>
+  <rect x="404" y="146" width="150" height="66" rx="12" class="sv-blue"/><text x="479" y="170" text-anchor="middle" class="md b">VLAN 10 · IT</text><text x="479" y="190" text-anchor="middle" class="sm m">ports 1–4</text>
+  <rect x="586" y="146" width="150" height="66" rx="12" class="sv-green"/><text x="661" y="170" text-anchor="middle" class="md b">VLAN 20 · Finance</text><text x="661" y="190" text-anchor="middle" class="sm m">ports 20–24</text>
+  <line class="ln dash" x1="570" y1="132" x2="570" y2="226" style="stroke:var(--red);stroke-width:2.5"/>
+  <text x="570" y="243" text-anchor="middle" class="sm m">no crossing without a router or firewall</text>
+</svg><figcaption class="cap">Left: nothing connects the two worlds, so there is no network path to attack. Right: the machines share hardware, but the switch software keeps the groups apart.</figcaption></figure>
+
+<div class="grid2">
+<div class="card b-blue"><b class="c-blue">Physical isolation / air gap</b><ul style="margin-bottom:0"><li>A system with <b>no network connection at all</b>: no cable, no Wi-Fi</li><li>Data moves only on <b>removable media</b></li><li>Used for top-secret material and R&amp;D, where a stolen design costs the most</li></ul></div>
+<div class="card b-green"><b class="c-green">Logical segmentation</b><ul style="margin-bottom:0"><li><b>Subnetting</b>: split one network into smaller ones, which also shrinks the broadcast domain</li><li><b>VLAN</b> (virtual LAN): group switch ports in software; traffic is tagged with a VLAN ID</li><li>Contains an outbreak, as one infected group cannot reach the others directly</li></ul></div></div>
+
+<div class="callout story"><b>Story · the gap a USB stick crossed</b>
+<p>Neil’s example of an industrial system under attack is <b>Stuxnet</b>, the malware that damaged the centrifuges at Iran’s uranium-enrichment facility. Those control systems were not meant to be reachable from the internet. It is widely reported that the malware reached them on <b>infected USB drives</b>, carried across the gap by people. The lesson is the one the exam wants: an air gap removes the <i>network</i> path, not the <i>human and removable-media</i> path, so it still needs rules for USB drives and scanning of anything that crosses.</p></div>
+
+<h3>Software-defined networking (SDN)</h3>
+<p>In a traditional switch, the “brain” (deciding where traffic goes) and the “muscle” (moving packets) sit in the same box, so you configure devices one by one. <b>SDN</b> splits them apart. A central <b>controller</b> makes the decisions, and the switches and routers just do as they are told. Click each plane.</p>
+<figure class="svgbox"><svg viewBox="0 0 760 312" role="img" aria-label="Software-defined networking: management plane, control plane and data plane">
+  <defs><marker id="ar-d3-2" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <g data-click="mp"><rect x="10" y="8" width="740" height="76" rx="14" class="sv-amber" fill-opacity=".55"/><text x="26" y="34" class="md b t-amber">MANAGEMENT PLANE</text><text x="26" y="58" class="sm m">monitors the network, sets up and orchestrates it</text><rect x="470" y="22" width="130" height="46" rx="10" class="sv-card"/><text x="535" y="50" text-anchor="middle" class="sm b">Monitoring</text><rect x="612" y="22" width="126" height="46" rx="10" class="sv-card"/><text x="675" y="50" text-anchor="middle" class="sm b">Orchestration</text></g>
+  <g data-click="cp"><rect x="10" y="104" width="740" height="84" rx="14" class="sv-purple" fill-opacity=".45"/><text x="26" y="130" class="md b t-purple">CONTROL PLANE</text><text x="26" y="152" class="sm m">decides where traffic goes, from rules set by admins</text><rect x="400" y="116" width="220" height="60" rx="12" class="sv-purple"/><text x="510" y="142" text-anchor="middle" class="md b">SDN controller</text><text x="510" y="162" text-anchor="middle" class="sm m">the network’s “brain”</text></g>
+  <g data-click="dp"><rect x="10" y="208" width="740" height="96" rx="14" class="sv-blue" fill-opacity=".4"/><text x="26" y="234" class="md b t-blue">DATA PLANE</text><text x="26" y="256" class="sm m">forwards packets as instructed</text>
+    <rect x="300" y="222" width="130" height="64" rx="10" class="sv-card"/><text x="365" y="260" text-anchor="middle" class="md b">Switches</text>
+    <rect x="446" y="222" width="130" height="64" rx="10" class="sv-card"/><text x="511" y="260" text-anchor="middle" class="md b">Routers</text>
+    <rect x="592" y="222" width="146" height="64" rx="10" class="sv-card"/><text x="665" y="260" text-anchor="middle" class="md b">Access points</text></g>
+  <line class="ln dash" x1="460" y1="178" x2="365" y2="220" marker-end="url(#ar-d3-2)"/><line class="ln dash" x1="510" y1="178" x2="511" y2="220" marker-end="url(#ar-d3-2)"/><line class="ln dash" x1="560" y1="178" x2="660" y2="220" marker-end="url(#ar-d3-2)"/>
+  <text x="140" y="200" class="sm m">instructions flow down</text>
+</svg><figcaption class="cap">Because the controller sees the whole network, it can push a new policy everywhere at once, or cut off a compromised segment the moment an attack is detected.</figcaption></figure>
+<div id="d3-sdn-info" class="callout note"><b>Click a plane</b><p>Tap any band in the diagram to see what it does.</p></div>
+<script>(function(){
+var D={mp:["Management plane","Monitors traffic and orchestrates the network: the dashboards, configuration and automation that humans and tools use to run it."],
+cp:["Control plane","The <b>SDN controller</b>, the network’s brain. One central place makes the routing and policy decisions from rules set by administrators. This gives a bird’s-eye view and a single point to apply changes."],
+dp:["Data plane","The switches, routers and access points. They <b>forward packets</b> according to the controller’s instructions. Splitting this from the control plane lets resources be reallocated on demand and lets security policy react in real time, for example isolating a compromised segment."]};
+document.querySelectorAll("svg [data-click=mp],svg [data-click=cp],svg [data-click=dp]").forEach(function(g){g.addEventListener("click",function(){var d=D[g.getAttribute("data-click")];document.getElementById("d3-sdn-info").innerHTML="<b>"+d[0]+"</b><p>"+d[1]+"</p>";});});})();</script>
+
+<h3>Where things run: on-premises, cloud, centralised or not</h3>
+<div class="grid2">
+<div class="card"><b>On-premises</b><ul style="margin-bottom:0"><li>You hold <b>complete control</b> of infrastructure and software</li><li>Best when rules are strict (healthcare, finance), when you need <b>low latency</b>, or when <b>legacy systems</b> are costly to replace</li><li>Costs: you buy hardware up front (capital spend) and do all the patching and power</li></ul></div>
+<div class="card"><b>Cloud</b><ul style="margin-bottom:0"><li><b>Pay for what you use</b>; scale up and down on demand</li><li>Provider handles hardware, power and datacentre security</li><li>Costs: shared responsibility, data off-site, reliance on the provider</li></ul></div></div>
+<div class="tw"><table class="t"><tr><th></th><th>Centralised</th><th>Decentralised</th></tr>
+<tr><td>Who decides</td><td>One authority at the top sets policy and holds the budget</td><td>Authority and copies are spread across many locations or participants</td></tr>
+<tr><td>Strength</td><td>Consistent policy, simple to govern and monitor</td><td>No single point of failure; adapts locally</td></tr>
+<tr><td>Weakness</td><td>The centre is a <b>single point of failure</b> and a prime target</td><td>Harder to enforce one standard everywhere</td></tr>
+<tr><td>Example</td><td>A head office controlling all policy and menus</td><td>Regional divisions with autonomy; a <b>blockchain</b> whose ledger copies are held by every participant</td></tr></table></div>
+
+<h3>Virtual machines versus containers</h3>
+<figure class="svgbox"><svg viewBox="0 0 760 296" role="img" aria-label="Virtual machines each carry their own operating system; containers share the host operating system">
+  <rect x="10" y="8" width="360" height="280" rx="14" class="sv-purple" fill-opacity=".2"/><text x="190" y="32" text-anchor="middle" class="md b t-purple">Virtual machines · each has its own OS</text>
+  <rect x="20" y="246" width="340" height="32" rx="8" class="sv-card"/><text x="190" y="267" text-anchor="middle" class="sm b">Hardware</text>
+  <rect x="20" y="208" width="340" height="32" rx="8" class="sv-purple"/><text x="190" y="229" text-anchor="middle" class="sm b">Hypervisor</text>
+  <rect x="20" y="168" width="104" height="34" rx="8" class="sv-card"/><text x="72" y="190" text-anchor="middle" class="sm b">Guest OS</text>
+  <rect x="136" y="168" width="104" height="34" rx="8" class="sv-card"/><text x="188" y="190" text-anchor="middle" class="sm b">Guest OS</text>
+  <rect x="252" y="168" width="108" height="34" rx="8" class="sv-card"/><text x="306" y="190" text-anchor="middle" class="sm b">Guest OS</text>
+  <rect x="20" y="128" width="104" height="34" rx="8" class="sv-card"/><text x="72" y="150" text-anchor="middle" class="sm">libraries</text>
+  <rect x="136" y="128" width="104" height="34" rx="8" class="sv-card"/><text x="188" y="150" text-anchor="middle" class="sm">libraries</text>
+  <rect x="252" y="128" width="108" height="34" rx="8" class="sv-card"/><text x="306" y="150" text-anchor="middle" class="sm">libraries</text>
+  <rect x="20" y="88" width="104" height="34" rx="8" class="sv-blue"/><text x="72" y="110" text-anchor="middle" class="sm b">App A</text>
+  <rect x="136" y="88" width="104" height="34" rx="8" class="sv-blue"/><text x="188" y="110" text-anchor="middle" class="sm b">App B</text>
+  <rect x="252" y="88" width="108" height="34" rx="8" class="sv-blue"/><text x="306" y="110" text-anchor="middle" class="sm b">App C</text>
+  <text x="190" y="66" text-anchor="middle" class="sm m">heavier, but strong isolation</text>
+  <rect x="390" y="8" width="360" height="280" rx="14" class="sv-green" fill-opacity=".2"/><text x="570" y="32" text-anchor="middle" class="md b t-green">Containers · share the host OS</text>
+  <rect x="400" y="246" width="340" height="32" rx="8" class="sv-card"/><text x="570" y="267" text-anchor="middle" class="sm b">Hardware</text>
+  <rect x="400" y="208" width="340" height="32" rx="8" class="sv-purple"/><text x="570" y="229" text-anchor="middle" class="sm b">Host operating system (shared)</text>
+  <rect x="400" y="168" width="340" height="34" rx="8" class="sv-purple"/><text x="570" y="190" text-anchor="middle" class="sm b">Container engine (for example Docker)</text>
+  <rect x="400" y="128" width="104" height="34" rx="8" class="sv-card"/><text x="452" y="150" text-anchor="middle" class="sm">libraries</text>
+  <rect x="516" y="128" width="104" height="34" rx="8" class="sv-card"/><text x="568" y="150" text-anchor="middle" class="sm">libraries</text>
+  <rect x="632" y="128" width="108" height="34" rx="8" class="sv-card"/><text x="686" y="150" text-anchor="middle" class="sm">libraries</text>
+  <rect x="400" y="88" width="104" height="34" rx="8" class="sv-blue"/><text x="452" y="110" text-anchor="middle" class="sm b">App A</text>
+  <rect x="516" y="88" width="104" height="34" rx="8" class="sv-blue"/><text x="568" y="110" text-anchor="middle" class="sm b">App B</text>
+  <rect x="632" y="88" width="108" height="34" rx="8" class="sv-blue"/><text x="686" y="110" text-anchor="middle" class="sm b">App C</text>
+  <text x="570" y="66" text-anchor="middle" class="sm m">lighter and faster to start, portable</text>
+</svg><figcaption class="cap">A container bundles an app with its libraries and settings, so it runs the same on a laptop, a test server or a cloud datacentre, like a shipping container that fits any ship.</figcaption></figure>
+<ul>
+<li><b>Virtualisation</b> also gives you <b>VDI</b> (virtual desktop infrastructure): a pool of identical virtual desktops reached from a thin client. Only keystrokes and screen images travel, and a corrupted desktop is replaced by rolling out a fresh copy of the same image.</li>
+<li>Tools such as App-V virtualise just the <b>application</b> instead of the whole machine, separating it from the OS to save space and avoid compatibility problems.</li>
+</ul>
+
+<h3>The awkward devices: IoT, ICS/SCADA, RTOS and embedded systems</h3>
+<p>Most security advice assumes you can install an agent, apply patches and reboot at night. These devices break all three assumptions, and the exam keeps asking what to do instead.</p>
+<div class="tw"><table class="t"><tr><th>Device</th><th>What it is</th><th>Why it is hard to protect</th></tr>
+<tr><td><b>IoT</b></td><td>The <b>Internet of Things</b>: everyday objects with sensors, software and a network connection: cameras, thermostats, smart locks, wearables</td><td>No common security standard; <b>default passwords</b> never changed; makers <b>stop issuing updates</b> while devices live for years; weak or no encryption; easy to tamper with physically; parts sourced worldwide (supply chain)</td></tr>
+<tr><td><b>ICS / SCADA</b></td><td><b>Industrial control systems</b> and <b>supervisory control and data acquisition</b>: sensors and pumps at the bottom, <b>PLCs</b> (programmable logic controllers) that run them in real time, <b>HMI</b> screens for operators, and production systems on top. Used in energy, water, manufacturing, logistics, building HVAC</td><td>Controls <b>physical processes</b>, so a hack can mean damage, not just data loss. Often runs ordinary software with ordinary flaws, but <b>downtime is rarely allowed</b>, so patching is slow</td></tr>
+<tr><td><b>RTOS</b></td><td><b>Real-time operating system</b>: guarantees a task finishes within a fixed time (flight control, engine management, medical and industrial equipment)</td><td>Timing is everything, so you cannot add heavy security software, and a compromise can be a <b>catastrophe</b>. Changes must be tested so they do not break the timing</td></tr>
+<tr><td><b>Embedded system</b></td><td>A specialised computer built into a larger product: car engine units and anti-lock brakes, smart-home devices, printers</td><td>Limited <b>CPU, memory, network</b> and <b>authentication</b> options; often cannot run encryption or agents; <b>cannot be patched</b> easily</td></tr></table></div>
+<div class="callout story"><b>Story · 2016: the botnet that guessed factory passwords</b>
+<p>The <b>Mirai</b> malware did not use a clever exploit. It scanned the internet for connected cameras, routers and similar devices and simply tried a short list of <b>factory-default usernames and passwords</b>. A few hundred thousand devices fell, and in October 2016 the botnet was used for a giant denial-of-service attack on a major DNS (Domain Name System, the internet’s address book) provider, knocking many well-known websites offline for hours. Every owner of those devices could have stopped it by changing a default password. It is the IoT row of the table above in one story.</p></div>
+<div class="callout note"><b>The rule when you cannot patch (or cannot install anything)</b>
+<p>Control the <b>environment</b> instead of the device: put it in its own <b>VLAN or segment</b>, firewall off everything it does not need, change default credentials, restrict who can administer it, and monitor it. If it can be fully cut off, an <b>air gap</b> is the strongest version. That is a <b>compensating control</b>, from Day 1.</p></div>
+
+<h3>High availability: counting the nines</h3>
+<p><b>High availability (HA)</b> means a system stays up despite hardware faults and other surprises. Providers promise it as a percentage of uptime, and the famous target is <b>“five nines”, 99.999%</b>. Drag the slider to see why each extra nine is expensive.</p>
+<div class="widget"><div class="wt">&#9201;&#65039; Uptime to downtime calculator</div>
+<div class="row" style="margin:8px 0"><label for="d3-nn">Availability: <b id="d3-nv">99.9%</b></label><input type="range" id="d3-nn" min="2" max="5" step="1" value="3" style="flex:1;min-width:160px"></div>
+<div class="out" id="d3-no"></div><div class="pill" id="d3-np"></div></div>
+<script>(function(){
+var r=document.getElementById("d3-nn"),o=document.getElementById("d3-no"),v=document.getElementById("d3-nv"),p=document.getElementById("d3-np");
+function f(min){if(min<1)return (min*60).toFixed(0)+" seconds";if(min<120)return min.toFixed(1)+" minutes";if(min<2880)return (min/60).toFixed(1)+" hours";return (min/1440).toFixed(1)+" days";}
+var tips={2:"Two nines: fine for a hobby site, painful for a shop.",3:"Three nines: roughly a working day of outage a year.",4:"Four nines: needs redundancy in nearly every layer.",5:"Five nines: under six minutes a year. Needs duplicate everything, in several places."};
+function d(){var n=+r.value,down=Math.pow(10,-n)*525600;v.textContent=(100-Math.pow(10,2-n)).toFixed(n-2)+"%";
+ o.innerHTML='Allowed downtime<br>per year  : <span class="hl">'+f(down)+'</span><br>per month : <span class="hl">'+f(down/12)+'</span><br>per week  : <span class="hl">'+f(down/52)+'</span>';p.textContent=tips[n];}
+r.oninput=d;d();})();</script>
+
+<h3>Twelve considerations, in plain words</h3>
+<p>Every architecture choice trades these against each other. Neil lists them as a set, and scenario questions pick one out.</p>
+<div class="tw"><table class="t"><tr><th>Consideration</th><th>What it asks</th><th>Cloud or on-prem example</th></tr>
+<tr><td><b>Availability</b></td><td>Is it up when people need it?</td><td>Copies in several regions or a second datacentre</td></tr>
+<tr><td><b>Resilience</b></td><td>How quickly does it recover from a failure?</td><td>Automatic failover to another region</td></tr>
+<tr><td><b>Cost</b></td><td>Total cost, not just the purchase price: maintenance, support, SLAs</td><td>Cloud is pay-as-you-go; on-prem is up-front spend</td></tr>
+<tr><td><b>Responsiveness</b></td><td>How fast does it answer users?</td><td>Load balancer, <b>auto-scaling</b>, or <b>edge computing</b> that puts processing near the user or sensor</td></tr>
+<tr><td><b>Scalability</b></td><td>Can it grow and shrink with demand?</td><td>More resources in December, fewer in January. <b>Vertical</b> = a bigger server; <b>horizontal</b> = more servers</td></tr>
+<tr><td><b>Ease of deployment</b></td><td>How quickly can new services be launched?</td><td>IaC, templates, containers, VDI</td></tr>
+<tr><td><b>Risk transference</b></td><td>Can someone else carry the risk?</td><td>A <b>service level agreement (SLA)</b> that makes the provider fix a crashed database in 2 hours; cyber insurance</td></tr>
+<tr><td><b>Ease of recovery</b></td><td>How simple is it to get back to normal?</td><td>Provider keeps several copies in separate regions plus VM backups</td></tr>
+<tr><td><b>Patch availability</b></td><td>Does the vendor keep shipping fixes?</td><td>Cloud management tools push patches (test them first in a sandbox)</td></tr>
+<tr><td><b>Inability to patch</b></td><td>What if a fix cannot be applied?</td><td>The provider may be barred by contract from touching your app, so it is <b>your</b> job; legacy and embedded devices</td></tr>
+<tr><td><b>Power</b></td><td>Can it keep running and be paid for?</td><td>UPS, managed PDUs, generators; heavy compute raises the bill</td></tr>
+<tr><td><b>Compute</b></td><td>Is there enough processing power, when needed?</td><td>Cloud adds capacity on demand; serverless leans on this</td></tr></table></div>
+
+<div class="widget"><div class="wt">&#129517; Name that architecture</div>
+<p class="sub" style="margin-top:0">Nine scenarios. Pick the term that fits.</p>
+<div id="d3-am-q" style="font-weight:600;margin:8px 0"></div><div id="d3-am-o" class="row"></div>
+<div id="d3-am-w" class="why"></div><div class="row" style="margin-top:8px;justify-content:space-between"><span id="d3-am-s" class="pill">0 / 0</span><button class="btn" id="d3-am-n" type="button">Next scenario &rarr;</button></div></div>
+<script>(function(){
+var T=["Air gap","VLAN / segmentation","SDN","Serverless","Microservices","Containers","Infrastructure as code","RTOS","Embedded system"];
+var Q=[["A research lab’s prototype designs must be unreachable from any network. Data moves on a USB stick.","Air gap","No network path at all is the definition of an air gap (removable media is the only bridge)."],
+["Finance and HR plug into the same switch, but their traffic must not mix.","VLAN / segmentation","Grouping switch ports in software separates broadcast domains: logical segmentation."],
+["Admins want one central controller to push policy to every switch and isolate a compromised segment automatically.","SDN","The control plane is separated from the data plane and centralised in a controller."],
+["A start-up wants to upload functions and pay per execution, without managing a single server.","Serverless","The provider runs the servers and scales them. You keep code and data."],
+["Login, search and checkout are separate services with their own APIs. A crash in search does not stop checkout.","Microservices","Small independent services talking through APIs give fault isolation and independent scaling."],
+["Developers package an app with its libraries so it runs identically on a laptop and in the cloud, sharing one host OS.","Containers","A container bundles the app and dependencies and shares the host operating system."],
+["The whole environment is described in version-controlled YAML and rebuilt identically in minutes.","Infrastructure as code","Machine-readable definitions give repeatable, reviewable builds."],
+["A flight-control computer must complete each task within a guaranteed time.","RTOS","A real-time operating system is built for deadlines, not for throughput."],
+["The engine control unit and anti-lock brakes are specialised computers built into a car.","Embedded system","A purpose-built computer inside a larger product is an embedded system."]];
+var qi=-1,ok=0,n=0,done=false,q=document.getElementById("d3-am-q"),o=document.getElementById("d3-am-o"),w=document.getElementById("d3-am-w"),s=document.getElementById("d3-am-s"),nx=document.getElementById("d3-am-n");
+function show(){qi=(qi+1)%Q.length;done=false;q.textContent=Q[qi][0];o.innerHTML="";w.className="why";
+ T.forEach(function(t){var b=document.createElement("button");b.className="btn";b.type="button";b.textContent=t;b.onclick=function(){if(done)return;done=true;n++;if(t===Q[qi][1]){ok++;b.classList.add("on");}else{b.style.borderColor="var(--red)";b.style.color="var(--red)";}
+  w.innerHTML="<b>"+Q[qi][1]+".</b> "+Q[qi][2];w.className="why show";s.textContent=ok+" / "+n;};o.appendChild(b);});}
+nx.onclick=show;show();})();</script>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. Air gap vs VLAN.</b> An air gap has <i>no</i> connection; a VLAN is a software wall inside a connected network. “Must never touch the network” = air gap. “Same switch, separate groups” = VLAN.</p>
+<p><b>2. SDN planes.</b> The <b>controller</b> is the <b>control plane</b> (decides); switches and routers are the <b>data plane</b> (forward).</p>
+<p><b>3. Containers vs VMs.</b> VMs each carry a full guest OS on a hypervisor; containers share the host OS and are lighter. Neither one is “the cloud”.</p>
+<p><b>4. Cannot patch?</b> Do not answer “patch it anyway”. Isolate it, restrict access, monitor it.</p>
+<p><b>5. Resilience is about recovery, availability is about being up.</b> A question that stresses <i>how fast it comes back</i> points to resilience.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A hospital’s infusion pumps run a vendor OS that can no longer be patched. What is the BEST architectural response?","opts":["Place them on an isolated VLAN with tightly limited access","Install antivirus agents on each pump","Move the pumps onto the guest Wi-Fi","Disable logging to save memory"],"a":0,"why":"When a device cannot be patched or run agents, control its surroundings: isolate it, limit who can reach it and monitor it."},
+{"q":"In software-defined networking, which component makes the high-level decisions about routing and policy?","opts":["The data plane switches","The access points","The management plane dashboards","The control plane (SDN controller)"],"a":3,"why":"The controller is the control plane, the network’s brain. The data plane only forwards packets as instructed."},
+{"q":"Which description fits a container better than a virtual machine?","opts":["Each instance carries its own full guest operating system","It bundles an app and libraries and shares the host OS","It needs a hypervisor between it and the hardware","It is the same thing as VDI"],"a":1,"why":"Containers share the host OS kernel, which makes them lighter and faster to start than VMs."}]'></div>
+
+<!-- ============================ 3. ZONES / FAILURE MODES ============================ -->
+<h2 id="zones" data-toc="Zones &amp; failure modes"><span class="num">3</span>Where to put things: zones, placement and failure modes</h2>
+<p class="sub">Objective 3.2 · Neil chapter 11 · Chapple chapter 12</p>
+
+<p>Picture an office building. The street is outside. The reception lobby is open to visitors, and the security desk watches it. Only after a second set of doors do you reach the offices where the real work and the filing cabinets are. Nobody designs a building where the street door opens straight onto the safe.</p>
+<p>A network follows the same plan: three <b>security zones</b>, with a firewall between each pair, so traffic is checked <b>twice</b> before it touches the inside. The <b>WAN</b> (wide area network, such as the internet) is untrusted. The <b>LAN</b> (local area network) is your trusted inside. Between them sits a buffer zone. A router at the edge filters with an <b>ACL</b> (access control list), its list of allow and deny rules.</p>
+
+<figure class="svgbox"><svg id="d3-zsvg" viewBox="0 0 760 346" role="img" aria-label="Network with three zones: untrusted WAN, screened subnet and trusted LAN, separated by two firewalls">
+  <defs><marker id="ar-d3-3" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <g data-click="wan"><rect x="8" y="30" width="200" height="270" rx="14" class="sv-red" fill-opacity=".3"/><text x="108" y="54" text-anchor="middle" class="md b t-red">WAN / internet</text><text x="108" y="72" text-anchor="middle" class="sm m">untrusted</text><g id="d3-z-wan"></g></g>
+  <rect x="214" y="110" width="30" height="130" rx="8" class="sv-purple"/><text x="229" y="168" text-anchor="middle" class="sm b">FW</text><text x="229" y="184" text-anchor="middle" class="sm b">1</text>
+  <g data-click="dmz"><rect x="250" y="30" width="250" height="270" rx="14" class="sv-amber" fill-opacity=".3"/><text x="375" y="54" text-anchor="middle" class="md b t-amber">Screened subnet (DMZ)</text><text x="375" y="72" text-anchor="middle" class="sm m">boundary layer: reachable from both sides</text><g id="d3-z-dmz"></g></g>
+  <rect x="506" y="110" width="30" height="130" rx="8" class="sv-purple"/><text x="521" y="168" text-anchor="middle" class="sm b">FW</text><text x="521" y="184" text-anchor="middle" class="sm b">2</text>
+  <g data-click="lan"><rect x="542" y="30" width="210" height="270" rx="14" class="sv-green" fill-opacity=".3"/><text x="647" y="54" text-anchor="middle" class="md b t-green">LAN</text><text x="647" y="72" text-anchor="middle" class="sm m">trusted</text><g id="d3-z-lan"></g></g>
+  <line class="ln" x1="12" y1="322" x2="748" y2="322" marker-end="url(#ar-d3-3)"/><text x="380" y="340" text-anchor="middle" class="sm m">an attacker must get past both firewalls to reach the LAN</text>
+</svg><figcaption class="cap">Neil’s Figure 11.1 as a map. The screened subnet (older name: DMZ, demilitarised zone) is the buffer where you put anything outsiders must be able to reach.</figcaption></figure>
+
+<div class="widget"><div class="wt">&#128205; Place the device</div>
+<p class="sub" style="margin-top:0">1) Pick a device. 2) Click its zone in the diagram, or use the zone buttons.</p>
+<div class="row" id="d3-pl-dev"></div>
+<div class="row" id="d3-pl-zones" style="margin-top:8px"></div>
+<div id="d3-pl-msg" class="why show" style="margin-top:10px"><b>Pick a device to begin.</b></div>
+<div class="row" style="justify-content:space-between;margin-top:8px"><span class="pill" id="d3-pl-score">Placed 0 / 8 · misses 0</span><button class="btn" id="d3-pl-reset" type="button">Reset</button></div></div>
+<script>(function(){
+var NS="http://www.w3.org/2000/svg";
+var Z={wan:"WAN (untrusted)",dmz:"Screened subnet",lan:"LAN (trusted)"};
+var D=[["Edge router with ACL","wan","The router joins you to the internet, and its ACL filters incoming traffic. It lives on the untrusted edge."],
+["Public web server","dmz","Both outsiders and insiders must reach it, so it sits in the buffer zone, not on the LAN."],
+["Reverse proxy","dmz","It authenticates and decrypts incoming sessions so they can be filtered, and it sits in the screened subnet."],
+["Jump server","dmz","The hardened stepping stone for administrators lives in the boundary zone."],
+["Database server","lan","It holds the crown jewels, so it goes deepest, behind both firewalls."],
+["Domain controller","lan","It authenticates your users. Keep it on the trusted LAN."],
+["Employee workstations","lan","Staff machines belong on the trusted LAN."],
+["File server","lan","Internal data belongs behind both firewalls."]];
+var dev=document.getElementById("d3-pl-dev"),zb=document.getElementById("d3-pl-zones"),msg=document.getElementById("d3-pl-msg"),sc=document.getElementById("d3-pl-score");
+var sel=-1,placed={},miss=0,count={wan:0,dmz:0,lan:0};
+function score(){var n=Object.keys(placed).length;sc.textContent="Placed "+n+" / "+D.length+" · misses "+miss;}
+function drop(z){
+ if(sel<0){msg.innerHTML="<b>Pick a device first.</b>";return;}
+ if(placed[sel]){msg.innerHTML="<b>"+D[sel][0]+" is already placed.</b> Pick another device or reset.";return;}
+ var d=D[sel];
+ if(z===d[1]){placed[sel]=true;var g=document.getElementById("d3-z-"+z),t=document.createElementNS(NS,"text"),x={wan:22,dmz:266,lan:556}[z];
+  t.setAttribute("x",x);t.setAttribute("y",96+count[z]*24);t.setAttribute("class","sm b");t.textContent="✓ "+d[0];g.appendChild(t);count[z]++;
+  msg.innerHTML='<b class="c-green">Correct: '+Z[z]+'.</b> '+d[2];dev.children[sel].classList.add("on");}
+ else{miss++;msg.innerHTML='<b class="c-red">Not the '+Z[z]+'.</b> It belongs in the <b>'+Z[d[1]]+'</b>. '+d[2];}
+ score();}
+D.forEach(function(d,i){var b=document.createElement("button");b.className="btn";b.type="button";b.textContent=d[0];b.onclick=function(){sel=i;msg.innerHTML="<b>"+d[0]+" selected.</b> Where does it belong?";};dev.appendChild(b);});
+Object.keys(Z).forEach(function(z){var b=document.createElement("button");b.className="btn";b.type="button";b.textContent=Z[z];b.onclick=function(){drop(z)};zb.appendChild(b);});
+Array.prototype.forEach.call(document.querySelectorAll("#d3-zsvg [data-click]"),function(g){g.addEventListener("click",function(){drop(g.getAttribute("data-click"))});});
+document.getElementById("d3-pl-reset").onclick=function(){sel=-1;placed={};miss=0;count={wan:0,dmz:0,lan:0};["wan","dmz","lan"].forEach(function(z){document.getElementById("d3-z-"+z).innerHTML=""});Array.prototype.forEach.call(dev.children,function(b){b.classList.remove("on")});msg.innerHTML="<b>Pick a device to begin.</b>";score();};
+score();})();</script>
+
+<h3>What a zone buys you</h3>
+<div class="chips"><span class="chip">Segmentation by role, device type or data sensitivity</span><span class="chip">Its own access rules</span><span class="chip">Isolation: breaches cannot spread sideways</span><span class="chip">Incident containment</span><span class="chip">Monitoring and logging per zone</span><span class="chip">Compliance (HIPAA, PCI DSS expect it)</span><span class="chip">Defence in depth</span></div>
+<p>Put servers that hold sensitive data in <b>different zones from each other</b>, classify the data first so the most critical data gets the strongest protection, and keep data on central servers rather than client devices, which leave the building.</p>
+
+<h3>Attack surface and connectivity</h3>
+<p>The <b>attack surface</b> is every point where an attacker could try to get in, change data or disrupt service. Scanning your own organisation from the outside and listing every service that answers is the quickest way to see yours. Then you shrink it.</p>
+<div class="tw"><table class="t"><tr><th>Surface</th><th>Example</th><th>Shrink it by</th></tr>
+<tr><td><b>Endpoints</b></td><td>Laptops, phones, IoT</td><td>Patching, hardening, endpoint protection</td></tr>
+<tr><td><b>Network services</b></td><td>Web, email, VPN gateways</td><td>Patch, fix misconfigurations, remove what you do not need</td></tr>
+<tr><td><b>Ports and protocols</b></td><td>Unused open ports</td><td>Close or disable them</td></tr>
+<tr><td><b>Accounts and credentials</b></td><td>Weak or stolen passwords</td><td>Strong authentication and <b>multifactor authentication (MFA)</b>, least privilege</td></tr>
+<tr><td><b>Third-party integrations</b></td><td>Vendors, connected apps</td><td>Security assessments and audits</td></tr>
+<tr><td><b>Cloud services</b></td><td>Misconfigured storage</td><td>Review configuration, limit public exposure</td></tr>
+<tr><td><b>Human factor</b></td><td>Staff who click</td><td>Awareness training</td></tr></table></div>
+<p>Also: <b>segment the network</b>, <b>remove single points of failure</b> (one appliance that, if it dies, takes everything down), keep up with security updates, and audit regularly. When you design the connections, weigh five things:</p>
+<div class="chips"><span class="chip">Scalability</span><span class="chip">Security</span><span class="chip">Redundancy</span><span class="chip">Complexity</span><span class="chip">Remote work</span></div>
+
+<h3>Failure modes: what happens when the guard collapses</h3>
+<p>Every device fails someday. What matters is which way. <b>Fail-closed</b> means it blocks everything when it breaks (like a bank door that locks on power loss). <b>Fail-open</b> means it lets everything through.</p>
+<div class="tw"><table class="t"><tr><th></th><th>Fail-closed</th><th>Fail-open</th></tr>
+<tr><td>On failure</td><td>Blocks all traffic or access</td><td>Allows all traffic or access</td></tr>
+<tr><td>Confidentiality</td><td class="c-green"><b>Protected</b></td><td class="c-red"><b>Exposed</b>: a significant vulnerability</td></tr>
+<tr><td>Availability</td><td class="c-red"><b>Lost</b> until repaired</td><td class="c-green"><b>Kept</b></td></tr>
+<tr><td>Choose when</td><td>Guarding secrets, the network perimeter, the vault</td><td>People’s safety comes first (fire doors that unlock when power fails)</td></tr></table></div>
+
+<h3>Two device attributes: active or passive, inline or tap</h3>
+<div class="tw"><table class="t"><tr><th>Attribute</th><th>Meaning</th><th>Examples</th></tr>
+<tr><td><b>Active</b></td><td>Intervenes: blocks or mitigates threats in real time</td><td>Firewall, <b>IPS</b></td></tr>
+<tr><td><b>Passive</b></td><td>Observes and reports; does not stop anything</td><td><b>IDS</b>, sensors</td></tr>
+<tr><td><b>Inline</b></td><td>Sits <b>in the data path</b>, so all traffic flows through it and it can drop packets</td><td>Firewall, IPS, load balancer</td></tr>
+<tr><td><b>Tap / monitor</b></td><td>Gets a <b>copy</b> of the traffic and never touches the original flow</td><td>Packet analyser (sniffer), IDS sensor</td></tr></table></div>
+
+<div class="widget"><div class="wt">&#128678; Inline or tap? Then break it</div>
+<p class="sub" style="margin-top:0">Choose a device, choose what it does when it fails, then try both buttons at the bottom.</p>
+<div class="row"><b style="min-width:84px">Device</b><button class="btn on" id="d3-it-ips" type="button">IPS · inline, active</button><button class="btn" id="d3-it-ids" type="button">IDS · tap, passive</button></div>
+<div class="row" style="margin-top:6px"><b style="min-width:84px">If it fails</b><button class="btn on" id="d3-it-fc" type="button">Fail-closed</button><button class="btn" id="d3-it-fo" type="button">Fail-open</button></div>
+<div class="row" style="margin-top:6px"><button class="btn pri" id="d3-it-atk" type="button">Send attack traffic</button><button class="btn pri" id="d3-it-crash" type="button">Crash the device</button></div>
+<div class="out" id="d3-it-out" style="white-space:pre-wrap"></div><div class="why show" id="d3-it-why"></div></div>
+<script>(function(){
+var dev="ips",fm="closed",ips=document.getElementById("d3-it-ips"),ids=document.getElementById("d3-it-ids"),fc=document.getElementById("d3-it-fc"),fo=document.getElementById("d3-it-fo"),out=document.getElementById("d3-it-out"),why=document.getElementById("d3-it-why");
+function map(){return dev==="ips"?'Internet &#9472;&#9472;&#9658; [ <span class="hl">IPS</span> ] &#9472;&#9472;&#9658; LAN':'Internet &#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9658; LAN\n         &#9492;&#9472; copy &#9472;&#9658; [ <span class="hl">IDS</span> ]';}
+function set(){ips.classList.toggle("on",dev==="ips");ids.classList.toggle("on",dev==="ids");fc.classList.toggle("on",fm==="closed");fo.classList.toggle("on",fm==="open");fc.disabled=false;
+ out.innerHTML=map();why.innerHTML="<b>Ready.</b> The IPS sits in the path. The IDS only watches a copy.";}
+function say(l,t){out.innerHTML=map()+"\n\n"+l;why.innerHTML=t;}
+ips.onclick=function(){dev="ips";set()};ids.onclick=function(){dev="ids";set()};fc.onclick=function(){fm="closed";set()};fo.onclick=function(){fm="open";set()};
+document.getElementById("d3-it-atk").onclick=function(){
+ if(dev==="ips")say('<span class="ok">Attack packet dropped.</span> The LAN never sees it.',"<b>Active + inline.</b> Because every packet passes through the IPS, it can block the attack before it arrives.");
+ else say('<span class="bad">Attack delivered.</span> The IDS raised an alert on its copy.',"<b>Passive + tap.</b> The original packet was never in the IDS’s path, so it cannot stop it. It only <b>detects and alerts</b>, and a person or another system must respond.");};
+document.getElementById("d3-it-crash").onclick=function(){
+ if(dev==="ips"&&fm==="closed")say('<span class="bad">Link is dead.</span> Nothing gets in, and nobody can work.',"<b>Fail-closed.</b> Secure but down. Availability is sacrificed for confidentiality. This is also why one inline appliance is a <b>single point of failure</b>: build in a second one.");
+ else if(dev==="ips")say('<span class="bad">Traffic flows, uninspected.</span> Attacks now sail through.',"<b>Fail-open.</b> The business keeps working, and attackers get a free pass until someone notices. Neil: this creates a significant vulnerability.");
+ else say('<span class="hl">Traffic is unaffected.</span> You are blind until it is repaired.',"A tap-mode device is not in the data path, so its failure does not interrupt traffic. The cost is lost visibility, so fail-open and fail-closed do not apply.");};
+set();})();</script>
+
+<div class="callout mnemonic"><b>Mnemonic · P for Prevent, P for Path</b><p><b>IPS = Prevents = in the Path</b> (inline, active). <b>IDS = Detects = on a copy</b> (tap, passive). And for failure: <b>fail-closed = Secure but Stopped</b>; <b>fail-open = Available but Exposed</b>.</p></div>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. DMZ = screened subnet.</b> Same thing. Anything the outside world must reach (web server, reverse proxy) goes there, never on the LAN.</p>
+<p><b>2. “Which failure mode is more secure?”</b> Fail-closed. “Which keeps the business running (or people safe)?” Fail-open.</p>
+<p><b>3. Inline = can block; tap = can only watch.</b> A scenario that says the device “receives a copy of the traffic” is describing a passive device.</p>
+<p><b>4. A device on the edge that nobody backs up is a single point of failure.</b> Resilience means a second one.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A company wants customers to reach its public web server but never to reach the internal file servers. Where should the web server be placed?","opts":["On the LAN beside the file servers","Directly on the WAN with no firewall","In the screened subnet between two firewalls","On an air-gapped network"],"a":2,"why":"The screened subnet (DMZ) is the buffer zone for resources both outsiders and insiders must reach. A compromise there still faces the inner firewall."},
+{"q":"A bank’s access-control system loses power and every door locks. Which failure mode is this?","opts":["Fail-open","Passive monitoring","Active/active","Fail-closed"],"a":3,"why":"Defaulting to a blocked, locked state on failure is fail-closed. It is the secure choice for confidential assets, although it costs availability."},
+{"q":"Which pair describes an IDS?","opts":["Active and inline","Passive and tap/monitor","Active and tap/monitor","Passive and inline"],"a":1,"why":"An IDS watches a copy of the traffic and alerts. It does not sit in the path and cannot block."}]'></div>
+
+<!-- ============================ 4. APPLIANCES / PORT SECURITY / FIREWALLS ============================ -->
+<h2 id="appliances" data-toc="Appliances, ports, firewalls"><span class="num">4</span>The toolbox: appliances, port security and firewalls</h2>
+<p class="sub">Objective 3.2 · Neil chapter 11 · Chapple chapters 12 and 13</p>
+
+<p>Once you know where the zones are, you decide what stands in them. Each appliance does one job, and exam questions describe the job and ask for the name.</p>
+<div class="tw"><table class="t"><tr><th>Appliance</th><th>The job in one sentence</th><th>Remember</th></tr>
+<tr><td><b>Jump server</b></td><td>A hardened, monitored stepping stone. Admins connect to it with SSH or RDP, and only from there reach servers, switches and routers in the protected zone</td><td>One logged door from a <b>less-trusted zone into a more-trusted one</b></td></tr>
+<tr><td><b>Forward proxy</b></td><td>Makes web requests <b>on behalf of internal users</b>. Hides them from outside servers, logs usage, filters by <b>URL</b> (blocklist) and <b>content</b> (keywords or categories), and <b>caches</b> popular pages</td><td>Traffic flows <b>inside → out</b></td></tr>
+<tr><td><b>Reverse proxy</b></td><td>Stands in front of your servers. <b>Authenticates and decrypts</b> incoming sessions so they can be filtered, and hides the real servers</td><td>Traffic flows <b>outside → in</b>; lives in the screened subnet</td></tr>
+<tr><td><b>IPS</b></td><td>Inline and active: spots suspicious activity (signature, anomaly or behaviour) and <b>blocks</b> it</td><td>Close to the firewall, in the path</td></tr>
+<tr><td><b>IDS</b></td><td>Passive: uses sensors and collectors to <b>alert</b> on suspicious activity</td><td>Does not block</td></tr>
+<tr><td><b>Network vs host</b></td><td><b>NIDS / NIPS</b> protect the <b>network</b> but not a host. <b>HIDS / HIPS</b> protect only the <b>host</b> they run on</td><td>N = network, H = host</td></tr>
+<tr><td><b>Load balancer</b></td><td>Spreads incoming traffic across several servers and reroutes around a crashed one. A <b>Layer 4</b> balancer uses packet headers (address, port); a <b>Layer 7</b> balancer routes on the <b>content</b></td><td>You will drive one in section 7</td></tr>
+<tr><td><b>Sensor</b></td><td>Watches network traffic for unusual behaviour and feeds the IDS (and the SIEM, security information and event management, which you meet on Day 4)</td><td>An early-warning device</td></tr></table></div>
+
+<h3>Port security: who may plug into the wall?</h3>
+<p>A network jack in a meeting room is a door to your network. By default a switch will happily talk to whatever is plugged in, so a visitor’s laptop or a rogue device can join. Port security closes that door three ways.</p>
+<div class="tw"><table class="t"><tr><th>Method</th><th>How it works</th><th>Catch</th></tr>
+<tr><td><b>Sticky MAC</b></td><td>The switch remembers the MAC address first seen on a port and refuses any different device later</td><td>Identifies a <i>device address</i>, which can be spoofed. No user login</td></tr>
+<tr><td><b>Disable unused ports</b></td><td>Switch off ports, or unplug patch cables, that lead to empty rooms</td><td>Simple and effective, but manual</td></tr>
+<tr><td><b>802.1X</b></td><td>The device must <b>authenticate before the port passes traffic</b>, through a <b>RADIUS</b> server (a central login server), using credentials or (best) certificates. It does not shut the port, it permits or denies by authentication status</td><td>Needs infrastructure: RADIUS and usually PKI</td></tr></table></div>
+<p>802.1X names three roles: the <b>supplicant</b> (the device asking for access), the <b>authenticator</b> (the switch or access point) and the <b>authentication server</b> (RADIUS). The authentication itself uses <b>EAP</b>, the Extensible Authentication Protocol, a framework that lets you plug in different methods. Try it.</p>
+<div class="widget"><div class="wt">&#128268; 802.1X: plug in a laptop</div>
+<div class="row"><b>Who is plugging in?</b><button class="btn on" id="d3-x-ok" type="button">Company laptop (valid certificate)</button><button class="btn" id="d3-x-bad" type="button">Unknown device</button></div>
+<div class="grid3" style="margin-top:10px">
+<div class="card b-blue" style="margin:0;text-align:center"><b>Supplicant</b><br><small>the laptop</small></div>
+<div class="card b-purple" style="margin:0;text-align:center"><b>Authenticator</b><br><small>the switch port</small></div>
+<div class="card b-teal" style="margin:0;text-align:center"><b>Authentication server</b><br><small>RADIUS</small></div></div>
+<div class="row" style="margin-top:10px"><span class="pill" id="d3-x-port">Port: BLOCKED</span><button class="btn pri" id="d3-x-next" type="button">Next step &rarr;</button><button class="btn" id="d3-x-reset" type="button">Restart</button></div>
+<div class="out" id="d3-x-out"></div></div>
+<script>(function(){
+var good=true,i=0,ok=document.getElementById("d3-x-ok"),bad=document.getElementById("d3-x-bad"),out=document.getElementById("d3-x-out"),port=document.getElementById("d3-x-port");
+function S(){return [
+ "<span class=hl>1. Plug in.</span> The port is up but <b>only authentication traffic</b> is allowed. Everything else is blocked.",
+ "<span class=hl>2. Who are you?</span> The switch (authenticator) sends an EAP identity request to the laptop.",
+ "<span class=hl>3. Answer.</span> The laptop replies with its identity and "+(good?"a <b>certificate</b> issued by the company CA (EAP-TLS).":"credentials nobody recognises.")+" The switch does not judge it, it <b>relays</b> it to the RADIUS server.",
+ "<span class=hl>4. Decision.</span> RADIUS checks the answer against the directory and the CA. "+(good?'<span class=ok>Access-Accept.</span>':'<span class=bad>Access-Reject.</span>'),
+ good?'<span class=ok>5. Port opens.</span> The laptop now reaches the LAN. The port was never &ldquo;disabled&rdquo;, it just waited for authentication.':'<span class=bad>5. Port stays blocked.</span> The rogue device gets nothing (some networks drop it into a guest VLAN instead).'];}
+function draw(){var s=S(),h="";for(var k=0;k<i;k++)h+=s[k]+"<br>";out.innerHTML=h||"Press <b>Next step</b> to begin.";port.textContent="Port: "+(i>=5&&good?"OPEN":"BLOCKED");}
+document.getElementById("d3-x-next").onclick=function(){if(i<5)i++;draw();};
+document.getElementById("d3-x-reset").onclick=function(){i=0;draw();};
+ok.onclick=function(){good=true;ok.classList.add("on");bad.classList.remove("on");i=0;draw();};bad.onclick=function(){good=false;bad.classList.add("on");ok.classList.remove("on");i=0;draw();};draw();})();</script>
+<div class="tw"><table class="t"><tr><th>EAP method</th><th>What it needs</th><th>Remember</th></tr>
+<tr><td><b>EAP-TLS</b></td><td>A certificate on the server <b>and</b> on every client</td><td>Strongest, mutual authentication, but you must run a PKI</td></tr>
+<tr><td><b>PEAP</b></td><td>A certificate on the server only; the user then signs in inside a protected TLS tunnel</td><td>Mutual authentication <b>without client certificates</b>: the easy choice</td></tr>
+<tr><td><b>EAP-MD5</b></td><td>A password challenge</td><td>Legacy and weak: avoid</td></tr></table></div>
+
+<h3>Firewalls: how much of the packet do they read?</h3>
+<p>Imagine a security guard at a post office. A <b>Layer 4</b> guard only reads the <b>address on the envelope</b>: the sender, the destination and the port (the “door number”). A <b>Layer 7</b> guard <b>opens the envelope</b> and reads the letter. The second is slower and far smarter. (The numbers are layers of the OSI model: 4 is transport, 7 is application.)</p>
+<div class="tw"><table class="t"><tr><th>Type</th><th>What it does</th><th>Remember</th></tr>
+<tr><td><b>Layer 4 / packet filter</b></td><td>Allows or blocks on <b>IP address, port and protocol</b>. No deep packet inspection. Neil calls it a stateless packet-filtering firewall</td><td>Fast and cheap, blind to what is <i>inside</i> allowed traffic</td></tr>
+<tr><td><b>Layer 7 / application firewall</b></td><td><b>Deep packet inspection</b>: understands applications, users and content</td><td>Smarter, needs more horsepower</td></tr>
+<tr><td><b>WAF</b> · web application firewall</td><td>A Layer 7 firewall <b>in front of web applications</b>, built to stop SQL injection, cross-site scripting (XSS) and similar attacks</td><td>Protects the <b>web server</b>, not your whole network</td></tr>
+<tr><td><b>NGFW</b> · next-generation firewall</td><td>Layer 7 plus deep inspection, an <b>IPS</b>, TLS inspection, cloud threat intelligence and user-behaviour monitoring</td><td>The modern perimeter firewall; built for speed</td></tr>
+<tr><td><b>UTM</b> · unified threat management</td><td>An <b>all-in-one</b> box: firewall plus malware inspection, data loss prevention (DLP), content and URL filtering</td><td>One appliance for small sites; the many services can slow it, so an NGFW is better for high throughput</td></tr></table></div>
+
+<div class="widget"><div class="wt">&#128737;&#65039; Who stops which packet?</div>
+<p class="sub" style="margin-top:0">The perimeter policy allows web traffic (TCP 80 and 443) and nothing else. Pick a firewall and see its verdict on four packets.</p>
+<div class="row" id="d3-fw-b"></div>
+<div class="tw"><table class="t" id="d3-fw-t"></table></div>
+<div class="why show" id="d3-fw-w"></div></div>
+<script>(function(){
+var P=["A customer requests the product page over HTTPS (TCP 443).","A login form on that same HTTPS site carries <code>' OR 1=1 --</code> (a SQL injection).","Someone tries a Telnet session to the server (TCP 23).","A staff browser downloads a malware-laden file over HTTPS from a known-bad domain."];
+var F=[{n:"Layer 4 packet filter",v:[["ok","Allow","Port 443 is allowed."],["bad","Allow","It sees port 443 and cannot read the request, so the injection sails through."],["blk","Block","Port 23 is not on the allow list."],["bad","Allow","Just HTTPS to port 443 as far as it can tell."]],w:"A Layer 4 filter is only as clever as its ports. Anything hidden inside an allowed port gets in."},
+{n:"WAF",v:[["ok","Allow","A clean web request."],["blk","Block","It inspects HTTP content and recognises the injection pattern."],["na","Not its job","It only understands web traffic. A network firewall must handle this."],["na","Not its job","A WAF guards your web application from inbound attacks, not your users’ downloads."]],w:"A WAF is a specialist: superb for web apps, irrelevant for everything else."},
+{n:"NGFW",v:[["ok","Allow","Legitimate traffic."],["blk","Block","Deep packet inspection and its IPS recognise the attack."],["blk","Block","Not an allowed service."],["blk","Block","TLS inspection plus cloud threat intelligence flag the domain and the file."]],w:"An NGFW combines Layer 7 inspection, an IPS and threat intelligence, at network speed."},
+{n:"UTM",v:[["ok","Allow","Legitimate traffic."],["part","Maybe","Depends on whether its IPS module has a signature. A WAF is purpose-built for this."],["blk","Block","Not an allowed service."],["blk","Block","Malware inspection and URL/content filtering catch it."]],w:"A UTM bundles many services in one box, which is convenient but not always as deep or as fast as specialist devices."}];
+var b=document.getElementById("d3-fw-b"),t=document.getElementById("d3-fw-t"),w=document.getElementById("d3-fw-w");
+var col={ok:"c-green",bad:"c-red",blk:"c-green",na:"c-amber",part:"c-amber"};
+function show(k){var f=F[k],h="<tr><th>Packet</th><th>Verdict</th><th>Why</th></tr>";
+ P.forEach(function(p,i){var v=f.v[i];h+="<tr><td>"+p+"</td><td class='"+col[v[0]]+"'><b>"+(v[0]==="bad"?"&#10007; ":(v[0]==="blk"?"&#10003; ":""))+v[1]+"</b></td><td>"+v[2]+"</td></tr>";});
+ t.innerHTML=h;w.innerHTML="<b>"+f.n+".</b> "+f.w;Array.prototype.forEach.call(b.children,function(x,j){x.classList.toggle("on",j===k)});}
+F.forEach(function(f,i){var x=document.createElement("button");x.className="btn";x.type="button";x.textContent=f.n;x.onclick=function(){show(i)};b.appendChild(x);});show(0);})();</script>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. Forward vs reverse proxy.</b> Forward = serves <i>your users</i> going out. Reverse = shields <i>your servers</i> from people coming in.</p>
+<p><b>2. Jump server vs proxy.</b> A jump server is for <b>administrators</b> reaching a protected zone. A proxy is for <b>web requests</b> on behalf of clients.</p>
+<p><b>3. 802.1X vs sticky MAC.</b> 802.1X authenticates a user or device with RADIUS before it gets network access. Sticky MAC just remembers the first MAC address.</p>
+<p><b>4. WAF vs NGFW vs UTM.</b> WAF = web application attacks only. NGFW = deep, fast, Layer 7 firewall with IPS. UTM = many services in one box.</p>
+<p><b>5. Which EAP?</b> “Certificates on both sides” = EAP-TLS. “Mutual authentication, no client certificate” = PEAP.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"Administrators must reach servers in a high-security zone from a less-trusted zone through one hardened, logged entry point. Which device fits?","opts":["Jump server","Reverse proxy","Layer 4 load balancer","Passive sensor"],"a":0,"why":"A jump server is the monitored stepping stone into a protected zone. A reverse proxy shields servers from inbound web traffic instead."},
+{"q":"Which port-security technology forces a device to authenticate through a RADIUS server before the switch port passes its traffic?","opts":["Sticky MAC","802.1X","Disabling unused ports","VLAN tagging"],"a":1,"why":"802.1X is port-based network access control: supplicant, authenticator (switch) and authentication server (RADIUS). Sticky MAC only remembers an address."},
+{"q":"A Layer 4 firewall allows TCP 443, yet a web application is being hit by SQL injection over HTTPS. Which control understands that traffic?","opts":["A second Layer 4 firewall","An air gap","A web application firewall","A sticky-MAC switch"],"a":2,"why":"A WAF is a Layer 7 firewall that inspects HTTP content. A Layer 4 filter only sees the allowed port."}]'></div>
+
+<!-- ============================ 5. SECURE COMMUNICATION ============================ -->
+<h2 id="comms" data-toc="VPN, IPsec, TLS, SASE"><span class="num">5</span>Secure communication: VPNs, tunnels, TLS and the cloud edge</h2>
+<p class="sub">Objective 3.2 · Neil chapter 11 · Chapple chapter 12 · <i>Serious Cryptography</i> chapter 13</p>
+
+<p>The internet is a public street: anyone can stand on the corner and read the postcards. You have two choices. Write nothing sensitive on postcards, or put the postcard inside a sealed envelope. A <b>VPN</b> (virtual private network) does the second at network scale: it builds a private hallway through the public street. The technique is <b>tunnelling</b>: take the original packet, seal it, and carry it inside a new packet that crosses the untrusted network.</p>
+
+<h3>Ways in: VPNs and remote access</h3>
+<div class="tw"><table class="t"><tr><th>Option</th><th>What it is</th><th>Remember</th></tr>
+<tr><td><b>Remote-access VPN</b></td><td>A user’s device runs VPN software and connects over the internet to the company’s VPN server, which controls exactly who gets in</td><td>Cheap compared with private lines</td></tr>
+<tr><td><b>Site-to-site VPN</b></td><td>Two offices’ VPN devices stay connected permanently, so everything between the sites is protected</td><td>“Always on”</td></tr>
+<tr><td><b>IPsec / L2TP, TLS-based VPNs</b></td><td>The two families you need to know. L2TP/IPsec replaced the older PPTP. A browser-only (HTML5) VPN is simpler but less secure</td><td>PPTP is obsolete</td></tr>
+<tr><td><b>Full vs split tunnel</b></td><td>Full tunnel sends <i>all</i> of a user’s traffic through the company. Split tunnel sends only company traffic that way</td><td>Full = more control; split = less load</td></tr>
+<tr><td><b>SSH</b> (Secure Shell, port 22)</td><td>Encrypted remote command line. The secure replacement for <b>Telnet</b> (port 23, which sends passwords in clear text). Can use key pairs instead of passwords</td><td>The most versatile remote-admin tool</td></tr>
+<tr><td><b>RDP</b> (Remote Desktop Protocol, port 3389)</td><td>Microsoft’s remote desktop to Windows machines. It cannot manage routers or switches that run their own network OS</td><td>Windows only</td></tr>
+<tr><td><b>Jump server</b></td><td>The single hardened door for admins (section 4)</td><td>SSH or RDP into it, then onward</td></tr></table></div>
+
+<h3>IPsec: tunnels at the network layer</h3>
+<p>IPsec (Internet Protocol security) is a suite that protects traffic between two points. Three ideas fit together. <b>IKE</b> (Internet Key Exchange) first lets the two ends authenticate (certificates, Kerberos or pre-shared keys) and agree on a shared secret using <b>Diffie–Hellman</b> over UDP port 500. Then each packet is protected with either of two headers:</p>
+<ul>
+<li><b>AH</b> (Authentication Header): a hash that proves the packet is genuine and unaltered. <b>No encryption</b>, so anyone can read it.</li>
+<li><b>ESP</b> (Encapsulating Security Payload): <b>encrypts</b> the payload (with AES, for example) and can authenticate it too.</li>
+</ul>
+<p>And it works in two <b>modes</b>. See the difference by building the packet below.</p>
+<div class="widget"><div class="wt">&#128230; Inside an IPsec packet</div>
+<div class="row"><b style="min-width:72px">Mode</b><button class="btn on" id="d3-ip-tr" type="button">Transport</button><button class="btn" id="d3-ip-tu" type="button">Tunnel</button></div>
+<div class="row" style="margin-top:6px"><b style="min-width:72px">Protocol</b><button class="btn on" id="d3-ip-esp" type="button">ESP (encrypts)</button><button class="btn" id="d3-ip-ah" type="button">AH (authenticates only)</button></div>
+<div id="d3-ip-pk" style="margin:14px 0 6px"></div>
+<div class="why show" id="d3-ip-w"></div></div>
+<script>(function(){
+var mode="tr",pr="esp",pk=document.getElementById("d3-ip-pk"),w=document.getElementById("d3-ip-w");
+var B={tr:document.getElementById("d3-ip-tr"),tu:document.getElementById("d3-ip-tu"),esp:document.getElementById("d3-ip-esp"),ah:document.getElementById("d3-ip-ah")};
+function box(t,k){var c={r:"blue",i:"purple",e:"green"}[k];return '<span style="display:inline-block;padding:7px 10px;margin:3px 3px 3px 0;border-radius:8px;border:1.5px solid var(--'+c+');background:var(--'+c+'-bg);font-size:.86rem">'+t+'</span>';}
+function row(l,h){return '<div style="margin:8px 0"><div class="sub" style="margin:0 0 2px">'+l+'</div>'+h+'</div>';}
+function draw(){
+ var o=box("IP header A &rarr; B","r")+box("TCP header","r")+box("Data","r"),p;
+ if(mode==="tr"&&pr==="esp")p=box("IP header A &rarr; B","r")+box("ESP header","i")+box("&#128274; TCP header + Data","e")+box("ESP trailer + auth","i");
+ else if(mode==="tu"&&pr==="esp")p=box("NEW IP header gateway &rarr; gateway","r")+box("ESP header","i")+box("&#128274; original IP header + TCP + Data","e")+box("ESP trailer + auth","i");
+ else if(mode==="tr")p=box("IP header A &rarr; B","r")+box("AH header (integrity check)","i")+box("TCP header + Data (readable)","r");
+ else p=box("NEW IP header gateway &rarr; gateway","r")+box("AH header (integrity check)","i")+box("original IP header + TCP + Data (readable)","r");
+ pk.innerHTML=row("Original packet",o)+row((mode==="tr"?"Transport":"Tunnel")+" mode, "+pr.toUpperCase(),p)+'<div class="sub" style="margin:6px 0 0"><span class="c-blue"><b>blue</b></span> readable &nbsp; <span class="c-purple"><b>purple</b></span> added by IPsec &nbsp; <span class="c-green"><b>green</b></span> encrypted</div>';
+ var t=mode==="tr"?"<b>Transport mode</b> protects only the payload. The original IP header stays, so an eavesdropper still sees <i>who</i> talks to <i>whom</i>. Typical use: host to host.":"<b>Tunnel mode</b> wraps the <b>entire original packet</b>, addresses and all, in a new packet that runs gateway to gateway. It also hides the real addresses. Typical use: VPNs between sites, or a remote client to a VPN gateway.";
+ t+=pr==="esp"?" <b>ESP</b> hides the contents: an eavesdropper cannot read the data, and tampering is detected.":" <b>AH</b> only proves the packet is unaltered. The contents are <b>readable</b> by anyone on the path.";
+ w.innerHTML=t;B.tr.classList.toggle("on",mode==="tr");B.tu.classList.toggle("on",mode==="tu");B.esp.classList.toggle("on",pr==="esp");B.ah.classList.toggle("on",pr==="ah");}
+B.tr.onclick=function(){mode="tr";draw()};B.tu.onclick=function(){mode="tu";draw()};B.esp.onclick=function(){pr="esp";draw()};B.ah.onclick=function(){pr="ah";draw()};draw();})();</script>
+<div class="callout note"><b>A note on sources</b>
+<p><i>Serious Cryptography</i> is mostly about the algorithms inside these protocols. It does confirm that IPsec protects packets with the stronger <b>encrypt-then-MAC</b> order (inside VPN tunnels), that IKE handles the key setup, and that TLS also protects some VPNs. It does not walk through tunnel structure, so the packet pictures above come from standard networking knowledge. Neil’s mode table labels the modes differently (tunnel for remote users, “always-on” for site-to-site, transport for client-server). The exam-safe summary is the one in the widget: <b>tunnel wraps the whole packet; transport protects only the payload</b>.</p></div>
+
+<h3>TLS: how two strangers agree on a secret in public</h3>
+<p><b>TLS</b> (Transport Layer Security) puts the “S” in HTTPS (secure HTTP) and wraps many other protocols (email, some VPNs). It has to solve a puzzle you met on Day 1: how can a browser and a server that have never met agree on a secret key while an eavesdropper listens to everything? Three jobs, in order:</p>
+<ol>
+<li><b>Agree a key</b> that only the two of them know: an <b>ephemeral Diffie–Hellman</b> exchange. Each side makes a throw-away key pair for this one connection and swaps the <i>public</i> halves.</li>
+<li><b>Prove who the server is</b>: it sends a <b>certificate</b> (a public key signed by a certificate authority, CA, that the browser already trusts) and signs the exchange with its long-term private key.</li>
+<li><b>Encrypt the data</b> with the fast <b>symmetric</b> key both sides derived, using an authenticated cipher, so tampering is detected.</li>
+</ol>
+<p><i>Serious Cryptography</i> describes TLS as two protocols: the <b>handshake</b> (key agreement) and the <b>record</b> protocol (the packets that carry the data). The handshake starts with a <b>ClientHello</b> (supported ciphers plus a fresh Diffie–Hellman public key) and gets a <b>ServerHello</b> back (the chosen cipher, its own key share, the certificate, a signature and a MAC). TLS 1.3 does this in a <b>single round trip</b>; TLS 1.2 needed two. Run it yourself, with real cryptography.</p>
+<div class="widget"><div class="wt">&#128274; A real handshake, one step at a time</div>
+<p class="sub" style="margin-top:0">A simplified TLS 1.3 shape built with your browser’s Web Crypto: ephemeral P-256 Diffie–Hellman key shares, a signed certificate, HKDF and AES-GCM. Pick a story, then press <b>Next step</b>.</p>
+<div class="row"><button class="btn on" data-d3sc="honest" type="button">Honest server</button><button class="btn" data-d3sc="swap" type="button">Attacker swaps the key share</button><button class="btn" data-d3sc="cert" type="button">Fake certificate</button><button class="btn" data-d3sc="flip" type="button">Bit flipped in the data</button></div>
+<div class="row" style="margin-top:8px"><button class="btn pri" id="d3-tls-next" type="button">Next step &rarr;</button><button class="btn" id="d3-tls-reset" type="button">Restart</button><span class="pill" id="d3-tls-pill">Step 0 / 7</span></div>
+<div class="out" id="d3-tls-out" style="min-height:110px;white-space:pre-wrap">Press <b>Next step</b>.</div>
+<div class="why show" id="d3-tls-why"><b>The plan.</b> Seven steps: browser key share, server key share and certificate, check the certificate, check the signature, both derive the secret, encrypt the data, throw away the temporary keys.</div></div>
+<script>(function(){
+var out=document.getElementById("d3-tls-out"),why=document.getElementById("d3-tls-why"),pill=document.getElementById("d3-tls-pill");
+var scb=document.querySelectorAll("[data-d3sc]"),sc="honest",step=0,gen=0,busy=false,S=null,L=[];
+var enc=new TextEncoder(),hasC=!!(window.crypto&&window.crypto.subtle);
+var ECDSA={name:"ECDSA",namedCurve:"P-256"},ECDH={name:"ECDH",namedCurve:"P-256"},SIG={name:"ECDSA",hash:"SHA-256"};
+var WHY=["<b>The plan.</b> Seven steps: browser key share, server key share and certificate, check the certificate, check the signature, both derive the secret, encrypt the data, throw away the temporary keys.",
+"<b>Step 1.</b> The browser makes a <b>temporary (ephemeral)</b> key pair just for this connection and sends only the public half. The private half never leaves the browser.",
+"<b>Step 2.</b> The server also makes a temporary pair. It proves its identity by sending a <b>certificate</b> and by <b>signing both key shares</b> with its long-term private key.",
+"<b>Step 3.</b> The browser checks the certificate against the CAs in its trust store. This is the “who vouches for this server?” check.",
+"<b>Step 4.</b> The signature ties the server’s long-term key to <i>this exact exchange</i>. If an attacker changed a key share, the signature will not match.",
+"<b>Step 5.</b> Each side combines its own private key with the other’s public key. Diffie–Hellman guarantees both land on the same secret that never travelled.",
+"<b>Step 6.</b> A key-derivation function (HKDF) turns the secret into an AES key. AES-GCM <b>encrypts and authenticates</b>, so a changed bit is caught.",
+"<b>Step 7. Forward secrecy.</b> The temporary private keys are destroyed. The server’s long-term key only ever <i>signed</i>; it never produced the session key."];
+function hex(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return ("0"+x.toString(16)).slice(-2)}).join("");}
+function cat(a,b){a=new Uint8Array(a);b=new Uint8Array(b);var u=new Uint8Array(a.length+b.length);u.set(a,0);u.set(b,a.length);return u.buffer;}
+async function fp(b){return hex(await crypto.subtle.digest("SHA-256",b)).slice(0,12);}
+function draw(){out.innerHTML=L.length?L.join("\n"):"Press <b>Next step</b>.";pill.textContent="Step "+step+" / 7";why.innerHTML=WHY[Math.min(step,7)];}
+function reset(){gen++;step=0;S=null;L=[];busy=false;draw();}
+async function setup(){
+ var ca=await crypto.subtle.generateKey(ECDSA,false,["sign","verify"]),srv=await crypto.subtle.generateKey(ECDSA,false,["sign","verify"]),rogue=await crypto.subtle.generateKey(ECDSA,false,["sign","verify"]);
+ var srvPub=await crypto.subtle.exportKey("raw",srv.publicKey),body=cat(enc.encode("shop.example|"),srvPub);
+ var sig=await crypto.subtle.sign(SIG,(sc==="cert"?rogue:ca).privateKey,body);
+ return {ca:ca,srv:srv,srvPub:srvPub,body:body,certSig:sig,aborted:false};}
+async function run(n,Lx){
+ if(n===1){S.c=await crypto.subtle.generateKey(ECDH,false,["deriveBits"]);S.cPub=await crypto.subtle.exportKey("raw",S.c.publicKey);
+  Lx.push('<span class="hl">1. ClientHello</span>  browser &rarr; server\n   ciphers offered: AES-GCM, ChaCha20-Poly1305\n   ephemeral public key: '+hex(S.cPub).slice(0,28)+'&hellip;\n   (the private half stays inside the browser)');}
+ else if(n===2){S.s=await crypto.subtle.generateKey(ECDH,false,["deriveBits"]);S.sPub=await crypto.subtle.exportKey("raw",S.s.publicKey);
+  S.tsig=await crypto.subtle.sign(SIG,S.srv.privateKey,cat(S.cPub,S.sPub));S.rx=S.sPub;
+  var m='';if(sc==="swap"){S.m=await crypto.subtle.generateKey(ECDH,false,["deriveBits"]);S.rx=await crypto.subtle.exportKey("raw",S.m.publicKey);m='\n   <span class="bad">!! on the wire an attacker replaces the key share with her own</span>';}
+  Lx.push('<span class="hl">2. ServerHello</span>  server &rarr; browser\n   server key share: '+hex(S.sPub).slice(0,28)+'&hellip;\n   certificate: "shop.example" + long-term public key, signed by '+(sc==="cert"?'<span class="bad">a signer the browser does not know</span>':'a trusted CA')+'\n   signature over both key shares, made with the long-term private key'+m);}
+ else if(n===3){var okc=await crypto.subtle.verify(SIG,S.ca.publicKey,S.certSig,S.body);
+  if(okc)Lx.push('<span class="hl">3. Check certificate</span>\n   <span class="ok">signed by a CA in my trust store: accepted</span>');
+  else{S.aborted=true;Lx.push('<span class="hl">3. Check certificate</span>\n   <span class="bad">not signed by any CA I trust: ABORT</span>\n   A real browser shows a certificate warning here. Anyone can print a certificate, so only a trusted signer counts.');}}
+ else if(n===4){var vk=await crypto.subtle.importKey("raw",S.srvPub,ECDSA,true,["verify"]);var oks=await crypto.subtle.verify(SIG,vk,S.tsig,cat(S.cPub,S.rx));
+  if(oks)Lx.push('<span class="hl">4. Check signature</span>\n   <span class="ok">signature matches both key shares: the server really is shop.example</span>');
+  else{S.aborted=true;Lx.push('<span class="hl">4. Check signature</span>\n   <span class="bad">signature does not match the key share I received: ABORT</span>\n   The key share was changed in transit. The attacker cannot forge the server’s signature without its private key.');}}
+ else if(n===5){var sp=await crypto.subtle.importKey("raw",S.rx,ECDH,true,[]),cp=await crypto.subtle.importKey("raw",S.cPub,ECDH,true,[]);
+  S.secC=await crypto.subtle.deriveBits({name:"ECDH",public:sp},S.c.privateKey,256);S.secS=await crypto.subtle.deriveBits({name:"ECDH",public:cp},S.s.privateKey,256);
+  Lx.push('<span class="hl">5. Derive the shared secret</span>\n   browser computes: fingerprint '+await fp(S.secC)+'\n   server computes : fingerprint '+await fp(S.secS)+'\n   <span class="ok">identical, yet the secret was never sent</span>. An eavesdropper saw only the two public key shares.');}
+ else if(n===6){var kC=await dk(S.secC),kS=await dk(S.secS),iv=crypto.getRandomValues(new Uint8Array(12)),msg="GET /account  Cookie: session=7f3a9c";
+  var ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:iv},kC,enc.encode(msg)));if(sc==="flip")ct[2]^=1;
+  var l='<span class="hl">6. Encrypt the data</span>\n   session key fingerprints: '+await fp(await crypto.subtle.exportKey("raw",kC))+' / '+await fp(await crypto.subtle.exportKey("raw",kS))+'\n   on the wire: '+hex(ct).slice(0,44)+'&hellip;'+(sc==="flip"?'\n   <span class="bad">!! an attacker flips one bit in transit</span>':'');
+  try{var pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:iv},kS,ct);l+='\n   server decrypts: <span class="ok">"'+new TextDecoder().decode(pt)+'"</span>';}
+  catch(e){S.aborted=true;l+='\n   server: <span class="bad">authentication tag mismatch, record rejected, connection closed</span>\n   Encryption alone would not catch this. Authenticated encryption does.';}
+  Lx.push(l);}
+ else if(n===7){S.c=S.s=S.m=null;S.secC=S.secS=null;
+  Lx.push('<span class="hl">7. Forget the temporary keys</span>\n   both sides delete their ephemeral private keys and the secret.\n   <span class="ok">Suppose the traffic was recorded and the server’s long-term key is stolen next year.</span>\n   That key only ever <b>signed</b>. It cannot recreate this session key, so the recording stays unreadable: <b>forward secrecy</b>.');}}
+async function dk(sec){var h=await crypto.subtle.importKey("raw",sec,"HKDF",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt:new Uint8Array(32),info:enc.encode("d3 handshake demo")},h,{name:"AES-GCM",length:128},true,["encrypt","decrypt"]);}
+async function next(){
+ if(busy)return;if(!hasC){out.textContent="Web Crypto needs a secure page (https or localhost).";return;}
+ busy=true;var g=gen,Lx=L;
+ try{
+  if(!S){var s0=await setup();if(g!==gen)return;S=s0;}
+  if(g!==gen)return;
+  if(S.aborted||step>=7){if(!S.fin){S.fin=true;Lx.push('\n<span class="hl">Handshake finished.</span> Press Restart, or pick another story.');}}
+  else{step++;await run(step,Lx);}
+ }catch(e){Lx.push('<span class="bad">Error: '+e.message+'</span>');}
+ finally{if(g===gen){busy=false;draw();}}}
+document.getElementById("d3-tls-next").onclick=next;document.getElementById("d3-tls-reset").onclick=reset;
+Array.prototype.forEach.call(scb,function(b){b.onclick=function(){sc=b.getAttribute("data-d3sc");Array.prototype.forEach.call(scb,function(x){x.classList.toggle("on",x===b)});reset();};});
+draw();})();</script>
+
+<div class="callout story"><b>Story · 2011: the certificate authority that was hacked</b>
+<p>TLS trusts the <b>CA</b>: if a CA signs it, your browser believes it. <i>Serious Cryptography</i> reminds us what happens when that trust is abused. In 2011 an attacker broke into the network of the Dutch certificate authority <b>DigiNotar</b> and created fake certificates that looked like legitimate DigiNotar ones, which were then used for several Google services. With a stolen CA key, an attacker can impersonate <i>any</i> site in the domain and quietly read people’s logins. The honest handshake above cannot save you from that, which is why CAs guard their keys offline (Day 1) and why browsers can <b>revoke</b> trust in a CA.</p></div>
+<div class="callout story"><b>Story · the word hidden in a random number</b>
+<p>A <b>downgrade attack</b> tricks both sides into using an older, weaker TLS version. The attacker edits the browser’s ClientHello to say “I only speak an old version”, then exploits that version’s known flaws. TLS 1.3 fights back with a neat trick from the book: when a server is asked for an older version, it stamps fixed bytes (hex <code>44 4F 57 4E 47 52 44</code> followed by 01 for TLS 1.2 or 00 for TLS 1.1) into the 32-byte random value of its ServerHello. In ASCII those bytes spell <b>DOWNGRD</b>. A browser that really asked for TLS 1.3 but sees that stamp knows its message was tampered with. The attacker cannot remove the stamp, because that random value is covered by the server’s signature.</p></div>
+<p><b>Why TLS 1.3 is better than 1.2</b> (from the book): it drops weak or risky options (MD5, SHA-1, RC4, CBC mode, compression) and allows only <b>authenticated ciphers</b> (AES-GCM, AES-CCM, ChaCha20-Poly1305). It needs one round trip, and it has downgrade protection. <b>Who authenticates?</b> By default only the server does. A client proves itself later with a password or cookie, or with a client certificate, which is rare because it is awkward to manage. And the book adds an honest warning: TLS fails if the CA, the server or the client is compromised, or if the code has a bug (Heartbleed from Day 1 was exactly that). Forward secrecy also only holds if an implementation really erases old keys from memory.</p>
+
+<h3>SD-WAN and SASE: the modern edge</h3>
+<div class="grid2">
+<div class="card b-blue"><b class="c-blue">SD-WAN · software-defined wide area network</b><ul style="margin-bottom:0"><li>Links <b>branches, datacentres and cloud</b> over ordinary internet links, managed from one place</li><li>Steers each application over the best path, encrypts traffic, and works with firewalls</li><li>Commonly used to <b>replace expensive MPLS</b> (multiprotocol label switching, a costly private WAN service) circuits</li><li>It is <b>networking</b> first</li></ul></div>
+<div class="card b-purple"><b class="c-purple">SASE · secure access service edge</b><ul style="margin-bottom:0"><li>Packages <b>WAN networking plus cloud-delivered security</b>: firewall, IPS, content filtering, a CASB (cloud access security broker) and IAM (identity and access management), under a <b>zero-trust</b> model</li><li>Security follows the user wherever they connect from</li><li>Say it “sassy”: network + security, delivered from the cloud</li><li>It is <b>security + networking</b></li></ul></div></div>
+
+<h3>Choosing the right control</h3>
+<p>Neil sorts the selection into two groups, and the exam wants you to put each one in the right place. <b>Preventive</b> controls sit at the edge and stop bad things before they get in. <b>Detective</b> controls sit inside and tell you if someone slipped through. A sound design has both, in layers (defence in depth), chosen against the risk and the cost.</p>
+<div class="tw"><table class="t"><tr><th>The need</th><th>Choose</th><th>Type</th></tr>
+<tr><td>Block unwanted traffic at the perimeter</td><td>Firewall, ACL, IPS</td><td>Preventive</td></tr>
+<tr><td>Protect data crossing the internet</td><td>TLS, IPsec VPN</td><td>Preventive</td></tr>
+<tr><td>Safe admin access into a protected zone</td><td>Jump server + SSH + MFA</td><td>Preventive</td></tr>
+<tr><td>Stop an unauthorised laptop joining the LAN</td><td>802.1X</td><td>Preventive</td></tr>
+<tr><td>Notice an intruder already inside</td><td>IDS, SIEM, log analysers (alerting the security operations centre, SOC)</td><td>Detective</td></tr>
+<tr><td>Give branches and roaming staff the same policy</td><td>SD-WAN or SASE</td><td>Architecture</td></tr></table></div>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. AH vs ESP.</b> AH = integrity and authentication, no encryption. ESP = encryption (plus authentication). “Confidentiality” in the stem means ESP.</p>
+<p><b>2. Tunnel vs transport.</b> Tunnel wraps the whole original packet (gateway to gateway, VPNs). Transport protects just the payload (host to host).</p>
+<p><b>3. SSH vs Telnet vs RDP.</b> Telnet = clear text, retire it. SSH = secure command line, port 22. RDP = Windows desktop.</p>
+<p><b>4. TLS authenticates the <i>server</i>.</b> The certificate chain and the signature do that. The Diffie–Hellman exchange is what creates the shared key and gives forward secrecy.</p>
+<p><b>5. SD-WAN vs SASE.</b> “Replace MPLS, manage branch links” = SD-WAN. “Security tools such as CASB and zero trust bundled with the network, wherever the user is” = SASE.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"Which IPsec component encrypts the packet payload?","opts":["AH","ESP","IKE","L2TP"],"a":1,"why":"ESP provides encryption (and optionally authentication). AH only proves integrity and origin, and IKE sets up the keys."},
+{"q":"During a TLS handshake, how does the browser decide that the public key really belongs to the website?","opts":["The server’s IP address matches DNS","The key is long enough","It is sent over UDP port 500","The certificate is signed by a CA in the browser’s trust store"],"a":3,"why":"A certificate binds a public key to a domain name and is signed by a CA the browser already trusts. A forged or unknown signer triggers a warning."},
+{"q":"A company wants to replace expensive private circuits between branches with ordinary internet links that are managed centrally and encrypted. Which technology fits best?","opts":["SASE","SD-WAN","Reverse proxy","Sticky MAC"],"a":1,"why":"SD-WAN links dispersed sites over commodity connections under central control. SASE adds a bundle of cloud security services on top."}]'></div>
+
+<!-- ============================ 6. DATA PROTECTION ============================ -->
+<h2 id="data" data-toc="Data protection"><span class="num">6</span>Protecting the data itself</h2>
+<p class="sub">Objective 3.3 · Neil chapter 12 · Chapple chapters 11 and 12</p>
+
+<p>Firewalls and zones guard the building. This section is about the <b>safe inside it</b>. The same three questions apply to every piece of data: <b>what kind is it</b>, <b>how sensitive is it</b>, and <b>where is it right now</b>? The answers decide which protection to use.</p>
+
+<h3>What kind of data? (types)</h3>
+<div class="tw"><table class="t"><tr><th>Type</th><th>What it is</th><th>Examples and notes</th></tr>
+<tr><td><b>Regulated</b></td><td>Data governed by a specific law</td><td><b>PII</b> (personally identifiable: ID numbers, biometrics, phone, email), <b>PHI</b> (health records), customer and government data. Laws: <b>GDPR</b> (General Data Protection Regulation, EU personal data), <b>HIPAA</b> (Health Insurance Portability and Accountability Act, US health), <b>CCPA</b> (California Consumer Privacy Act), <b>SOX</b> (Sarbanes–Oxley, US public-company finance), <b>GLBA</b> (Gramm–Leach–Bliley, US financial institutions)</td></tr>
+<tr><td><b>Trade secret</b></td><td>Confidential business information that gives a competitive edge</td><td>A secret recipe. Protected by non-disclosure agreements (NDAs) plus access limits and monitoring</td></tr>
+<tr><td><b>Intellectual property</b></td><td>Creations of the mind</td><td>Patents, copyrights, trademarks</td></tr>
+<tr><td><b>Legal information</b></td><td>Data about legal matters</td><td>Court cases, contracts, a will; attorney–client privilege</td></tr>
+<tr><td><b>Financial information</b></td><td>Data about money</td><td>Bank accounts, card details, transaction and mortgage records</td></tr>
+<tr><td><b>Human-readable</b></td><td>People can read it directly</td><td>Text, images, audio</td></tr>
+<tr><td><b>Non-human-readable</b></td><td>Needs a tool to interpret it</td><td>Binary, machine code, packet captures (PCAP files), encrypted data</td></tr></table></div>
+
+<div class="widget"><div class="wt">&#128193; Name the data type</div>
+<p class="sub" style="margin-top:0">Seven items. Pick the <b>most specific</b> type, the way the exam does.</p>
+<div id="d3-dt-q" style="font-weight:600;margin:8px 0"></div><div id="d3-dt-o" class="row"></div>
+<div id="d3-dt-w" class="why"></div><div class="row" style="margin-top:8px;justify-content:space-between"><span id="d3-dt-s" class="pill">0 / 0</span><button class="btn" id="d3-dt-n" type="button">Next item &rarr;</button></div></div>
+<script>(function(){
+var T=["Regulated","Trade secret","Intellectual property","Legal information","Financial information","Non-human-readable"];
+var Q=[["A company’s portfolio of patents, copyrights and trademarks.","Intellectual property","Creations of the mind with legal protection are intellectual property."],
+["A mortgage lender’s customer account details and transaction records.","Financial information","Data about money and transactions is financial information (it may also be regulated, but this is the most specific fit)."],
+["A draft will leaving an estate to an animal charity.","Legal information","Wills, contracts and court matters are legal information."],
+["A customer table of names, e-mail addresses and national ID numbers covered by GDPR.","Regulated","PII governed by a specific privacy law is regulated data."],
+["The secret blend of herbs behind a restaurant chain’s signature sauce.","Trade secret","Confidential information that gives a competitive edge, protected by secrecy."],
+["A saved Wireshark capture (PCAP file) of network traffic.","Non-human-readable","It is binary data that needs a tool to interpret, so it is non-human-readable."],
+["Patients’ test results and treatment history held by a clinic.","Regulated","Health information is PHI, regulated under laws such as HIPAA."]];
+var qi=-1,ok=0,n=0,done=false,q=document.getElementById("d3-dt-q"),o=document.getElementById("d3-dt-o"),w=document.getElementById("d3-dt-w"),s=document.getElementById("d3-dt-s"),nx=document.getElementById("d3-dt-n");
+function show(){qi=(qi+1)%Q.length;done=false;q.textContent=Q[qi][0];o.innerHTML="";w.className="why";
+ T.forEach(function(t){var b=document.createElement("button");b.className="btn";b.type="button";b.textContent=t;b.onclick=function(){if(done)return;done=true;n++;if(t===Q[qi][1]){ok++;b.classList.add("on");}else{b.style.borderColor="var(--red)";b.style.color="var(--red)";}
+  w.innerHTML="<b>"+Q[qi][1]+".</b> "+Q[qi][2];w.className="why show";s.textContent=ok+" / "+n;};o.appendChild(b);});}
+nx.onclick=show;show();})();</script>
+
+<h3>How sensitive is it? (classification)</h3>
+<p>Classification is the label that tells people and tools how to handle a file. Without it, no one knows what to protect most, which is why a DLP (data loss prevention) tool cannot be rolled out until data is classified first. The labels differ between organisations, so learn the <b>idea behind each</b>.</p>
+<div class="tw"><table class="t"><tr><th>Label</th><th>Idea</th><th>Example</th></tr>
+<tr><td><b>Public</b></td><td>Anyone may see it</td><td>Brochures, yesterday’s press release</td></tr>
+<tr><td><b>Private</b></td><td>Personal data an individual would not disclose; kept within a restricted circle</td><td>An employee’s home address</td></tr>
+<tr><td><b>Sensitive</b></td><td>Exposure could harm people or the organisation</td><td>Personal, financial or confidential details</td></tr>
+<tr><td><b>Confidential</b></td><td>Disclosure would damage the company. Needs authorisation and often has legal protection</td><td>R&amp;D results, legal advice</td></tr>
+<tr><td><b>Restricted</b></td><td>Limited to specific authorised people, with extra legal, regulatory or policy conditions on use</td><td>Data covered by a regulation and a need-to-know list</td></tr>
+<tr><td><b>Critical</b></td><td>The organisation cannot function without it; loss or corruption stops operations</td><td>Backups, encryption keys</td></tr></table></div>
+<p>Governments use their own ladder: <b>top secret → secret → confidential → unclassified</b>. Companies commonly use confidential/proprietary → private → sensitive → public. The higher the label, the larger the damage if it leaks, and the stronger the controls.</p>
+
+<h3>Where is it right now? (data states)</h3>
+<p>Data is in one of three states, and each needs a different shield. A card payment travels through all of them. <b>Click each stop.</b></p>
+<figure class="svgbox"><svg id="d3-stsvg" viewBox="0 0 760 232" role="img" aria-label="A card number moving through a browser, the internet, server memory, a database and a cloud backup, with its data state at each stop">
+  <defs><marker id="ar-d3-4" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <g data-click="s1"><rect x="8" y="40" width="126" height="86" rx="12" class="sv-purple"/><text x="71" y="72" text-anchor="middle" class="md b">Customer’s</text><text x="71" y="90" text-anchor="middle" class="md b">browser</text><text x="71" y="112" text-anchor="middle" class="sm b t-purple">IN USE</text></g>
+  <g data-click="s2"><rect x="158" y="40" width="126" height="86" rx="12" class="sv-amber"/><text x="221" y="72" text-anchor="middle" class="md b">Across the</text><text x="221" y="90" text-anchor="middle" class="md b">internet</text><text x="221" y="112" text-anchor="middle" class="sm b t-amber">IN TRANSIT</text></g>
+  <g data-click="s3"><rect x="308" y="40" width="126" height="86" rx="12" class="sv-purple"/><text x="371" y="72" text-anchor="middle" class="md b">Server</text><text x="371" y="90" text-anchor="middle" class="md b">memory (RAM)</text><text x="371" y="112" text-anchor="middle" class="sm b t-purple">IN USE</text></g>
+  <g data-click="s4"><rect x="458" y="40" width="126" height="86" rx="12" class="sv-blue"/><text x="521" y="72" text-anchor="middle" class="md b">Database</text><text x="521" y="90" text-anchor="middle" class="md b">on disk</text><text x="521" y="112" text-anchor="middle" class="sm b t-blue">AT REST</text></g>
+  <g data-click="s5"><rect x="608" y="40" width="144" height="86" rx="12" class="sv-blue"/><text x="680" y="72" text-anchor="middle" class="md b">Backup in</text><text x="680" y="90" text-anchor="middle" class="md b">the cloud</text><text x="680" y="112" text-anchor="middle" class="sm b t-blue">AT REST</text></g>
+  <line class="ln" x1="136" y1="83" x2="156" y2="83" marker-end="url(#ar-d3-4)"/><line class="ln" x1="286" y1="83" x2="306" y2="83" marker-end="url(#ar-d3-4)"/><line class="ln" x1="436" y1="83" x2="456" y2="83" marker-end="url(#ar-d3-4)"/><line class="ln" x1="586" y1="83" x2="606" y2="83" marker-end="url(#ar-d3-4)"/>
+  <text x="380" y="26" text-anchor="middle" class="md b">One card number, five stops</text>
+  <rect x="150" y="162" width="14" height="14" rx="3" class="sv-blue"/><text x="170" y="174" class="sm">at rest: stored on a disk</text>
+  <rect x="330" y="162" width="14" height="14" rx="3" class="sv-amber"/><text x="350" y="174" class="sm">in transit: moving over a network</text>
+  <rect x="560" y="162" width="14" height="14" rx="3" class="sv-purple"/><text x="580" y="174" class="sm">in use: being processed in RAM</text>
+  <text x="380" y="214" text-anchor="middle" class="sm m">tap any box</text>
+</svg><figcaption class="cap">A state is about where the data <i>is</i>, not what it is. The same card number is in use, in transit and at rest within a second or two.</figcaption></figure>
+<div id="d3-st-info" class="callout note"><b>Click a stop</b><p>Tap any box in the diagram to see its state and the protection that fits.</p></div>
+<script>(function(){
+var D={s1:["Customer’s browser · data in use","The number sits in RAM while the page uses it. Protect the endpoint: patched OS, endpoint protection, a locked screen. (If a machine crashes, the contents of RAM can be written to a dump file, so protect those too.)"],
+s2:["Across the internet · data in transit","On the wire, anyone on the path could read it. Protect it with <b>TLS (HTTPS)</b> for web traffic, or an <b>IPsec/TLS VPN</b> between networks. You built the TLS handshake in section 5."],
+s3:["Server memory · data in use","The server must hold the number unencrypted in RAM to process it. Protect with a hardened host, least privilege and patching. This is exactly where Day 1’s Heartbleed read secrets from, and the TLS book adds that keys should be erased from memory once finished."],
+s4:["Database on disk · data at rest","Stored data is protected by <b>encryption</b> (full-disk, database or field level), <b>permission restrictions</b>, and <b>tokenisation</b> so the real card number is not in this database at all."],
+s5:["Backup in the cloud · data at rest","Backups are data at rest too. <b>Encrypt them</b>, guard the key (section 7), restrict who can read them, and check <b>where</b> the provider stores them (data sovereignty, below)."]};
+Array.prototype.forEach.call(document.querySelectorAll("#d3-stsvg [data-click]"),function(g){g.addEventListener("click",function(){var d=D[g.getAttribute("data-click")];document.getElementById("d3-st-info").innerHTML="<b>"+d[0]+"</b><p>"+d[1]+"</p>";});});})();</script>
+
+<h3>Where in the world? (sovereignty, geolocation, geographic limits)</h3>
+<div class="tw"><table class="t"><tr><th>Term</th><th>Plain meaning</th><th>Example</th></tr>
+<tr><td><b>Data sovereignty</b></td><td>Data is subject to the <b>laws of the country</b> where it is created, stored or processed. It limits where you can put backups and hot sites</td><td>A US firm holding EU customers’ data in Japanese datacentres must consider all three legal regimes</td></tr>
+<tr><td><b>Geolocation</b></td><td>Working out the <b>physical location</b> of a request or device (GPS, Wi-Fi, IP address)</td><td>A bank notices a login from a country the customer is not in</td></tr>
+<tr><td><b>Geographic restrictions</b></td><td>A <b>control</b> that allows or blocks access based on location (geofencing uses geolocation)</td><td>Factory tablets that stop working outside the plant</td></tr></table></div>
+
+<h3>Eight ways to protect data</h3>
+<div class="tw"><table class="t"><tr><th>Method</th><th>What it does</th><th>Get the original back?</th></tr>
+<tr><td><b>Encryption</b></td><td>Turns plaintext into ciphertext with a key</td><td>Yes, with the key</td></tr>
+<tr><td><b>Hashing</b></td><td>One-way, fixed-length fingerprint. Used for password storage and integrity checks</td><td>No</td></tr>
+<tr><td><b>Masking</b></td><td>Hides part of a value but keeps its format: <code>XXX-XX-X789</code></td><td>Not from the masked copy</td></tr>
+<tr><td><b>Tokenisation</b></td><td>Swaps the value for a random <b>token</b>; the real value sits in a protected <b>vault</b>. Common in card payments</td><td>Only through the vault</td></tr>
+<tr><td><b>Obfuscation</b></td><td>Makes data or code deliberately confusing (XOR, ROT13). <b>Not real security</b></td><td>Easily, by anyone who knows the trick</td></tr>
+<tr><td><b>Segmentation</b></td><td>Isolates data or systems so a breach cannot spread</td><td>n/a</td></tr>
+<tr><td><b>Permission restrictions</b></td><td>Control who can read or change data, by role and privilege</td><td>n/a</td></tr>
+<tr><td><b>Geographic restrictions</b></td><td>Limit access to certain regions (good for compliance, awkward for remote work)</td><td>n/a</td></tr></table></div>
+
+<div class="widget"><div class="wt">&#127922; One value, five treatments</div>
+<p class="sub" style="margin-top:0">Type anything. See what each method does to it, and whether anyone could get it back.</p>
+<input type="text" id="d3-fv-in" value="4111 1111 1111 1111" style="width:100%" aria-label="Value to protect">
+<div class="tw"><table class="t" style="margin-top:10px"><tr><th>Method</th><th>Result</th><th>Original back?</th></tr>
+<tr><td><b>Masking</b></td><td><code id="d3-fv-m"></code></td><td>No (the masked copy lacks the digits)</td></tr>
+<tr><td><b>Tokenisation</b></td><td><code id="d3-fv-t"></code></td><td>Only via the vault: <span id="d3-fv-v"></span></td></tr>
+<tr><td><b>Hashing</b> (SHA-256)</td><td><code id="d3-fv-h"></code></td><td>No. Same input always gives the same hash</td></tr>
+<tr><td><b>Encryption</b> (AES-GCM)</td><td><code id="d3-fv-e"></code></td><td>Yes, but only with the key</td></tr>
+<tr><td><b>Obfuscation</b> (XOR 0x5A)</td><td><code id="d3-fv-o"></code></td><td>Yes, by anyone who spots the pattern: it is not secure</td></tr></table></div></div>
+<script>(function(){
+var inp=document.getElementById("d3-fv-in"),vault={},key=null,enc=new TextEncoder(),hasC=!!(window.crypto&&window.crypto.subtle);
+function $(i){return document.getElementById("d3-fv-"+i)}
+function hex(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return ("0"+x.toString(16)).slice(-2)}).join("");}
+function rnd(){var a=new Uint8Array(6);crypto.getRandomValues(a);return "tok_"+hex(a);}
+async function go(){var v=inp.value;
+ var keep=v.replace(/[^0-9A-Za-z]/g,"").length-4,seen=0;$("m").textContent=v.replace(/[0-9A-Za-z]/g,function(c){return seen++<keep?"X":c;});
+ if(!vault[v])vault[v]=hasC?rnd():"tok_000000000000";$("t").textContent=vault[v];$("v").textContent=vault[v]+" ⇒ locked-away original";
+ var o=[];for(var i=0;i<v.length&&i<18;i++)o.push(("0"+(v.charCodeAt(i)^90).toString(16)).slice(-2));$("o").textContent=o.join(" ")+(v.length>18?" …":"");
+ if(!hasC){$("h").textContent="(needs a secure page)";$("e").textContent="(needs a secure page)";return;}
+ $("h").textContent=hex(await crypto.subtle.digest("SHA-256",enc.encode(v))).slice(0,32)+"…";
+ if(!key)key=await crypto.subtle.generateKey({name:"AES-GCM",length:128},false,["encrypt"]);
+ var iv=crypto.getRandomValues(new Uint8Array(12));$("e").textContent=hex(await crypto.subtle.encrypt({name:"AES-GCM",iv:iv},key,enc.encode(v))).slice(0,32)+"…";}
+inp.addEventListener("input",function(){go().catch(function(){})});go().catch(function(){});})();</script>
+
+<div class="widget"><div class="wt">&#127919; Which method?</div>
+<p class="sub" style="margin-top:0">Eight scenarios, eight methods.</p>
+<div id="d3-mm-q" style="font-weight:600;margin:8px 0"></div><div id="d3-mm-o" class="row"></div>
+<div id="d3-mm-w" class="why"></div><div class="row" style="margin-top:8px;justify-content:space-between"><span id="d3-mm-s" class="pill">0 / 0</span><button class="btn" id="d3-mm-n" type="button">Next scenario &rarr;</button></div></div>
+<script>(function(){
+var T=["Encryption","Hashing","Masking","Tokenisation","Obfuscation","Segmentation","Permission restrictions","Geographic restrictions"];
+var Q=[["A call-centre screen must show an agent only the last four digits of a card number, in the usual layout.","Masking","Masking hides part of the value and preserves the format."],
+["A payment system must keep real card numbers out of its own database. It stores random stand-ins, and the real numbers live in a locked vault.","Tokenisation","Random tokens replace the data; the vault holds the real values."],
+["A web app stores passwords so that even its admins cannot read them. Logins compare fingerprints.","Hashing","A one-way fingerprint cannot be reversed, which is what you want for stored passwords."],
+["A laptop holding customer files might be stolen. Without the key, the disk must be unreadable.","Encryption","Encryption turns data into ciphertext that needs the key."],
+["A software firm scrambles its source code so competitors cannot easily follow it.","Obfuscation","Making code deliberately hard to understand is obfuscation. It slows people down but is not real secrecy."],
+["Databases, file servers and workstations are put in separate zones so one breach cannot spread.","Segmentation","Isolating data and systems limits lateral movement."],
+["Only the HR group can open the salary spreadsheet. Everyone else sees ‘access denied’.","Permission restrictions","Role-based access decides who can read or modify data."],
+["A sales rep’s access to the customer database only works while the device is inside approved countries.","Geographic restrictions","Allowing or blocking access based on location is a geographic restriction."]];
+var qi=-1,ok=0,n=0,done=false,q=document.getElementById("d3-mm-q"),o=document.getElementById("d3-mm-o"),w=document.getElementById("d3-mm-w"),s=document.getElementById("d3-mm-s"),nx=document.getElementById("d3-mm-n");
+function show(){qi=(qi+1)%Q.length;done=false;q.textContent=Q[qi][0];o.innerHTML="";w.className="why";
+ T.forEach(function(t){var b=document.createElement("button");b.className="btn";b.type="button";b.textContent=t;b.onclick=function(){if(done)return;done=true;n++;if(t===Q[qi][1]){ok++;b.classList.add("on");}else{b.style.borderColor="var(--red)";b.style.color="var(--red)";}
+  w.innerHTML="<b>"+Q[qi][1]+".</b> "+Q[qi][2];w.className="why show";s.textContent=ok+" / "+n;};o.appendChild(b);});}
+nx.onclick=show;show();})();</script>
+
+<div class="callout note"><b>ROT13 and XOR, the exam’s two obfuscation examples</b>
+<p><b>ROT13</b> is Day 1’s Caesar cipher with the shift fixed at 13. Because the alphabet has 26 letters, running it <i>twice</i> returns the original (TIME FOR TEA becomes GVZR SBE GRN, and back again). <b>XOR</b> compares bits: same gives 0, different gives 1, and XOR-ing with the same value twice also restores the original. Both are reversible by anyone who knows the trick, which is why they count as obfuscation, not encryption.</p></div>
+<div class="callout mnemonic"><b>Mnemonic · four verbs</b><p><b>Mask hides</b> (some of it, same shape) · <b>Token swaps</b> (for a random stand-in) · <b>Hash fingerprints</b> (one-way) · <b>Encrypt locks</b> (needs a key). And the three states: <b>Rest = disk, Transit = wire, Use = RAM</b>.</p></div>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. Masking vs tokenisation.</b> Masking blanks part of the value in place. Tokenisation replaces the whole value with a random token and keeps the original in a vault.</p>
+<p><b>2. Hashing is not for data you need back.</b> A hashed backup cannot be restored. Use <b>encryption</b> for stored data you must read again, and hashing for passwords and integrity.</p>
+<p><b>3. Obfuscation is not encryption.</b> If reversing needs no key, it is obfuscation.</p>
+<p><b>4. Sovereignty vs geolocation.</b> Sovereignty = whose <i>laws</i> apply to where data lives. Geolocation = where a <i>device or request</i> is.</p>
+<p><b>5. Match state to shield.</b> At rest → disk or database encryption. In transit → TLS or a VPN. In use → host hardening, access control, protected memory.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A company moves customer data to a cloud region in another country to cut cost, and its lawyers object because local law now applies to that data. Which concept are they raising?","opts":["Geolocation","Data sovereignty","Obfuscation","Segmentation"],"a":1,"why":"Data sovereignty means data is subject to the laws of the country where it is stored or processed. Geolocation only identifies where a device or request is."},
+{"q":"A web shop wants its database to hold stand-in values instead of real card numbers, with the real numbers in a separate protected vault. Which method is this?","opts":["Hashing","Masking","Tokenisation","Obfuscation"],"a":2,"why":"Replacing a value with a random token and keeping the original in a vault is tokenisation. Masking would leave part of the real value visible."},
+{"q":"Which protection best fits data in transit between a browser and a web server?","opts":["Full-disk encryption","A hash of the file","Data masking","TLS"],"a":3,"why":"TLS (HTTPS) protects data while it moves across the network. Full-disk encryption is for data at rest."}]'></div>
+
+<!-- ============================ 7. RESILIENCE AND RECOVERY ============================ -->
+<h2 id="resilience" data-toc="Resilience &amp; recovery"><span class="num">7</span>Resilience and recovery: when it breaks anyway</h2>
+<p class="sub">Objective 3.4 · Neil chapter 13 · Chapple chapter 9</p>
+
+<p>Everything so far lowers the chance of a bad day. This section is about the day itself. A good design answers two questions in advance: <b>how much data can we afford to lose</b>, and <b>how long can we afford to be down</b>? Those two answers decide how often you back up, what kind of backup site you rent and how much you spend.</p>
+
+<h3>Four numbers in plain language</h3>
+<div class="grid2">
+<div class="card b-red"><b class="c-red">RPO · Recovery Point Objective</b><p style="margin:.3em 0 0">How much <b>data</b> you can lose, measured as <b>time</b>. It points <i>backwards</i> to the last good copy. An RPO of 3 hours means you must back up (or replicate) at least every 3 hours. <b>Drives backup frequency.</b></p></div>
+<div class="card b-amber"><b class="c-amber">RTO · Recovery Time Objective</b><p style="margin:.3em 0 0">How long the business can be <b>down</b> before the damage is unacceptable. It points <i>forwards</i> to the moment service is back. An RTO of 4 hours rules out a cold site. <b>Drives site choice and failover design.</b></p></div>
+<div class="card b-blue"><b class="c-blue">MTTR · Mean Time To Repair</b><p style="margin:.3em 0 0">The <b>average time to fix</b> a failed system and get it working again. A car breaks down at 2 p.m. and is mended by 4 p.m.: two hours. <b>Shorter is better.</b></p></div>
+<div class="card b-green"><b class="c-green">MTBF · Mean Time Between Failures</b><p style="margin:.3em 0 0">The <b>average time a system runs</b> before it fails: a measure of reliability. A car that breaks four times in eight days has an MTBF of two days: poor. <b>Longer is better.</b></p></div></div>
+<p>They fit together: availability is roughly <b>MTBF ÷ (MTBF + MTTR)</b>. Fewer failures and faster repairs both push it towards 100%.</p>
+
+<div class="widget"><div class="wt">&#9200; RPO and RTO: draw your own disaster</div>
+<p class="sub" style="margin-top:0">Choose how you protect the data and where you would recover. Slide the disaster along the backup cycle. The numbers for each site are <b>illustrative</b>, for reasoning only.</p>
+<div class="grid2" style="gap:10px">
+<div><label class="sub" for="d3-rr-f">Data protection</label><select id="d3-rr-f" style="width:100%"><option value="0">Continuous replication</option><option value="1">Backup every hour</option><option value="4">Backup every 4 hours</option><option value="12">Backup every 12 hours</option><option value="24" selected>Backup daily</option><option value="168">Backup weekly</option></select></div>
+<div><label class="sub" for="d3-rr-s">Recovery site</label><select id="d3-rr-s" style="width:100%"><option value="0.25">Hot site (about 15 min)</option><option value="12" selected>Warm site (about 12 hours)</option><option value="120">Cold site (about 5 days)</option></select></div>
+<div><label class="sub" for="d3-rr-rp">Business RPO (max data loss)</label><select id="d3-rr-rp" style="width:100%"><option value="0.25">15 minutes</option><option value="1">1 hour</option><option value="4">4 hours</option><option value="24" selected>24 hours</option></select></div>
+<div><label class="sub" for="d3-rr-rt">Business RTO (max downtime)</label><select id="d3-rr-rt" style="width:100%"><option value="1">1 hour</option><option value="8" selected>8 hours</option><option value="48">48 hours</option><option value="168">7 days</option></select></div></div>
+<div class="row" style="margin:10px 0 4px"><label for="d3-rr-t">The disaster hits <b id="d3-rr-tv">80%</b> of the way through the backup cycle</label><input type="range" id="d3-rr-t" min="0" max="100" value="80" style="flex:1;min-width:160px"></div>
+<div class="sub" style="margin:8px 0 2px">&#9664; last good backup &nbsp;&middot;&middot;&middot;&middot;&nbsp; &#9889; disaster &nbsp;&middot;&middot;&middot;&middot;&nbsp; service restored &#9654;</div>
+<div id="d3-rr-bar"></div>
+<div id="d3-rr-v" class="why show" style="margin-top:10px"></div></div>
+<script>(function(){
+var F=document.getElementById("d3-rr-f"),S=document.getElementById("d3-rr-s"),RP=document.getElementById("d3-rr-rp"),RT=document.getElementById("d3-rr-rt"),T=document.getElementById("d3-rr-t"),tv=document.getElementById("d3-rr-tv"),bar=document.getElementById("d3-rr-bar"),v=document.getElementById("d3-rr-v");
+function fmt(h){if(h<=0)return "almost nothing";if(h<1)return Math.round(h*60)+" min";if(h<48)return (Math.round(h*10)/10)+" h";return (Math.round(h/24*10)/10)+" days";}
+function seg(c,flex,t){return '<div style="flex:'+flex+' 1 0;min-width:'+(flex>0?"96px":"0")+';padding:12px 10px;background:var(--'+c+'-bg);color:var(--'+c+');border-right:2px solid var(--card);text-align:center;font-weight:700;font-size:.86rem">'+t+'</div>';}
+function draw(){var iv=+F.value,dn=+S.value,rp=+RP.value,rt=+RT.value,fr=+T.value/100,loss=iv*fr;tv.textContent=Math.round(fr*100)+"%";
+ var tot=(loss+dn)||1;bar.innerHTML='<div style="display:flex;border-radius:12px;overflow:hidden;border:1.5px solid var(--line-strong)">'+(loss>0?seg("red",Math.max(loss/tot,.12),"DATA LOST<br>"+fmt(loss)):"")+seg("amber",Math.max(dn/tot,.12),"DOWNTIME<br>"+fmt(dn))+seg("green",.12,"BACK<br>ONLINE")+'</div>';
+ var a=iv<=rp,b=dn<=rt;
+ v.innerHTML='<b>RPO check:</b> the <i>worst case</i> loss is one full backup interval ('+fmt(iv)+') against a target of '+fmt(rp)+': <b class="'+(a?"c-green":"c-red")+'">'+(a?"PASS":"FAIL")+'</b>.<br><b>RTO check:</b> this site needs about '+fmt(dn)+' against a target of '+fmt(rt)+': <b class="'+(b?"c-green":"c-red")+'">'+(b?"PASS":"FAIL")+'</b>.<br>'+(a&&b?"Both targets are met. Now ask whether you are overspending.":(!a&&!b?"Back up or replicate more often <i>and</i> choose a hotter site.":(!a?"To meet the RPO, back up more often or use replication.":"To meet the RTO, move to a hotter site.")));}
+[F,S,RP,RT].forEach(function(e){e.onchange=draw});T.oninput=draw;draw();})();</script>
+
+<h3>Recovery sites: hot, warm, cold</h3>
+<p>A disaster recovery site is the place you move to when the main one is gone. Think of a spare restaurant kitchen. A <b>hot</b> one is fully staffed with the stoves on and today’s ingredients. A <b>warm</b> one has the stoves installed but yesterday’s ingredients. A <b>cold</b> one is an empty room with a gas connection.</p>
+<figure class="svgbox"><svg viewBox="0 0 760 300" role="img" aria-label="Cost versus recovery time for hot, warm and cold sites">
+  <defs><marker id="ar-d3-5" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <line class="ln" x1="70" y1="258" x2="745" y2="258" marker-end="url(#ar-d3-5)"/><line class="ln" x1="70" y1="258" x2="70" y2="24" marker-end="url(#ar-d3-5)"/>
+  <text x="76" y="20" class="sm m">cost to keep ready</text><text x="560" y="288" class="sm m">time needed to recover</text>
+  <path class="ln dash" d="M140 74 C230 74 270 140 350 140 S 530 214 620 214"/>
+  <g data-click="hot"><circle cx="140" cy="74" r="38" class="sv-red"/><text x="140" y="72" text-anchor="middle" class="md b">Hot</text><text x="140" y="90" text-anchor="middle" class="sm">minutes</text></g>
+  <g data-click="warm"><circle cx="350" cy="140" r="38" class="sv-amber"/><text x="350" y="138" text-anchor="middle" class="md b">Warm</text><text x="350" y="156" text-anchor="middle" class="sm">hours</text></g>
+  <g data-click="cold"><circle cx="620" cy="214" r="38" class="sv-blue"/><text x="620" y="212" text-anchor="middle" class="md b">Cold</text><text x="620" y="230" text-anchor="middle" class="sm">days+</text></g>
+</svg><figcaption class="cap">You are buying time. Each step to the left cuts recovery time and raises the bill. Tap a circle.</figcaption></figure>
+<div id="d3-site-info" class="callout note"><b>Click a site</b><p>Tap a circle to see what is inside it.</p></div>
+<script>(function(){
+var D={hot:["Hot site","A <b>fully operational mirror</b> of production, with data replicated in real time and systems ready (often staffed or automated). Fastest recovery, <b>most expensive</b>. Cloud-based hot sites add flexibility: resources scale on demand and nobody has to travel."],
+warm:["Warm site","Equipment, connectivity and power are in place, but <b>the data lags</b> behind production (Neil: possibly 3 to 4 hours, for example delivered on tapes), so you load recent data before going live. A balanced middle option."],
+cold:["Cold site","An <b>empty shell</b>: space, power and perhaps water and basic connectivity, but no staff, equipment or data. <b>Cheapest and slowest</b>: you must install and restore everything first. Accept long downtime."]};
+Array.prototype.forEach.call(document.querySelectorAll("svg [data-click=hot],svg [data-click=warm],svg [data-click=cold]"),function(g){g.addEventListener("click",function(){var d=D[g.getAttribute("data-click")];document.getElementById("d3-site-info").innerHTML="<b>"+d[0]+"</b><p>"+d[1]+"</p>";});});})();</script>
+<ul>
+<li><b>Geographic dispersion</b>: put sites far enough apart that one flood, quake or power failure cannot take them all (tens of miles or more). The costs are more latency over distance and the <b>data sovereignty</b> rules of section 6.</li>
+<li><b>Cloud replication models</b> (Neil’s Azure examples): <b>LRS</b> keeps three copies in one datacentre (cheap, but a local disaster loses everything). <b>ZRS</b> spreads copies across three availability zones in one region. <b>GRS</b> adds a copy in a second, distant region. <b>GZRS</b> combines zones <i>and</i> a second region.</li>
+<li><b>Replication</b> is a live duplicate. <b>Synchronous</b> replication writes to both places at once (real-time, what a hot site wants). <b>Asynchronous</b> follows moments later. Replication copies mistakes and ransomware too, so it does not replace backups.</li>
+</ul>
+
+<h3>High availability: load balancing versus clustering</h3>
+<div class="tw"><table class="t"><tr><th></th><th>Load balancing</th><th>Clustering</th></tr>
+<tr><td>Idea</td><td>Spread requests across <b>several servers doing the same job</b></td><td>Several nodes act as <b>one system</b></td></tr>
+<tr><td>Main benefit</td><td>Scaling and availability, and you can take servers out of the pool for upgrades without users noticing</td><td><b>Fault tolerance</b>: a standby takes over when the active node dies</td></tr>
+<tr><td>Parts</td><td>Virtual IP in front, a pool of servers behind, health checks, a scheduling method</td><td>Active node, passive node, <b>heartbeat</b>, shared <b>quorum disk</b>, <b>witness server</b>, virtual IP</td></tr></table></div>
+<p>Load balancers themselves come in two layouts. <b>Active/active</b>: two or more share traffic, so one failing leaves the other carrying everything (it was near its limit already). <b>Active/passive</b>: one works while a standby watches its health and takes over if it fails.</p>
+<div class="widget"><div class="wt">&#9878;&#65039; Send twelve requests</div>
+<p class="sub" style="margin-top:0">Three clients (A, B, C) send 12 requests. Servers start with different loads. Choose how requests are spread, then take Web 2 offline and compare.</p>
+<div class="row"><button class="btn on" id="d3-lb-rr" type="button">DNS round robin</button><button class="btn" id="d3-lb-lu" type="button">Least utilised host</button><button class="btn" id="d3-lb-af" type="button">Affinity (sticky)</button></div>
+<div class="row" style="margin-top:6px"><button class="btn" id="d3-lb-off" type="button">Web 2 is ONLINE (tap to crash it)</button><button class="btn pri" id="d3-lb-go" type="button">Send 12 requests</button></div>
+<div class="out" id="d3-lb-out" style="white-space:pre-wrap"></div><div class="why show" id="d3-lb-w"></div></div>
+<script>(function(){
+var B=[30,12,45,20],alg="rr",off=false,ran=false,out=document.getElementById("d3-lb-out"),w=document.getElementById("d3-lb-w");
+var bt={rr:document.getElementById("d3-lb-rr"),lu:document.getElementById("d3-lb-lu"),af:document.getElementById("d3-lb-af")},ob=document.getElementById("d3-lb-off");
+var E={rr:"<b>DNS round robin</b> hands out Web 1, 2, 3, 4, 1, 2&hellip; in order. It cannot see server health, so it keeps sending requests to a server that is down.",lu:"<b>Least utilised host</b>: the balancer watches every server’s health and load and always picks the lightest. A dead server is skipped, and new work is steered to the lightest server.",af:"<b>Affinity (sticky session)</b>: each client’s requests always go to the same server, which keeps a session together but spreads the load less evenly. It is less dynamic than least-utilised."};
+function sim(){var c=[0,0,0,0],fail=0,ld=B.slice(),pin=[0,1,2];
+ for(var i=0;i<12;i++){var t;
+  if(alg==="rr"){t=i%4;if(off&&t===1){fail++;continue;}}
+  else if(alg==="lu"){t=-1;for(var j=0;j<4;j++){if(off&&j===1)continue;if(t<0||ld[j]<ld[t])t=j;}ld[t]++;}
+  else{t=pin[i%3];if(off&&t===1)t=3;}
+  c[t]++;}
+ return {c:c,fail:fail};}
+function draw(){Object.keys(bt).forEach(function(k){bt[k].classList.toggle("on",k===alg)});ob.textContent=off?"Web 2 is OFFLINE (tap to bring it back)":"Web 2 is ONLINE (tap to crash it)";ob.classList.toggle("on",off);
+ var h="Server   start load   requests this round\n";
+ if(!ran){for(var i=0;i<4;i++)h+="Web "+(i+1)+"    "+("  "+B[i]).slice(-3)+(off&&i===1?'        <span class="bad">OFFLINE</span>':"")+"\n";h+="\nPress <b>Send 12 requests</b>.";}
+ else{var r=sim();for(var k=0;k<4;k++)h+="Web "+(k+1)+"    "+("  "+B[k]).slice(-3)+"        "+(off&&k===1?'<span class="bad">OFFLINE</span>':'<span class="ok">'+new Array(r.c[k]+1).join("█")+'</span> '+r.c[k])+"\n";
+  h+="\nFailed requests: "+(r.fail?'<span class="bad">'+r.fail+" (sent to the dead server)</span>":'<span class="ok">0</span>');}
+ out.innerHTML=h;w.innerHTML=E[alg];}
+bt.rr.onclick=function(){alg="rr";draw()};bt.lu.onclick=function(){alg="lu";draw()};bt.af.onclick=function(){alg="af";draw()};ob.onclick=function(){off=!off;draw()};document.getElementById("d3-lb-go").onclick=function(){ran=true;draw()};draw();})();</script>
+<p>A <b>Layer 4</b> load balancer routes on headers (address, port). A <b>Layer 7</b> balancer routes on content, so it suits web applications and APIs. Either way, a single balancer is a single point of failure, which is why they are deployed in pairs.</p>
+
+<figure class="svgbox"><svg viewBox="0 0 760 262" role="img" aria-label="An active passive cluster with a virtual IP, heartbeat, quorum disk and witness server">
+  <defs><marker id="ar-d3-6" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <rect x="10" y="96" width="100" height="50" rx="12" class="sv-card"/><text x="60" y="126" text-anchor="middle" class="md b">Clients</text>
+  <line class="ln" x1="112" y1="121" x2="148" y2="121" marker-end="url(#ar-d3-6)"/>
+  <rect x="150" y="90" width="130" height="62" rx="12" class="sv-purple"/><text x="215" y="118" text-anchor="middle" class="md b">Virtual IP</text><text x="215" y="136" text-anchor="middle" class="sm m">one public address</text>
+  <rect x="340" y="22" width="150" height="62" rx="12" class="sv-green"/><text x="415" y="50" text-anchor="middle" class="md b">Active node</text><text x="415" y="68" text-anchor="middle" class="sm m">serving requests</text>
+  <rect x="340" y="158" width="150" height="62" rx="12" class="sv-card"/><text x="415" y="186" text-anchor="middle" class="md b">Passive node</text><text x="415" y="204" text-anchor="middle" class="sm m">standing by</text>
+  <line class="ln" x1="282" y1="108" x2="338" y2="62" marker-end="url(#ar-d3-6)"/><line class="ln dash" x1="282" y1="134" x2="338" y2="180" marker-end="url(#ar-d3-6)"/>
+  <line class="ln dash" x1="415" y1="86" x2="415" y2="156" style="stroke:var(--red);stroke-width:2.5"/><text x="425" y="125" class="sm b t-red">heartbeat</text>
+  <rect x="580" y="68" width="165" height="62" rx="12" class="sv-blue"/><text x="662" y="94" text-anchor="middle" class="md b">Quorum disk</text><text x="662" y="112" text-anchor="middle" class="sm m">shared state and config</text>
+  <line class="ln" x1="492" y1="54" x2="578" y2="90"/><line class="ln" x1="492" y1="188" x2="578" y2="116"/>
+  <rect x="580" y="164" width="165" height="62" rx="12" class="sv-amber"/><text x="662" y="190" text-anchor="middle" class="md b">Witness server</text><text x="662" y="208" text-anchor="middle" class="sm m">tie-breaker, stops split-brain</text>
+  <line class="ln dash" x1="578" y1="196" x2="492" y2="196"/>
+</svg><figcaption class="cap">If the passive node stops hearing the active node’s heartbeat, it takes over, and the virtual IP moves with it. Users keep using the same address.</figcaption></figure>
+
+<h3>Staying diverse, spread out and ready</h3>
+<div class="grid2">
+<div class="card b-purple"><b class="c-purple">Platform diversity</b><p style="margin:.3em 0 0">Use <b>different</b> hardware, software and vendors so one flaw or outage cannot hit everything (for example firewalls from two brands in series). The price: more training, patching and configuration work.</p></div>
+<div class="card b-teal"><b class="c-teal">Multi-cloud</b><p style="margin:.3em 0 0">Use <b>several cloud providers</b>. Gains: resilience against one provider’s outage, choice, price leverage, no <b>vendor lock-in</b>. Pains: complexity, <b>consistent security and compliance</b> across clouds, cost sprawl, integration.</p></div>
+<div class="card b-green"><b class="c-green">Continuity of operations (COOP)</b><p style="margin:.3em 0 0">Keep <b>essential functions</b> running during and after a disruption: redundancy, <b>communication plans</b>, trained and cross-trained people, regular review. Keep a documented <b>restoration order</b> so dependencies come back first (network and identity before the apps that need them).</p></div>
+<div class="card b-amber"><b class="c-amber">Capacity planning</b><p style="margin:.3em 0 0">Enough of the right resources, when needed, across three areas: <b>people</b> (skills, workload, hiring, succession), <b>technology</b> (scalability, upgrades, security), and <b>infrastructure</b> (facilities, energy, disaster-recovery readiness).</p></div></div>
+
+<h3>Testing: practise before it counts</h3>
+<p>A recovery plan you have never tried is a guess. The exercises below run from least to most disruptive.</p>
+<div class="tw"><table class="t"><tr><th>Test</th><th>What happens</th><th>Disruption</th></tr>
+<tr><td><b>Tabletop exercise</b></td><td>Stakeholders sit around a table and talk through a disaster scenario. Paper-based. Finds gaps in plans, communication and decisions</td><td>None: easiest to run</td></tr>
+<tr><td><b>Simulation</b></td><td>A realistic scripted drill (a white team scores it), like a flight simulator for incident response</td><td>Low</td></tr>
+<tr><td><b>Parallel processing</b></td><td>The recovery system runs <b>alongside</b> production on the same workload so you can compare. Production is not switched off</td><td>Moderate</td></tr>
+<tr><td><b>Failover</b></td><td>You <b>actually switch</b> to the backup system or site and prove it carries the load</td><td>Highest: real risk</td></tr></table></div>
+
+<h3>Backups: the copies you will be glad you made</h3>
+<p>Three ways to make a copy. <b>Full</b> copies everything (biggest, simplest restore). <b>Incremental</b> copies only what changed since the <i>last backup of any kind</i> (smallest, but restore needs the whole chain). <b>Differential</b> copies what changed since the <i>last full</i> backup (grows each day, restore needs just two sets). Slide through the week.</p>
+<div class="widget"><div class="wt">&#128190; Restore chain explorer</div>
+<p class="sub" style="margin-top:0">A full backup runs Sunday night, then a backup every night. Pick a strategy and the night of the last good backup. Disaster strikes the next morning.</p>
+<div class="row"><button class="btn" id="d3-bk-full" type="button">Full every night</button><button class="btn on" id="d3-bk-inc" type="button">Sunday full + incrementals</button><button class="btn" id="d3-bk-dif" type="button">Sunday full + differentials</button></div>
+<div class="row" style="margin:8px 0"><label for="d3-bk-k">Last good backup: night of <b id="d3-bk-kv">Wed</b></label><input type="range" id="d3-bk-k" min="1" max="6" value="3" style="flex:1;min-width:160px"></div>
+<div id="d3-bk-vis" style="margin:10px 0"></div><div class="out" id="d3-bk-out" style="white-space:pre-wrap"></div></div>
+<script>(function(){
+var D=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],st="inc",k=3,bt={full:document.getElementById("d3-bk-full"),inc:document.getElementById("d3-bk-inc"),dif:document.getElementById("d3-bk-dif")},kr=document.getElementById("d3-bk-k"),kv=document.getElementById("d3-bk-kv"),vis=document.getElementById("d3-bk-vis"),out=document.getElementById("d3-bk-out");
+function draw(){k=+kr.value;kv.textContent=D[k];Object.keys(bt).forEach(function(x){bt[x].classList.toggle("on",x===st)});
+ var sz=[100],stor=100,sets=[0],h="";
+ for(var i=1;i<=k;i++){var s=st==="full"?100:(st==="inc"?10:10*i);sz.push(s);stor+=s;}
+ var need=[];if(st==="full")need=[k];else if(st==="inc"){for(var a=0;a<=k;a++)need.push(a);}else{need=[0];if(k>0)need.push(k);}
+ for(var d=0;d<=k;d++){var c=d===0||st==="full"?"blue":(st==="inc"?"teal":"amber"),inn=need.indexOf(d)>-1;
+  h+='<div style="text-align:center;font-size:.78rem"><div style="height:'+(sz[d]*0.8+8)+'px;width:46px;border-radius:6px 6px 0 0;background:var(--'+c+'-bg);border:2px solid '+(inn?"var(--green)":"var(--"+c+")")+';margin:0 auto"></div><div style="font-weight:700;color:'+(inn?"var(--green)":"var(--muted)")+'">'+D[d]+'</div></div>';}
+ vis.innerHTML='<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">'+h+'</div><div class="sub" style="margin:6px 0 0">Bar height = backup size. <span class="c-green"><b>Green outline</b></span> = needed for the restore.</div>';
+ var names=need.map(function(n){return n===0?"Sunday full":(st==="dif"?D[n]+" differential":D[n]+(st==="full"?" full":" incremental"))});
+ out.innerHTML="Backup storage used so far : <span class=hl>"+stor+" units</span>\nSets to restore           : <span class=hl>"+need.length+"</span>\nRestore chain             : "+names.join("  +  ")+"\n\n"+(st==="full"?"Fastest restore (one set) but the most storage and the longest nightly backup.":(st==="inc"?"Smallest nightly backup, but every incremental in the chain must be intact, and restore is the slowest.":"Restore needs only two sets, but each night&rsquo;s differential is bigger than the last."));}
+bt.full.onclick=function(){st="full";draw()};bt.inc.onclick=function(){st="inc";draw()};bt.dif.onclick=function(){st="dif";draw()};kr.oninput=draw;draw();})();</script>
+
+<div class="tw"><table class="t"><tr><th>Backup term</th><th>What it means</th></tr>
+<tr><td><b>On-site</b></td><td>Copies kept on your premises: quick to restore, but they share the building’s fate (fire, flood, theft)</td></tr>
+<tr><td><b>Off-site</b></td><td>Copies kept elsewhere (tape vault, another site, cloud). Far enough away not to share the same power supplier or disaster. <b>3-2-1 rule</b>: three copies, on two kinds of media, one of them off-site</td></tr>
+<tr><td><b>Frequency</b></td><td>How often you copy. More often means less data lost, so it sets your <b>RPO</b></td></tr>
+<tr><td><b>Encryption</b></td><td>Encrypt backups, especially those that leave your building. If the media is stolen, it is useless without the key</td></tr>
+<tr><td><b>Snapshot</b></td><td>A point-in-time copy of a virtual machine, <b>including its memory state</b>. A time machine: one of the quickest ways to roll a VM back</td></tr>
+<tr><td><b>Recovery</b></td><td>Restoring in a planned order. With incrementals or differentials you start from a full backup and add the others</td></tr>
+<tr><td><b>Replication</b></td><td>A live clone, in real time, to the cloud or a hot site</td></tr>
+<tr><td><b>Journaling</b></td><td>Records <i>every change</i> (create, edit, delete) like a diary, so you can rebuild the exact state at any moment between backups. Offsite journaling protects transactions even if the datacentre is lost</td></tr></table></div>
+
+<div class="callout story"><b>Story · a backup you can never open</b>
+<p><i>Serious Cryptography</i> gives a short rule for keys: keep them <b>secret yet available when you need them</b>. It lists three ways. <b>Key wrapping</b> encrypts the key with a second key (often made from a password, which is how SSH private keys are usually protected). <b>Generating the key from a password on the fly</b> stores nothing, but is only as strong as the password. A <b>hardware token</b> is the safest, but you can lose it. Every option makes attackers’ lives harder <i>and</i> recovery harder.</p>
+<p>Here is a thought experiment, not a real case. A company encrypts all its backups, which is correct, and keeps the only copy of the key on the same server that later burns down. The backups survive. Nobody can ever read them. <b>Ease of recovery includes recovering the keys</b>, so store them separately and off-site (an HSM, escrow, or split between custodians) and test a full restore, key included.</p></div>
+
+<h3>Power: the quiet single point of failure</h3>
+<figure class="svgbox"><svg viewBox="0 0 760 190" role="img" aria-label="Power chain from utility and generator through UPS and PDU to servers">
+  <defs><marker id="ar-d3-7" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <rect x="10" y="20" width="140" height="54" rx="12" class="sv-red"/><text x="80" y="44" text-anchor="middle" class="md b">Utility power</text><text x="80" y="62" text-anchor="middle" class="sm m">can fail</text>
+  <rect x="10" y="112" width="140" height="54" rx="12" class="sv-green"/><text x="80" y="136" text-anchor="middle" class="md b">Generator</text><text x="80" y="154" text-anchor="middle" class="sm m">hours to days</text>
+  <rect x="250" y="62" width="140" height="62" rx="12" class="sv-amber"/><text x="320" y="88" text-anchor="middle" class="md b">UPS</text><text x="320" y="106" text-anchor="middle" class="sm m">battery: minutes</text>
+  <rect x="470" y="62" width="120" height="62" rx="12" class="sv-purple"/><text x="530" y="88" text-anchor="middle" class="md b">PDU</text><text x="530" y="106" text-anchor="middle" class="sm m">distributes + monitors</text>
+  <rect x="650" y="62" width="100" height="62" rx="12" class="sv-blue"/><text x="700" y="98" text-anchor="middle" class="md b">Servers</text>
+  <line class="ln" x1="152" y1="47" x2="248" y2="82" marker-end="url(#ar-d3-7)"/><line class="ln dash" x1="152" y1="139" x2="248" y2="106" marker-end="url(#ar-d3-7)"/><line class="ln" x1="392" y1="93" x2="468" y2="93" marker-end="url(#ar-d3-7)"/><line class="ln" x1="592" y1="93" x2="648" y2="93" marker-end="url(#ar-d3-7)"/>
+</svg><figcaption class="cap">When the mains die, the UPS covers the gap while the generator starts. Without a generator, the UPS buys time to shut servers down gracefully.</figcaption></figure>
+<div class="tw"><table class="t"><tr><th>Device</th><th>Job</th><th>Lasts</th></tr>
+<tr><td><b>UPS</b> · uninterruptible power supply</td><td>Instant battery backup during outages and fluctuations, so servers can shut down gracefully and avoid data corruption</td><td>Minutes</td></tr>
+<tr><td><b>Generator</b></td><td>Sustained backup power for critical systems (a hospital keeps patients alive through a grid failure)</td><td>Hours to days, while there is fuel</td></tr>
+<tr><td><b>PDU</b> · power distribution unit</td><td>Distributes power to equipment, guards against spikes, overload and overheating, and (if managed) monitors usage remotely</td><td>Not a source of power</td></tr></table></div>
+
+<div class="callout mnemonic"><b>Mnemonic · a point, a time, and a temperature</b><p><b>RPO = Point</b> (look back: how much data). <b>RTO = Time</b> (look forward: how long down). <b>Hot = on, warm = warmed up (old data), cold = cupboard</b>. <b>Incremental = Increment since last backup (small, long chain). Differential = Distance from the last full (grows, two sets).</b></p></div>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. RPO vs RTO.</b> “How much data can we lose?” = RPO (sets backup frequency). “How long can we be down?” = RTO (sets site type). Do not swap them.</p>
+<p><b>2. Hot, warm, cold.</b> The question usually gives <i>cost</i> or <i>time</i>: cheapest and slowest = cold; fastest and dearest = hot.</p>
+<p><b>3. Incremental vs differential.</b> Incremental = since the last backup of any kind (long chain). Differential = since the last <i>full</i> (two sets).</p>
+<p><b>4. Snapshot vs backup vs replication vs journaling.</b> Snapshot = point-in-time VM image. Replication = live duplicate. Journaling = change log for any-moment recovery. Replication is not a backup.</p>
+<p><b>5. Which test?</b> Least disruptive = tabletop. “Actually switch to the backup site” = failover. “Run both at once” = parallel processing.</p>
+<p><b>6. Load balancer vs cluster.</b> Balancer = many identical servers share requests. Cluster = nodes act as one system with failover (heartbeat, VIP, quorum).</p>
+<p><b>7. UPS vs generator.</b> UPS = minutes, instant. Generator = hours or days, takes time to start.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A business can tolerate losing at most two hours of data. Which metric is that, and what does it drive?","opts":["RPO, how often data is backed up or replicated","RTO, the choice of recovery site","MTBF, the quality of the hardware","MTTR, the size of the repair team"],"a":0,"why":"The recovery point objective is the maximum acceptable data loss, measured in time. It sets how frequently you must back up or replicate."},
+{"q":"A recovery facility has hardware, connectivity and power, but its data is several hours behind production. Which type is it?","opts":["Hot site","Cold site","Mirror site","Warm site"],"a":3,"why":"Warm sites have systems ready but stale data. Hot sites hold current data, and cold sites are little more than an empty room."},
+{"q":"Traffic for a web shop must be spread over several identical servers, and a crashed server must be skipped automatically. What provides that?","opts":["DNS round robin without health checks","A cold site","A load balancer using health checks","A tabletop exercise"],"a":2,"why":"A load balancer that monitors health removes failed servers from the rotation. Plain DNS round robin cannot see that a server is down."}]'></div>
+<div class="mini" data-mini='[
+{"q":"Which recovery test carries the least risk to live operations because it is discussion-based and paper-based?","opts":["Full failover","Parallel processing","Tabletop exercise","Live simulation of an outage"],"a":2,"why":"A tabletop exercise is a structured discussion. Failover and parallel runs touch real systems."},
+{"q":"A full backup runs Sunday night, then differential backups run each night. The system fails on Thursday morning. What must be restored?","opts":["Sunday’s full plus Monday’s, Tuesday’s and Wednesday’s differentials","The Sunday full backup only","Wednesday’s differential only","Sunday’s full plus Wednesday’s differential"],"a":3,"why":"Each differential holds everything changed since the last full backup, so the full plus the latest differential is enough. Incrementals would need the whole chain."},
+{"q":"During a power cut, servers must keep running just long enough for a generator to start and for a graceful shutdown if it fails. Which device provides that bridge?","opts":["PDU","UPS","Hot site","Transaction journal"],"a":1,"why":"A UPS supplies instant battery power for minutes. A PDU only distributes power."}]'></div>
+
+<!-- ============================ 8. CHEAT SHEET ============================ -->
+<h2 id="cheat" data-toc="Cheat sheet"><span class="num">8</span>Day 3 cheat sheet</h2>
+<div class="tw"><table class="t"><tr><th>If you see…</th><th>Think…</th></tr>
+<tr><td>Provider carries the most / the least responsibility</td><td><b>SaaS</b> / <b>IaaS</b>. The customer always keeps <b>data and accounts</b></td></tr>
+<tr><td>On-premises plus cloud / more than one cloud provider</td><td><b>Hybrid</b> / <b>multi-cloud</b></td></tr>
+<tr><td>Servers described in YAML or JSON and rebuilt on demand</td><td><b>Infrastructure as code</b></td></tr>
+<tr><td>Small services talking by API / run functions with no servers to manage</td><td><b>Microservices</b> / <b>serverless</b></td></tr>
+<tr><td>No connection at all, data moves on removable media</td><td><b>Air gap</b> (still needs USB rules)</td></tr>
+<tr><td>Same switch, separate groups</td><td><b>VLAN</b> / logical segmentation</td></tr>
+<tr><td>Central “brain”, devices only forward</td><td><b>SDN</b>: controller = control plane, switches = data plane</td></tr>
+<tr><td>App plus libraries sharing the host OS / each with its own OS</td><td><b>Container</b> / <b>virtual machine</b></td></tr>
+<tr><td>IoT, ICS/SCADA, embedded device that cannot be patched</td><td><b>Isolate</b> (VLAN or air gap), restrict, monitor. <b>RTOS</b> = hard timing deadlines</td></tr>
+<tr><td>Five nines</td><td>99.999% uptime, about <b>5 minutes</b> of downtime a year</td></tr>
+<tr><td>An SLA that makes the provider carry the risk</td><td><b>Risk transference</b></td></tr>
+<tr><td>Must be reachable from outside and inside</td><td><b>Screened subnet (DMZ)</b>, between two firewalls</td></tr>
+<tr><td>Device blocks everything / allows everything when it breaks</td><td><b>Fail-closed</b> (secure) / <b>fail-open</b> (available, exposed)</td></tr>
+<tr><td>In the path and can block / watches a copy and alerts</td><td><b>IPS</b> (active, inline) / <b>IDS</b> (passive, tap)</td></tr>
+<tr><td>One hardened door for admins into a protected zone</td><td><b>Jump server</b></td></tr>
+<tr><td>Fetches the web for your users / shields your servers</td><td><b>Forward proxy</b> / <b>reverse proxy</b></td></tr>
+<tr><td>Device must authenticate before the switch port opens</td><td><b>802.1X</b> with RADIUS. EAP-TLS = certificates both sides, PEAP = no client certificate</td></tr>
+<tr><td>Reads ports and IPs only / reads the content</td><td><b>Layer 4</b> / <b>Layer 7</b> firewall</td></tr>
+<tr><td>SQL injection and XSS against a web app</td><td><b>WAF</b></td></tr>
+<tr><td>All-in-one box / fast deep-inspection firewall with IPS</td><td><b>UTM</b> / <b>NGFW</b></td></tr>
+<tr><td>Encrypts the payload / only proves integrity</td><td>IPsec <b>ESP</b> / <b>AH</b></td></tr>
+<tr><td>Wraps the whole packet / protects the payload only</td><td>IPsec <b>tunnel</b> mode / <b>transport</b> mode</td></tr>
+<tr><td>Secure replacement for Telnet</td><td><b>SSH</b>, port 22</td></tr>
+<tr><td>Replace MPLS with managed internet links / network plus cloud security under zero trust</td><td><b>SD-WAN</b> / <b>SASE</b></td></tr>
+<tr><td>Browser proves the server, then shares a secret</td><td><b>TLS</b>: certificate + signature, ephemeral Diffie–Hellman, then symmetric encryption (forward secrecy)</td></tr>
+<tr><td>Block at the edge / spot an intruder inside</td><td><b>Preventive</b> (firewall, IPS, ACL) / <b>detective</b> (IDS, SIEM, logs)</td></tr>
+<tr><td>PII, PHI, GDPR, HIPAA</td><td><b>Regulated</b> data. Patents and copyrights = <b>IP</b>. Wills and cases = <b>legal</b></td></tr>
+<tr><td>Disk, wire, RAM</td><td>At rest → disk or database encryption. In transit → TLS or VPN. In use → host hardening and access control</td></tr>
+<tr><td>Whose laws apply where data is stored</td><td><b>Data sovereignty</b> (geolocation = where a device is)</td></tr>
+<tr><td>Part hidden, same format / random stand-in with a vault / one-way fingerprint</td><td><b>Masking</b> / <b>tokenisation</b> / <b>hashing</b></td></tr>
+<tr><td>ROT13 or XOR “protection”</td><td><b>Obfuscation</b>, not encryption</td></tr>
+<tr><td>How much data can we lose? / how long can we be down?</td><td><b>RPO</b> (backup frequency) / <b>RTO</b> (site type)</td></tr>
+<tr><td>Average time to fix / average time between failures</td><td><b>MTTR</b> (lower is better) / <b>MTBF</b> (higher is better)</td></tr>
+<tr><td>Fastest and dearest / equipment plus stale data / empty shell</td><td><b>Hot</b> / <b>warm</b> / <b>cold</b> site</td></tr>
+<tr><td>Servers share requests / nodes fail over with a heartbeat</td><td><b>Load balancer</b> / <b>cluster</b></td></tr>
+<tr><td>Discussion only / run alongside / really switch</td><td><b>Tabletop</b> / <b>parallel processing</b> / <b>failover</b></td></tr>
+<tr><td>Since the last backup / since the last full</td><td><b>Incremental</b> (long chain) / <b>differential</b> (full + latest)</td></tr>
+<tr><td>Point-in-time VM copy / live duplicate / change diary</td><td><b>Snapshot</b> / <b>replication</b> / <b>journaling</b></td></tr>
+<tr><td>Minutes of battery / hours or days of power</td><td><b>UPS</b> / <b>generator</b>. <b>PDU</b> distributes power</td></tr></table></div>
+
+<div class="callout say"><b>Say it simply</b><p>Design as if something will fail. In the cloud, the provider secures the cloud and you secure what you put in it; the more finished the service (IaaS to SaaS), the less of the stack is yours. Awkward devices that cannot be patched are fenced off, not fixed. A network is cut into zones with a firewall between each, so outsiders reach only the screened subnet, and every device either sits in the path and can block (IPS, firewall) or watches a copy and only alerts (IDS). Secure channels, VPN or TLS, wrap traffic in an envelope, and TLS proves the server with a certificate and agrees a throw-away key with Diffie–Hellman. Data is protected by what it is, how sensitive it is, and whether it is at rest, in transit or in use. Finally, decide in advance how much data you can lose (RPO) and how long you can be down (RTO), buy the backups, sites, balancers and power that make those promises true, and then practise them.</p></div>
+<section class="quiz" id="quiz"></section><nav class="daynav"><a href="day-2.html"><small>&larr; Yesterday</small><b>Day 2 · Threats, Vulnerabilities and Mitigations</b></a><a class="r" href="day-4.html"><small>Tomorrow &rarr;</small><b>Day 4 · Security Operations</b></a></nav></main><aside class="toc"></aside></div><script id="quiz-data" type="application/json">{"title": "Day 3 · Security Architecture", "note": "Objectives 3.1–3.4. Adapted and re-worded from the Chapple question bank, plus original items.", "questions": [{"tag": "3.1", "q": "A team moves a workload from IaaS to PaaS. Which security duty moves from the customer to the cloud provider?", "opts": ["Patching the guest operating system", "Writing and reviewing the application code", "Classifying the data that is stored", "Deciding who may log in to the application"], "ans": [0], "why": "In IaaS the customer installs and patches the guest OS. PaaS hands the OS and runtime to the provider. Application code, user access and data classification stay with the customer in every model.", "src": "Original item (objective 3.1)", "id": "d3q01"}, {"tag": "3.1", "q": "A small medical practice has no IT staff and needs an appointment-scheduling tool. It wants its own security duties kept to little more than managing user accounts and its patient data. Which service model fits best?", "opts": ["On-premises hosting", "IaaS", "PaaS", "SaaS"], "ans": [3], "why": "In SaaS the provider runs everything up to the finished application, so the customer is left with accounts and data. PaaS and IaaS leave progressively more (application, runtime, OS) with the customer, and on-premises leaves everything.", "src": "Adapted from Chapple ch.10 Q3", "id": "d3q02"}, {"tag": "3.1", "q": "A manufacturer keeps its plant-control servers in its own building but runs its customer portal and analytics at a public cloud provider, with tooling that ties the two together. What deployment model is this?", "opts": ["Hybrid cloud", "Public cloud", "Private cloud", "Community cloud"], "ans": [0], "why": "A mix of on-premises infrastructure and cloud is hybrid. Community cloud means several organisations in one industry sharing a bespoke service, private is single-tenant, and public alone would mean nothing stays on site.", "src": "Adapted from Chapple ch.10 Q8", "id": "d3q03"}, {"tag": "3.1", "q": "A team keeps YAML templates in a Git repository. A pipeline reads them to build identical test and production networks and servers on demand, and every change is peer reviewed. Which practice is this?", "opts": ["Serverless computing", "Infrastructure as code", "Microservices", "Software-defined networking"], "ans": [1], "why": "Defining infrastructure in version-controlled machine-readable files that tools turn into running systems is IaC. Microservices describe how an application is split, serverless removes server management, and SDN separates network control from forwarding.", "src": "Adapted from Chapple ch.10 Q10", "id": "d3q04"}, {"tag": "3.1", "q": "Which TWO are benefits of a microservices architecture? (Select TWO.)", "opts": ["Every change requires the entire application to be redeployed together", "Each service can be updated and scaled independently of the others", "A failure in one service is isolated and does not bring down the whole application", "All services can safely share a single database account", "There are fewer network connections and APIs to secure than in a monolith"], "ans": [1, 2], "why": "Small independent services give fault isolation and independent deployment and scaling. The trade-off is more APIs and connections, not fewer, and sharing one database account would break least privilege.", "src": "Original item (objective 3.1)", "id": "d3q05"}, {"tag": "3.1", "q": "A defence contractor must keep a weapons-design workstation safe from any network-based attacker and accepts that files will be moved by hand on approved removable media. Which design meets this requirement?", "opts": ["A web application firewall", "A next-generation firewall with IPS", "An air-gapped system", "An IPsec tunnel to headquarters"], "ans": [2], "why": "An air gap removes every network path, which is the only guarantee against remote attackers. Firewalls, IPS and VPN tunnels all leave services reachable, so they only reduce risk.", "src": "Adapted from Chapple ch.12 Q13", "id": "d3q06"}, {"tag": "3.1", "q": "In a software-defined network, a central controller decides routing policy and can cut off an infected segment across many switches, which simply forward packets as instructed. In which plane does the controller operate?", "opts": ["The control plane", "The physical layer", "The broadcast domain", "The data plane"], "ans": [0], "why": "The controller is the network’s brain, the control plane. The switches and routers that forward packets form the data plane. The physical layer and a broadcast domain are not SDN planes.", "src": "Original item (objective 3.1)", "id": "d3q07"}, {"tag": "3.1", "q": "A building-services company installs IoT climate controllers. The vendor no longer issues firmware updates, but staff still need the controllers’ web interfaces. What is the BEST way to reduce the risk?", "opts": ["Put them on the same VLAN as the file servers for easier management", "Isolate them on a restricted VLAN with tight access control", "Install a host-based IPS agent on each controller and tune it", "Remove the controllers’ passwords so staff cannot be locked out"], "ans": [1], "why": "Unpatchable embedded devices usually cannot run extra agents, so you control their environment: segment them and restrict who may reach them. Mixing them with file servers or weakening authentication increases exposure.", "src": "Adapted from Chapple ch.11 Q11", "id": "d3q08"}, {"tag": "3.1", "q": "A medical-device maker needs an operating system for an embedded controller that must complete each task within a guaranteed deadline. Which should it choose?", "opts": ["A general-purpose desktop operating system", "A real-time operating system (RTOS)", "A virtual desktop (VDI) image", "A type 2 hypervisor"], "ans": [1], "why": "An RTOS is built to guarantee timing for critical tasks. A desktop OS schedules work for throughput and flexibility, and VDI and hypervisors are virtualisation tools, not real-time systems.", "src": "Adapted from Chapple ch.11 Q14", "id": "d3q09"}, {"tag": "3.1", "q": "Which THREE are common constraints that make embedded and IoT devices harder to secure? (Select THREE.)", "opts": ["Daily automatic updates pushed by the vendor", "Weak or default authentication", "Limited processing power and memory", "Unlimited bandwidth that makes heavy encryption trivial", "No vendor patches, or the device is no longer supported"], "ans": [1, 2, 4], "why": "Small CPUs and memory limit encryption and agents, unsupported devices cannot be patched, and default credentials are everywhere. Plentiful bandwidth and automatic updates would be advantages, not constraints.", "src": "Adapted from Chapple ch.11 Q15", "id": "d3q10"}, {"tag": "3.1", "q": "A company’s cloud contract promises that a failed database will be repaired within two hours, with financial penalties if the provider misses the target. Which infrastructure consideration does this illustrate?", "opts": ["Scalability", "Risk transference", "Responsiveness", "Inability to patch"], "ans": [1], "why": "An SLA with financial penalties shifts the consequence of a failure to the provider, which is risk transference. Responsiveness is about how quickly the system answers users (for example through load balancing or auto-scaling), not about repair promises. Scalability is about growing capacity.", "src": "Original item (objective 3.1)", "id": "d3q11"}, {"tag": "3.2", "q": "A contractor working from a low-trust network segment must administer servers inside a high-security zone. Security wants a single hardened, logged entry point. Which device fits?", "opts": ["A passive network sensor", "A forward proxy", "A Layer 4 load balancer", "A jump server"], "ans": [3], "why": "A jump server is the monitored stepping stone for admins into a protected zone. A forward proxy serves users’ web requests, a sensor only watches traffic, and a load balancer spreads requests across servers.", "src": "Adapted from Chapple ch.12 Q5", "id": "d3q12"}, {"tag": "3.2", "q": "A company wants customers to reach its public web server, but an attacker who compromises that server must still face a second firewall before the internal network. Where should the server be placed?", "opts": ["In the screened subnet between two firewalls", "On an air-gapped segment with no network links", "On the LAN beside the internal database server", "On the WAN with no firewall in front of it"], "ans": [0], "why": "The screened subnet is the buffer zone for resources both outsiders and insiders must reach. The LAN would expose internal servers, the bare WAN offers no protection, and an air-gapped host could not serve customers.", "src": "Original item (objective 3.2)", "id": "d3q13"}, {"tag": "3.2", "q": "The firewall protecting a hospital pharmacy’s data centre loses power. Policy says it must block all traffic until it is repaired, even though that halts operations. Which failure mode is this?", "opts": ["Fail-open", "Active/active", "Tap mode", "Fail-closed"], "ans": [3], "why": "Defaulting to a blocked state on failure is fail-closed: confidentiality is protected at the cost of availability. Fail-open does the opposite, and tap mode and active/active describe deployment, not failure behaviour.", "src": "Original item (objective 3.2)", "id": "d3q14"}, {"tag": "3.2", "q": "In a TLS handshake, a browser receives a server’s certificate and wants to be sure the public key really belongs to bank.example. What does it check?", "opts": ["That the server answers on the standard HTTPS port, 443", "That the chosen cipher suite uses at least 128-bit keys", "That a CA in its trust store signed the certificate", "That the server’s IP address appears in the DNS records"], "ans": [2], "why": "A certificate binds a public key to a name and is signed by a CA the browser already trusts. DNS entries, key length and port numbers say nothing about who owns the key.", "src": "Original item (objective 3.2)", "id": "d3q15"}, {"tag": "3.2", "q": "Which TWO attributes describe an intrusion prevention system placed at the network edge? (Select TWO.)", "opts": ["Host-based only", "Passive", "Inline", "Tap/monitor", "Active"], "ans": [2, 4], "why": "An IPS sits in the data path (inline) and acts on what it sees (active). A passive, tap or monitor device only watches a copy of the traffic, which describes an IDS.", "src": "Original item (objective 3.2)", "id": "d3q16"}, {"tag": "3.2", "q": "Visitors keep plugging laptops into conference-room wall jacks. The network team wants every connecting device to prove its identity to a RADIUS server before the switch port passes any traffic. What should they deploy?", "opts": ["Geofencing for the building", "802.1X authentication", "Sticky MAC addresses on each port", "A reverse proxy in the screened subnet"], "ans": [1], "why": "802.1X makes the supplicant authenticate through the switch to an authentication server before access. Sticky MAC only remembers the first address seen, a reverse proxy shields servers, and geofencing is location-based.", "src": "Original item (objective 3.2)", "id": "d3q17"}, {"tag": "3.2", "q": "A university wants Wi-Fi authentication where both the network and the user are authenticated inside a TLS-protected exchange, without installing a certificate on every student device. Which EAP method fits?", "opts": ["EAP-TLS", "PEAP", "EAP-MD5", "A pre-shared key only"], "ans": [1], "why": "PEAP uses a server certificate to build a TLS tunnel and then authenticates the user inside it. EAP-TLS needs certificates on every client, EAP-MD5 is weak and not mutual, and a pre-shared key is not EAP.", "src": "Adapted from Chapple ch.13 Q7", "id": "d3q18"}, {"tag": "3.2", "q": "An online shop’s perimeter firewall allows TCP 443. Attackers submit SQL injection strings through the shop’s search box over HTTPS, and the firewall does not notice. Which control best addresses this?", "opts": ["MAC address filtering", "A web application firewall", "An air gap", "A second Layer 4 firewall"], "ans": [1], "why": "A WAF inspects HTTP content at Layer 7 and is built to stop injection and cross-site scripting. Another Layer 4 filter only sees allowed ports, MAC filtering is irrelevant, and an air gap would take the shop offline.", "src": "Original item (objective 3.2)", "id": "d3q19"}, {"tag": "3.2", "q": "A large enterprise needs a perimeter firewall that keeps high throughput while performing deep packet inspection, intrusion prevention and TLS inspection. Which device is the best fit?", "opts": ["A next-generation firewall (NGFW)", "A web application firewall", "A Layer 4 packet filter", "A unified threat management (UTM) appliance"], "ans": [0], "why": "NGFWs combine Layer 7 inspection, IPS and threat intelligence at high speed. A UTM bundles many services but can bottleneck under load, a WAF protects web apps only, and a packet filter cannot inspect content.", "src": "Adapted from Chapple ch.12 Q6", "id": "d3q20"}, {"tag": "3.2", "q": "A security team must configure IPsec so that packets captured on the internet cannot be read by an eavesdropper. Which component must they use?", "opts": ["Encapsulating Security Payload (ESP)", "Internet Key Exchange (IKE) on its own", "Telnet over a VPN tunnel", "Authentication Header (AH)"], "ans": [0], "why": "ESP encrypts the payload. AH only proves integrity and origin, and IKE only negotiates keys. Telnet is a clear-text protocol and is not an IPsec component.", "src": "Original item (objective 3.2)", "id": "d3q21"}, {"tag": "3.2", "q": "A firm with remote staff and several branches wants one cloud-delivered service that bundles SD-WAN, a CASB, firewalling and zero-trust access so protection follows users wherever they connect. What is this?", "opts": ["A UTM appliance", "A jump server", "An IPsec tunnel", "SASE"], "ans": [3], "why": "Secure access service edge combines WAN networking with cloud-delivered security under zero trust. A UTM is a single on-site appliance, IPsec is just a protocol suite, and a jump server is an admin gateway.", "src": "Adapted from Chapple ch.12 Q16", "id": "d3q22"}, {"tag": "3.2", "q": "An audit finds administrators still managing switches over Telnet on port 23. Which replacement should the company adopt?", "opts": ["FTP on port 21", "HTTP on port 80", "SSH on port 22", "RDP on port 3389"], "ans": [2], "why": "SSH gives encrypted command-line access and can use key pairs. RDP is for Windows desktops, and FTP and HTTP also send credentials in clear text.", "src": "Adapted from Chapple ch.12 Q3", "id": "d3q23"}, {"tag": "3.3", "q": "A pharmaceutical company holds a portfolio of patents, copyrights and brand trademarks. Which data type best describes these assets?", "opts": ["Trade secret", "Legal information", "Regulated data", "Intellectual property"], "ans": [3], "why": "Patents, copyrights and trademarks are creations protected by intellectual property law. A trade secret depends on staying confidential, and legal information concerns legal matters such as cases or contracts.", "src": "Original item (objective 3.3)", "id": "d3q24"}, {"tag": "3.3", "q": "A help-desk portal must show agents only the last three digits of an employee’s national ID so they can verify identity, while keeping the field’s normal layout. Which technique is this?", "opts": ["Tokenisation", "Masking", "Geographic restrictions", "Hashing"], "ans": [1], "why": "Masking hides part of a value but preserves the format, such as XXX-XX-X789. Tokenisation substitutes a random token backed by a vault, and hashing produces an unreadable fingerprint.", "src": "Original item (objective 3.3)", "id": "d3q25"}, {"tag": "3.3", "q": "A retailer’s analysts must link a shopper’s purchases without the analytics database ever holding real card numbers. The card data sits in a separate, tightly controlled vault, and the database stores random stand-ins. Which method is in use?", "opts": ["Obfuscation", "Segmentation", "Masking", "Tokenisation"], "ans": [3], "why": "Replacing sensitive values with random tokens while keeping the originals in a protected vault is tokenisation. Masking leaves part of the real value visible, and obfuscation only makes data harder to follow.", "src": "Adapted from Chapple ch.0 Q18", "id": "d3q26"}, {"tag": "3.3", "q": "Developers need to store user passwords so that even administrators cannot recover them, and logins will compare the stored value with a fingerprint of the password typed in. Which approach is correct?", "opts": ["Symmetric encryption with the key stored beside the data", "Masking", "Hashing with a salt", "ROT13 obfuscation"], "ans": [2], "why": "A one-way salted hash can be compared but not reversed. Encryption with a nearby key lets anyone with the key recover every password, and masking and ROT13 do not protect the stored value.", "src": "Original item (objective 3.3)", "id": "d3q27"}, {"tag": "3.3", "q": "Which TWO controls protect data while it is at rest? (Select TWO.)", "opts": ["TLS 1.3 on the web front end", "Full-disk encryption on the database server", "An IPsec VPN between two branch offices", "Tokenising stored card numbers", "A secure shell session for administrators"], "ans": [1, 3], "why": "Disk encryption and tokenisation protect stored data. TLS, IPsec and SSH protect data while it moves, which is the in-transit state.", "src": "Original item (objective 3.3)", "id": "d3q28"}, {"tag": "3.3", "q": "A Canadian retailer stores records of German shoppers in a cloud region located in Australia. Which principle means the retailer must consider the legal requirements of every jurisdiction involved?", "opts": ["Geolocation", "Data masking", "Data sovereignty", "Obfuscation"], "ans": [2], "why": "Data is subject to the laws of the places where it is collected, stored or processed, which is data sovereignty. Geolocation only identifies where a device or request is.", "src": "Adapted from Chapple ch.10 Q18", "id": "d3q29"}, {"tag": "3.3", "q": "Factory-floor tablets must work only inside the plant. If one is taken home, it must not reach business apps. Which technique defines the allowed area?", "opts": ["Hashing of every file on the tablet", "Full-disk encryption on each tablet", "Tokenisation of the apps’ data", "Geofencing (a geographic restriction)"], "ans": [3], "why": "Allowing or blocking access based on location is a geographic restriction, and geofencing uses geolocation to enforce it. Hashing, tokenisation and disk encryption do not depend on where the device is.", "src": "Adapted from Chapple ch.13 Q3", "id": "d3q30"}, {"tag": "3.3", "q": "A company is about to deploy a data loss prevention (DLP) tool. What should it do FIRST so the tool knows what to protect?", "opts": ["Buy additional storage for logs", "Encrypt every file on the network", "Tag each file with its creator’s name", "Classify its data under a defined scheme"], "ans": [3], "why": "DLP policies depend on knowing which data is sensitive, so classification comes first. Encrypting everything can blind the tool, and creator tags and storage do not tell it what matters.", "src": "Adapted from Chapple ch.11 Q3", "id": "d3q31"}, {"tag": "3.4", "q": "A bank must be able to switch to an alternate facility with current data within minutes, whatever the cost. Which type of recovery site meets this?", "opts": ["A warm site", "An offsite tape vault", "A cold site", "A hot site"], "ans": [3], "why": "A hot site mirrors production and holds current data, so it takes over almost at once. Warm sites lag on data, cold sites are empty shells, and a tape vault only stores copies.", "src": "Adapted from Chapple ch.0 Q7", "id": "d3q32"}, {"tag": "3.4", "q": "A nightly job copies everything that has changed since Sunday’s full backup. What type of backup is it?", "opts": ["Full", "Differential", "Snapshot", "Incremental"], "ans": [1], "why": "Backing up all changes since the last full backup is differential. An incremental covers changes since the last backup of any kind, a snapshot is a point-in-time image, and a full copies everything.", "src": "Adapted from Chapple ch.9 Q2", "id": "d3q33"}, {"tag": "3.4", "q": "To prove that its warm site will really take over, a team cuts production traffic across to it during a maintenance window. Which type of test is this?", "opts": ["Tabletop exercise", "Failover", "Parallel processing", "Simulation"], "ans": [1], "why": "Actually switching operations to the alternate site is a failover test. Tabletops and simulations only rehearse, and parallel processing runs both environments at once without cutting over.", "src": "Adapted from Chapple ch.9 Q4", "id": "d3q34"}, {"tag": "3.4", "q": "A brokerage takes nightly backups but must be able to replay every transaction right up to the minute if its data centre is lost. Which additional measure best supports this?", "opts": ["Off-site journaling of transactions", "RAID 5 on the database server", "Local snapshots on the same storage array", "Weekly full backups"], "ans": [0], "why": "A journal records every change and, kept off-site, survives loss of the site so transactions can be replayed. Snapshots are only point-in-time, and RAID and weekly fulls do not capture each transaction.", "src": "Adapted from Chapple ch.9 Q9", "id": "d3q35"}, {"tag": "3.4", "q": "A company ships its backups to a third-party vault and wants the vault’s staff to be unable to read the data, while still being able to restore it. What should it do?", "opts": ["Mark the boxes confidential but leave data unencrypted", "Hash the backup files", "Keep the backups on the same site as production", "Encrypt the backups and store the key separately"], "ans": [3], "why": "Encryption keeps the data unreadable to anyone without the key, and the key must be protected separately. Hashed data cannot be restored, and labels or same-site storage do not stop access.", "src": "Adapted from Chapple ch.9 Q8", "id": "d3q36"}, {"tag": "3.4", "q": "A retailer’s business impact analysis says it can afford to lose no more than three hours of order data. Which metric does this describe, and what does it require?", "opts": ["MTTR: stock spares so repairs take three hours", "RPO: back up or replicate at least every three hours", "MTBF: buy hardware that fails less than once in three hours", "RTO: restore service within three hours"], "ans": [1], "why": "The recovery point objective measures tolerable data loss in time, so it sets how often data must be copied. RTO is about how long the outage may last, and MTBF and MTTR describe reliability and repair speed.", "src": "Original item (objective 3.4)", "id": "d3q37"}, {"tag": "3.4", "q": "A ticketing site expects heavy traffic spikes. Architects want identical web servers added or removed at will, and upgrades done without visitors noticing. Which solution fits best?", "opts": ["A load balancer in front of a server pool", "A cold recovery site in another region", "A tabletop exercise with the on-call team", "A snapshot taken of every web server each night"], "ans": [0], "why": "A load balancer presents one address, spreads requests over the pool and lets servers be taken out for upgrades. A cold site and a tabletop exercise are recovery measures, and snapshots do not distribute traffic.", "src": "Adapted from Chapple ch.9 Q1", "id": "d3q38"}, {"tag": "3.4", "q": "Which TWO statements about backup power are correct? (Select TWO.)", "opts": ["A UPS gives instant battery power for minutes, enough for a graceful shutdown or a generator start-up", "A PDU is a battery bank that runs servers for several hours", "A generator delivers power the instant the mains fail, with no start-up time", "A generator can sustain operations for hours or days while it has fuel"], "ans": [0, 3], "why": "A UPS bridges short gaps and a generator provides long-term power. A PDU distributes and monitors power rather than storing it, and generators need time to start, which is why a UPS is used alongside them.", "src": "Original item (objective 3.4)", "id": "d3q39"}, {"tag": "3.4", "q": "A firm places its secondary data centre several hundred miles from the primary, in a region on a different power grid. Which resilience principle does this follow?", "opts": ["Platform diversity", "Vertical scaling", "Journaling", "Geographic dispersion"], "ans": [3], "why": "Separating sites widely so that one disaster cannot disable both is geographic dispersion. Platform diversity uses different technologies, and vertical scaling adds capacity to a single server.", "src": "Adapted from Chapple ch.9 Q20", "id": "d3q40"}]}</script><p class="foot">Unofficial study aid, not affiliated with CompTIA. Explanations are original; guide structure follows Ian Neil, <i>CompTIA Security+ SY0-701 Certification Guide</i> (3rd ed.), with cryptography stories from Jean-Philippe Aumasson, <i>Serious Cryptography</i>. Quiz items are re-worded adaptations of questions in Mike Chapple &amp; David Seidl, <i>CompTIA Security+ Study Guide</i> (9th ed.), with new explanations.</p><script src="assets/sy.js"></script></body></html>
