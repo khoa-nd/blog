@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 16 — Discounting-Aware &amp; Per-Decision Importance Sampling</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 125%; }
+    .visual-stage { background: #ffffff; color: #111827; border: 1px solid var(--border); border-radius: 16px; }
+    .comparison-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; color: #111827; background: #ffffff; }
+    .comparison-table th, .comparison-table td { border: 1.5px solid #1f2937; padding: 10px 12px; text-align: left; vertical-align: top; }
+    .comparison-table th { text-align: center; font-weight: 700; background: #f8fafc; }
+    .comparison-table th span { display: block; font-weight: 400; font-style: italic; color: #475569; font-size: 0.78rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: var(--muted-foreground); font-size: 0.85rem; text-decoration: none; transition: color 0.15s, border-color 0.15s; }
+    .toc-link:hover, .toc-link.active { color: var(--primary); border-left-color: var(--primary); font-weight: 600; }
+    input[type="range"] { accent-color: #2563eb; }
+    button { cursor: pointer; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #ffffff;
+    --content: #f8fafc;
+    --card: #ffffff;
+    --sidebar: #f8fafc;
+    --border: #e2e8f0;
+    --card-border: #e2e8f0;
+    --foreground: #0f172a;
+    --muted-foreground: #475569;
+    --placeholder: #94a3b8;
+    --code-foreground: #0f172a;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --secondary: #eff6ff;
+    --secondary-foreground: #1d4ed8;
+    --accent: #dbeafe;
+    --link: #2563eb;
+    --success: #16a34a;
+    --warning: #d97706;
+    --error: #dc2626;
+    --chart-1: #2563eb;
+    --chart-2: #0d9488;
+    --chart-3: #d97706;
+    --chart-4: #16a34a;
+    --chart-5: #7c3aed;
+    --chart-6: #dc2626;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .pub-nav-bar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #475569;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../RL.html">&larr; RL Visual Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/RL/labs/day-16-ch05-discounting-per-decision-is.py" target="_blank" rel="noopener">Python Lab (GitHub)</a></div><div class="pub-nav-pills"><a href="day-15-ch05-off-policy-importance-sampling.html">&larr; Day 15</a> &middot; <span style="font-weight:600;color:#0f172a;">Day 16 / 49 &middot; &sect;5.8–5.10</span></div></div></nav>
+
+
+  <!-- TOP DOCS HEADER -->
+  <header class="sticky top-0 z-20 bg-[var(--card)] border-b border-[var(--border)] px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold text-white" style="background: #2563eb">&#10022;</span>
+        <span class="font-semibold text-sm tracking-tight">RL Visual Guide &middot; Day 16</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium">Ch. 5 &middot; &sect;5.8&ndash;5.10</span>
+        <span class="hidden sm:inline text-[var(--muted-foreground)]">Sutton &amp; Barto (pp. 112&ndash;118)</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING LAYOUT -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- HERO -->
+      <section id="overview" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Visual Guides &rsaquo; Reinforcement Learning &rsaquo; Chapter 5 Finale</div>
+        <h1 class="text-3xl md:text-4xl font-bold tracking-tight leading-tight">
+          Discounting-Aware &amp; Per-Decision Importance Sampling
+        </h1>
+        <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+          Standard off-policy Monte Carlo treats the entire return <code class="px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--foreground)] text-xs font-mono">G_t</code> as a single indivisible lump, multiplying it by every importance-sampling ratio all the way to episode end <code class="font-mono text-xs">T&minus;1</code>.
+          When episodes are long, those trailing ratios inject massive&mdash;even infinite&mdash;variance into rewards that happened long before them.
+        </p>
+
+        <!-- Note Admonition -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm leading-relaxed flex gap-3">
+          <div class="shrink-0 w-1 rounded-full" style="background: #3b82f6"></div>
+          <div>
+            <div class="font-semibold text-xs uppercase tracking-wider mb-1" style="color: #2563eb">Core Intuition (&sect;5.8&ndash;5.10)</div>
+            <p class="text-[var(--muted-foreground)] m-0">
+              <strong class="text-[var(--foreground)]">Never pay variance for future actions that cannot affect a past reward:</strong>
+              If an episode lasts 100 steps and <code class="font-mono text-xs">&gamma; = 0</code>, the return is already fixed at <code class="font-mono text-xs">G_0 = R_1</code>&mdash;multiplying by 99 later ratios changes the mean by <em>zero</em> while exploding the variance.
+              Exploiting the return&rsquo;s internal structure yields <strong class="text-[var(--foreground)]">discounting-aware</strong> (flat partial returns) and <strong class="text-[var(--foreground)]">per-decision</strong> estimators that truncate future noise cleanly.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: PROJECTED-COMPONENT DIAGRAM                    -->
+      <!-- ========================================================= -->
+      <section id="structure-aware" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">1. Why Full-Horizon Ratios Waste Variance</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Suppose an episode runs for <code class="font-mono text-xs">T = 100</code> steps with <code class="font-mono text-xs">&gamma; = 0</code>.
+          The return from <code class="font-mono text-xs">t = 0</code> is just <code class="font-mono text-xs">R_1</code>, yet ordinary importance sampling scales <code class="font-mono text-xs">R_1</code> by <code class="font-mono text-xs">&rho;_{0:99}</code>.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Every factor after <code class="font-mono text-xs">R_1</code> has expected value <code class="font-mono text-xs">E[&pi;(A_k|S_k)/b(A_k|S_k)] = 1</code> and is causally downstream of <code class="font-mono text-xs">R_1</code>.
+          Opening up the <strong class="text-[var(--foreground)]">IS Reweighter</strong> inside the off-policy loop reveals how truncating ratios at each reward&rsquo;s horizon eliminates that extraneous noise.
+        </p>
+
+        <!-- PROJECTED-COMPONENT ARCHITECTURE DIAGRAM -->
+        <div class="visual-stage p-5 overflow-x-auto">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+            Off-Policy MC Loop &rarr; Projected Zoom Into Structure-Aware Ratio Truncation
+          </div>
+          <svg viewBox="0 0 740 448" class="w-full min-w-[620px] h-auto" role="img" aria-label="Off-policy Monte Carlo architecture with projected zoom contrasting full-horizon vs truncated importance-sampling ratios">
+            <defs>
+              <marker id="arr-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+              </marker>
+            </defs>
+
+            <!-- COMPACT TOP-LEVEL ARCHITECTURE -->
+            <rect x="16" y="12" width="708" height="118" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+            <text x="32" y="32" font-size="12" font-weight="700" fill="#475569">TOP-LEVEL OFF-POLICY EVALUATION PIPELINE</text>
+
+            <rect x="32" y="44" width="146" height="70" rx="10" fill="#dbeafe" stroke="#111827" stroke-width="1.8" />
+            <text x="105" y="67" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Behavior Rollout</text>
+            <text x="105" y="85" text-anchor="middle" font-size="11.5" fill="#1e3a8a">b(A_k | S_k)</text>
+            <text x="105" y="102" text-anchor="middle" font-size="11" font-style="italic" fill="#334155">T steps, rewards R_1..R_T</text>
+
+            <line x1="178" y1="79" x2="208" y2="79" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <rect x="212" y="44" width="142" height="70" rx="10" fill="#e8d9be" stroke="#111827" stroke-width="1.8" />
+            <text x="283" y="67" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Return Stream</text>
+            <text x="283" y="85" text-anchor="middle" font-size="11.5" fill="#334155">G_t = &Sigma; &gamma;^k R_{t+k+1}</text>
+            <text x="283" y="102" text-anchor="middle" font-size="11" font-style="italic" fill="#475569">Internal reward sum</text>
+
+            <line x1="354" y1="79" x2="384" y2="79" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <!-- FOCAL HIGHLIGHTED COMPONENT -->
+            <rect x="388" y="40" width="168" height="78" rx="10" fill="#fef3b0" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="6 3" />
+            <text x="472" y="64" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Ratio Reweighter</text>
+            <text x="472" y="83" text-anchor="middle" font-size="12" font-weight="700" fill="#1d4ed8">Truncate Future &rho;_k</text>
+            <text x="472" y="102" text-anchor="middle" font-size="11" font-style="italic" fill="#334155">Projected zoom &darr;</text>
+
+            <line x1="556" y1="79" x2="584" y2="79" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <rect x="588" y="44" width="120" height="70" rx="10" fill="#e9c5f5" stroke="#111827" stroke-width="1.8" />
+            <text x="648" y="69" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Target Value</text>
+            <text x="648" y="88" text-anchor="middle" font-size="12" font-weight="700" fill="#581c87">V(s) &rarr; v_&pi;(s)</text>
+            <text x="648" y="104" text-anchor="middle" font-size="11" font-style="italic" fill="#475569">Lower variance</text>
+
+            <!-- DIVERGING PROJECTION CONE & GUIDE RAYS -->
+            <polygon points="388,118 556,118 724,164 16,164" fill="#dbeafe" opacity="0.38" />
+            <line x1="388" y1="118" x2="16" y2="164" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4" />
+            <line x1="556" y1="118" x2="724" y2="164" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4" />
+
+            <!-- ZOOMED-IN COMPONENT PANEL -->
+            <rect x="16" y="164" width="708" height="270" rx="14" fill="#ffffff" stroke="#2563eb" stroke-width="2" />
+            <text x="34" y="188" font-size="12.5" font-weight="700" fill="#1d4ed8">ZOOMED COMPONENT: INSIDE THE RATIO REWEIGHTER FOR EARLY REWARD R_1</text>
+
+            <!-- Row A: Naive Full-Horizon IS -->
+            <rect x="34" y="202" width="672" height="96" rx="10" fill="#fff7f7" stroke="#fca5a5" stroke-width="1.6" />
+            <text x="48" y="223" font-size="12.5" font-weight="700" fill="#991b1b">A. Standard Full-Horizon IS (Eq. 5.5) &mdash; Treats G_0 as one indivisible block</text>
+
+            <!-- Token pills row A -->
+            <rect x="48" y="236" width="54" height="26" rx="6" fill="#111827" />
+            <text x="75" y="253" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">R_1</text>
+            <text x="114" y="253" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">&times;</text>
+
+            <rect x="128" y="234" width="76" height="30" rx="6" fill="#c5f0b4" stroke="#111827" stroke-width="1.6" />
+            <text x="166" y="253" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">&rho;_0</text>
+
+            <text x="214" y="253" text-anchor="middle" font-size="13" font-weight="700" fill="#991b1b">&times;</text>
+            <rect x="224" y="234" width="234" height="30" rx="6" fill="#fca5a5" stroke="#991b1b" stroke-width="1.8" />
+            <text x="341" y="253" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">&rho;_1 &middot; &rho;_2 &middot; &rho;_3 &cdots; &rho;_{T&minus;1}</text>
+
+            <!-- Dashed callout -->
+            <circle cx="458" cy="249" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+            <line x1="462" y1="249" x2="494" y2="249" stroke="#111827" stroke-width="1.4" stroke-dasharray="3 3" />
+            <text x="500" y="245" font-size="12" font-weight="700" fill="#991b1b">Extraneous future noise</text>
+            <text x="500" y="261" font-size="11.5" font-style="italic" fill="#475569">(E = 1, but Var can be &infin;!)</text>
+
+            <text x="48" y="284" font-size="11.5" fill="#475569">Even when &gamma; = 0 so G_0 = R_1, standard OIS multiplies R_1 by 99 unrelated future action ratios.</text>
+
+            <!-- Row B: Truncated Structure-Aware IS -->
+            <rect x="34" y="312" width="672" height="106" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="1.6" />
+            <text x="48" y="333" font-size="12.5" font-weight="700" fill="#166534">B. Structure-Aware Truncation (&sect;5.8 Discounting-Aware &amp; &sect;5.9 Per-Decision)</text>
+
+            <!-- Left sub-card: Discounting-aware -->
+            <rect x="48" y="344" width="312" height="60" rx="8" fill="#dbeafe" stroke="#111827" stroke-width="1.5" />
+            <text x="60" y="363" font-size="12" font-weight="700" fill="#1e3a8a">&sect;5.8 Flat Partial Return G&#772;_{t:h}</text>
+            <text x="60" y="381" font-size="11.5" fill="#111827">Weight (1&minus;&gamma;)&gamma;^{h&minus;t&minus;1} &middot; &rho;_{t:h&minus;1} &middot; G&#772;_{t:h}</text>
+            <text x="60" y="397" font-size="11" font-style="italic" fill="#334155">Needs &gamma; &lt; 1 &middot; Consistent weighted IS (Eq. 5.10)</text>
+
+            <!-- Right sub-card: Per-decision -->
+            <rect x="378" y="344" width="312" height="60" rx="8" fill="#c5f0b4" stroke="#111827" stroke-width="1.5" />
+            <text x="390" y="363" font-size="12" font-weight="700" fill="#14532d">&sect;5.9 Per-Decision Return G&#771;_t</text>
+            <text x="390" y="381" font-size="11.5" fill="#111827">&Sigma;_k &gamma;^{k&minus;1} &middot; &rho;_{t:t+k&minus;1} &middot; R_{t+k}</text>
+            <text x="390" y="397" font-size="11" font-style="italic" fill="#334155">Works even at &gamma; = 1 &middot; Unbiased OIS (Eq. 5.15)</text>
+          </svg>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: DISCOUNTING AS PARTIAL TERMINATION + WIDGET 1  -->
+      <!-- ========================================================= -->
+      <section id="discounting-aware" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">2. Discounting as Partial Termination (&sect;5.8)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          The key insight of Section 5.8 is to stop thinking of <code class="font-mono text-xs">&gamma;</code> purely as a decay factor and instead view <code class="font-mono text-xs">1 &minus; &gamma;</code> as a <strong class="text-[var(--foreground)]">degree of partial termination</strong> at each step.
+          An episode terminates after 1 step to degree <code class="font-mono text-xs">(1&minus;&gamma;)</code>, after 2 steps to degree <code class="font-mono text-xs">(1&minus;&gamma;)&gamma;</code>, after 3 steps to degree <code class="font-mono text-xs">(1&minus;&gamma;)&gamma;&sup2;</code>, and survives to true termination <code class="font-mono text-xs">T</code> with remaining weight <code class="font-mono text-xs">&gamma;^{T&minus;t&minus;1}</code>.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Each partial episode collects an undiscounted <strong class="text-[var(--foreground)]">flat partial return</strong> <code class="font-mono text-xs">G&#772;_{t:h} = R_{t+1} + &cdots; + R_h</code>, so it only ever needs the truncated ratio <code class="font-mono text-xs">&rho;_{t:h&minus;1}</code>.
+          Drag <code class="font-mono text-xs">&gamma;</code> below&mdash;and toggle a late ratio spike at step <code class="font-mono text-xs">t = 4</code>&mdash;to watch how the three estimators react.
+        </p>
+
+        <!-- WIDGET 1: DISCOUNTING-AS-PARTIAL-TERMINATION EXPLORER -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-wider text-blue-700">Interactive Explorer &middot; Flat Partial Returns (T = 5)</div>
+              <div class="text-xs text-slate-600 mt-0.5">Rewards fixed at <code class="font-mono">[+2, +1, +1, +1, +1]</code>; toggle a rare late action spike at <code class="font-mono">t = 4</code>.</div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <button data-g="0.0" class="g-preset px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-800 border border-slate-300">&gamma;=0</button>
+              <button data-g="0.5" class="g-preset px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-800 border border-slate-300">&gamma;=0.5</button>
+              <button data-g="0.85" class="g-preset px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-800 border border-slate-300">&gamma;=0.85</button>
+              <button data-g="1.0" class="g-preset px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-800 border border-slate-300">&gamma;=1.0</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-4 text-xs">
+            <label class="flex items-center gap-2.5 font-semibold text-slate-800">
+              Discount &gamma; = <span id="w1-gamma-val" class="font-mono text-blue-700 w-9">0.50</span>
+              <input id="w1-gamma" type="range" min="0" max="1" step="0.05" value="0.50" class="w-44" />
+            </label>
+            <label class="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer select-none">
+              <input id="w1-spike" type="checkbox" checked class="w-4 h-4 accent-red-600" />
+              Inject late ratio spike (<code class="font-mono text-red-700">&rho;_4 = 10.0</code>, others <code class="font-mono">1.0</code>)
+            </label>
+          </div>
+
+          <!-- SVG Waterfall -->
+          <div class="overflow-x-auto">
+            <svg id="w1-svg" viewBox="0 0 700 236" class="w-full min-w-[560px] h-auto" role="img" aria-label="Interactive waterfall of flat partial returns and partial termination weights"></svg>
+          </div>
+
+          <!-- 3-Column Readout Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div class="rounded-xl p-3 border-2 border-red-300 bg-red-50">
+              <div class="font-bold text-red-900">Standard OIS (&rho;_{0:4} &middot; G_0)</div>
+              <div id="w1-std" class="text-xl font-bold font-mono text-red-700 mt-1">0.00</div>
+              <div class="text-slate-600 mt-0.5">Every reward gets hit by &rho;_4</div>
+            </div>
+            <div class="rounded-xl p-3 border-2 border-blue-300 bg-blue-50">
+              <div class="font-bold text-blue-900">Discounting-Aware OIS (Eq. 5.9)</div>
+              <div id="w1-da" class="text-xl font-bold font-mono text-blue-700 mt-1">0.00</div>
+              <div id="w1-da-note" class="text-slate-600 mt-0.5">Only terminal slice sees &rho;_4</div>
+            </div>
+            <div class="rounded-xl p-3 border-2 border-emerald-300 bg-emerald-50">
+              <div class="font-bold text-emerald-900">Per-Decision OIS (Eq. 5.15)</div>
+              <div id="w1-pd" class="text-xl font-bold font-mono text-emerald-700 mt-1">0.00</div>
+              <div class="text-slate-600 mt-0.5">Only R_5 sees &rho;_4 (even at &gamma;=1!)</div>
+            </div>
+          </div>
+        </div>
+
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Notice the edge case at <code class="font-mono text-xs">&gamma; = 1.0</code>: every <code class="font-mono text-xs">(1&minus;&gamma;)</code> partial-termination term vanishes, so discounting-aware IS collapses right back to standard full-horizon IS!
+          That is why Sutton &amp; Barto introduce a second trick in Section 5.9.
+        </p>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: PER-DECISION IS + LIVE VARIANCE SHOOTOUT       -->
+      <!-- ========================================================= -->
+      <section id="per-decision" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">3. Per-Decision Importance Sampling (&sect;5.9)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Distribute <code class="font-mono text-xs">&rho;_{t:T&minus;1}</code> across the sum of rewards in <code class="font-mono text-xs">G_t</code>: each sub-term is <code class="font-mono text-xs">&gamma;^{k&minus;1} &rho;_{t:T&minus;1} R_{t+k}</code> (Eq. 5.11).
+          Conditioned on the history through <code class="font-mono text-xs">R_{t+k}</code>, every later step&rsquo;s ratio averages to <code class="font-mono text-xs">&Sigma;_a b(a|S_j)&thinsp;&pi;(a|S_j)/b(a|S_j) = 1</code> (Eq. 5.13), so they drop out in expectation:
+          <strong class="text-[var(--foreground)]"><code class="font-mono text-xs">E[&rho;_{t:T&minus;1} R_{t+k}] = E[&rho;_{t:t+k&minus;1} R_{t+k}]</code></strong> (Eq. 5.14).
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Replacing each reward&rsquo;s full ratio with its causal prefix defines the <strong class="text-[var(--foreground)]">per-decision return</strong> <code class="font-mono text-xs">G&#771;_t = &rho;_{t:t}R_{t+1} + &gamma;&rho;_{t:t+1}R_{t+2} + &cdots; + &gamma;^{T&minus;t&minus;1}&rho;_{t:T&minus;1}R_T</code>.
+          Averaging <code class="font-mono text-xs">G&#771;_t</code> over visits gives Eq. (5.15)&mdash;an unbiased estimator that slashes variance <em>even when <code class="font-mono text-xs">&gamma; = 1</code></em>!
+          (Interestingly, no consistent <em>weighted</em> per-decision estimator is known; for weighted IS, discounting-aware Eq. 5.10 remains the consistent choice.)
+        </p>
+
+        <!-- WIDGET 2: LIVE VARIANCE SHOOTOUT SIMULATOR -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-wider text-blue-700">Live Simulator &middot; Off-Policy Variance Shootout (T = 10 Chain)</div>
+              <div class="text-xs text-slate-600 mt-0.5">Target <code class="font-mono">&pi;(a_0)=0.90</code> vs. Behavior <code class="font-mono">b(a_0)=0.50</code> &middot; Drag <code class="font-mono">&gamma;</code> from 0.0 to 1.0!</div>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <button id="sim-step" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold">+25 Episodes</button>
+              <button id="sim-play" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold">Play</button>
+              <button id="sim-reset" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold border border-slate-300">Reset</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-4 text-xs">
+            <label class="flex items-center gap-2.5 font-semibold text-slate-800">
+              Discount &gamma; = <span id="sim-gamma-val" class="font-mono text-blue-700 w-9">0.60</span>
+              <input id="sim-gamma" type="range" min="0" max="1" step="0.1" value="0.60" class="w-44" />
+            </label>
+            <div class="flex flex-wrap items-center gap-3 font-mono text-xs text-slate-700">
+              <span>Episodes: <strong id="sim-ep" class="text-slate-900">0</strong></span>
+              <span>True v_&pi;(S_0): <strong id="sim-true" class="text-slate-900">0.00</strong></span>
+            </div>
+          </div>
+
+          <!-- Convergence SVG -->
+          <div class="overflow-x-auto">
+            <svg id="sim-svg" viewBox="0 0 700 245" class="w-full min-w-[560px] h-auto" role="img" aria-label="Live convergence curves comparing standard, discounting-aware, and per-decision importance sampling"></svg>
+          </div>
+
+          <!-- Legend & Live Error Readouts -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div class="rounded-lg p-2.5 bg-red-50 border border-red-200">
+              <div class="flex items-center gap-1.5 font-bold text-red-900"><span class="w-2.5 h-2.5 rounded-full bg-red-600 inline-block"></span>Standard OIS</div>
+              <div class="font-mono mt-1 text-slate-800">Est: <strong id="sim-std-est">0.00</strong></div>
+              <div class="font-mono text-red-700">|Err|: <span id="sim-std-err">0.00</span></div>
+            </div>
+            <div class="rounded-lg p-2.5 bg-blue-50 border border-blue-200">
+              <div class="flex items-center gap-1.5 font-bold text-blue-900"><span class="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block"></span>Disc-Aware OIS</div>
+              <div class="font-mono mt-1 text-slate-800">Est: <strong id="sim-dao-est">0.00</strong></div>
+              <div class="font-mono text-blue-700">|Err|: <span id="sim-dao-err">0.00</span></div>
+            </div>
+            <div class="rounded-lg p-2.5 bg-purple-50 border border-purple-200">
+              <div class="flex items-center gap-1.5 font-bold text-purple-900"><span class="w-2.5 h-2.5 rounded-full bg-purple-600 inline-block"></span>Disc-Aware WIS</div>
+              <div class="font-mono mt-1 text-slate-800">Est: <strong id="sim-daw-est">0.00</strong></div>
+              <div class="font-mono text-purple-700">|Err|: <span id="sim-daw-err">0.00</span></div>
+            </div>
+            <div class="rounded-lg p-2.5 bg-emerald-50 border border-emerald-200">
+              <div class="flex items-center gap-1.5 font-bold text-emerald-900"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>Per-Decision OIS</div>
+              <div class="font-mono mt-1 text-slate-800">Est: <strong id="sim-pd-est">0.00</strong></div>
+              <div class="font-mono text-emerald-700">|Err|: <span id="sim-pd-err">0.00</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: ESTIMATOR COMPARISON & CHAPTER 5 SUMMARY       -->
+      <!-- ========================================================= -->
+      <section id="summary" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">4. Comparing Off-Policy MC Estimators &amp; Chapter 5 Synthesis</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Each off-policy estimator trades off bias, variance, and whether it relies on <code class="font-mono text-xs">&gamma; &lt; 1</code>.
+          When estimating action values <code class="font-mono text-xs">Q(s, a)</code> (Exercise 5.15), the first action <code class="font-mono text-xs">A_t = a</code> is already given, so the importance ratio starts at <code class="font-mono text-xs">t+1</code> (<code class="font-mono text-xs">&rho;_{t+1:T&minus;1}</code>)&mdash;giving every estimator one fewer factor of correction!
+        </p>
+
+        <div class="overflow-x-auto rounded-2xl border border-[var(--border)]">
+          <table class="comparison-table">
+            <thead>
+              <tr>
+                <th>Estimator<span>Sutton &amp; Barto Eq.</span></th>
+                <th>Ratio per Term<span>How far forward?</span></th>
+                <th>Helps at &gamma; = 1?<span>Undiscounted case</span></th>
+                <th>Bias &amp; Variance<span>First-visit properties</span></th>
+                <th>Weighted Version?<span>Consistency</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Standard OIS / WIS</strong><br/><span class="text-xs text-slate-600">Eq. (5.5), (5.6)</span></td>
+                <td><code class="font-mono text-xs">&rho;_{t:T&minus;1} &middot; G_t</code><br/><span class="text-xs text-slate-600">Full episode tail</span></td>
+                <td>Baseline</td>
+                <td>OIS unbiased, potentially <strong>&infin; variance</strong>; WIS biased (finite var)</td>
+                <td><strong>Yes</strong> (Eq. 5.6, consistent)</td>
+              </tr>
+              <tr>
+                <td><strong>Discounting-Aware</strong><br/><span class="text-xs text-slate-600">Eq. (5.9), (5.10)</span></td>
+                <td><code class="font-mono text-xs">&rho;_{t:h&minus;1} &middot; G&#772;_{t:h}</code><br/><span class="text-xs text-slate-600">Partial-termination horizon h</span></td>
+                <td><strong>No</strong><br/><span class="text-xs text-slate-600">Reduces to Eq. 5.5/5.6</span></td>
+                <td>Slashes variance when <code class="font-mono text-xs">&gamma; &lt; 1</code> and episodes are long</td>
+                <td><strong>Yes</strong> (Eq. 5.10, consistent!)</td>
+              </tr>
+              <tr>
+                <td><strong>Per-Decision OIS</strong><br/><span class="text-xs text-slate-600">Eq. (5.15)</span></td>
+                <td><code class="font-mono text-xs">&rho;_{t:t+k&minus;1} &middot; R_{t+k}</code><br/><span class="text-xs text-slate-600">Causal prefix per reward</span></td>
+                <td><strong>Yes!</strong><br/><span class="text-xs text-slate-600">Drops future &rho; even at &gamma;=1</span></td>
+                <td>Unbiased; lower variance than standard OIS</td>
+                <td><strong>No known consistent</strong> WIS form</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Zooming out across all of Chapter 5 (&sect;5.10), Monte Carlo methods brought four major wins over Dynamic Programming: <strong class="text-[var(--foreground)]">model-free learning</strong> from real interaction, compatibility with <strong class="text-[var(--foreground)]">sample simulators</strong>, ability to <strong class="text-[var(--foreground)]">focus on a subset of states</strong>, and resilience to <strong class="text-[var(--foreground)]">non-Markovian states</strong> because they do not bootstrap.
+          Two orthogonal choices separate DP from MC&mdash;and unlocking their combination leads straight into Chapter 6.
+        </p>
+
+        <!-- 2x2 QUADRANT BRIDGE DIAGRAM: DP vs MC -> TD -->
+        <div class="visual-stage p-5 overflow-x-auto">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+            Chapter 5 Synthesis &rarr; Two Independent Axes Unlock Temporal-Difference Learning (Ch. 6)
+          </div>
+          <svg viewBox="0 0 700 220" class="w-full min-w-[540px] h-auto" role="img" aria-label="Two-by-two diagram separating model-based vs sample updates and bootstrapping vs complete returns, bridging Chapter 5 Monte Carlo to Chapter 6 Temporal-Difference learning">
+            <!-- Axis Labels -->
+            <text x="278" y="22" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">Expected Updates (Needs Model p)</text>
+            <text x="540" y="22" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">Sample Experience (Model-Free)</text>
+
+            <text x="72" y="84" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Bootstraps</text>
+            <text x="72" y="100" text-anchor="middle" font-size="11" font-style="italic" fill="#475569">(uses V(S&prime;))</text>
+
+            <text x="72" y="168" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">No Bootstrap</text>
+            <text x="72" y="184" text-anchor="middle" font-size="11" font-style="italic" fill="#475569">(full return G_t)</text>
+
+            <!-- Top-Left: DP -->
+            <rect x="154" y="36" width="248" height="78" rx="12" fill="#dbeafe" stroke="#111827" stroke-width="1.8" />
+            <text x="278" y="64" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">Dynamic Programming (Ch. 4)</text>
+            <text x="278" y="84" text-anchor="middle" font-size="11.5" fill="#111827">Full-width Bellman sweeps</text>
+            <text x="278" y="101" text-anchor="middle" font-size="11" font-style="italic" fill="#334155">Exact model required</text>
+
+            <!-- Top-Right: TD (Next!) -->
+            <rect x="416" y="36" width="248" height="78" rx="12" fill="#fef3b0" stroke="#2563eb" stroke-width="2.4" stroke-dasharray="6 3" />
+            <text x="540" y="64" text-anchor="middle" font-size="14" font-weight="700" fill="#1d4ed8">TD Learning (Ch. 6 &mdash; Next!)</text>
+            <text x="540" y="84" text-anchor="middle" font-size="11.5" fill="#111827">Model-free + step-by-step bootstrap</text>
+            <text x="540" y="101" text-anchor="middle" font-size="11" font-style="italic" fill="#334155">Never waits for episode end T</text>
+
+            <!-- Bottom-Left: Exhaustive Tree -->
+            <rect x="154" y="126" width="248" height="78" rx="12" fill="#e8d9be" stroke="#94a3b8" stroke-width="1.4" />
+            <text x="278" y="156" text-anchor="middle" font-size="13" font-weight="700" fill="#475569">Exhaustive Search</text>
+            <text x="278" y="176" text-anchor="middle" font-size="11.5" fill="#475569">Full-tree rollout without bootstrapping</text>
+            <text x="278" y="193" text-anchor="middle" font-size="11" font-style="italic" fill="#64748b">Exponentially expensive</text>
+
+            <!-- Bottom-Right: Monte Carlo -->
+            <rect x="416" y="126" width="248" height="78" rx="12" fill="#c5f0b4" stroke="#111827" stroke-width="2" />
+            <text x="540" y="156" text-anchor="middle" font-size="14" font-weight="700" fill="#14532d">Monte Carlo (Ch. 5 &mdash; Done!)</text>
+            <text x="540" y="176" text-anchor="middle" font-size="11.5" fill="#111827">Sample episodes, average full returns</text>
+            <text x="540" y="193" text-anchor="middle" font-size="11" font-style="italic" fill="#334155">Resilient to non-Markov states</text>
+          </svg>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 5: HANDS-ON PYTHON LAB                            -->
+      <!-- ========================================================= -->
+      <section id="lab" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">5. Hands-On Python Lab (Eq. 5.9, 5.10, 5.15 &amp; Ex. 5.15)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Run the snippet below (or open the full benchmark script on GitHub) to measure empirical RMSE across <code class="font-mono text-xs">&gamma; &isin; {0.0, 0.5, 0.9, 1.0}</code> and verify how per-decision IS keeps reducing variance even at <code class="font-mono text-xs">&gamma; = 1</code>.
+        </p>
+
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[var(--border)] text-xs">
+            <span class="font-mono font-semibold text-[var(--foreground)]">discounting_and_per_decision_is.py</span>
+            <div class="flex items-center gap-2">
+              <a href="https://github.com/khoa-nd/blog/blob/main/books/RL/labs/day-16-ch05-discounting-per-decision-is.py" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-80 font-medium no-underline">Full Lab on GitHub &rarr;</a>
+              <button id="copy-lab" class="px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-semibold">Copy Snippet</button>
+            </div>
+          </div>
+          <pre id="lab-code" class="p-4 text-xs font-mono overflow-x-auto leading-relaxed text-[var(--foreground)] m-0"><code>def eval_episode_is(rewards, ratios, gamma):
+    """Compare Standard, Discounting-Aware (5.9/5.10), and Per-Decision (5.15) IS."""
+    T = len(rewards)
+    prefix_rho, p = [], 1.0
+    for r in ratios:
+        p *= r
+        prefix_rho.append(p)
+
+    G0 = sum((gamma ** k) * rewards[k] for k in range(T))
+    std_ois = prefix_rho[-1] * G0
+
+    # Discounting-aware flat partial returns G_bar_{0:h}
+    da_num = da_den = flat = 0.0
+    for h in range(1, T + 1):
+        flat += rewards[h - 1]
+        w = (1.0 - gamma) * (gamma ** (h - 1)) if h &lt; T else (gamma ** (T - 1))
+        da_num += w * prefix_rho[h - 1] * flat
+        da_den += w * prefix_rho[h - 1]
+
+    # Per-decision return G_tilde_0 (Eq. 5.15)
+    pd_ois = sum((gamma ** k) * prefix_rho[k] * rewards[k] for k in range(T))
+    return std_ois, da_num, da_den, pd_ois</code></pre>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- WHAT'S NEXT (3-CARD GRID)                                 -->
+      <!-- ========================================================= -->
+      <section id="whats-next" class="space-y-4 scroll-mt-20 pt-2">
+        <h2 class="text-xl font-bold tracking-tight">What&rsquo;s Next</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-1.5">
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Recap &middot; Day 15</div>
+            <div class="font-bold text-sm text-[var(--foreground)]">Off-Policy MC &amp; Importance Sampling</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">&sect;5.5&ndash;5.7: Full-horizon ordinary vs. weighted IS, infinite variance, and incremental off-policy control.</p>
+          </div>
+          <div class="rounded-2xl border-2 border-blue-500 bg-[var(--card)] p-4 space-y-1.5">
+            <div class="text-xs font-bold uppercase tracking-wider text-blue-600">Up Next &middot; Day 17</div>
+            <div class="font-bold text-sm text-[var(--foreground)]">TD(0) Prediction &amp; Bootstrapping</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">&sect;6.1&ndash;6.3: Combine MC sampling with DP bootstrapping to update online on every single step.</p>
+          </div>
+          <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-1.5">
+            <div class="text-xs font-bold uppercase tracking-wider text-emerald-600">Coming Soon &middot; Day 21</div>
+            <div class="font-bold text-sm text-[var(--foreground)]">n-Step Off-Policy &amp; Control Variates</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">&sect;7.3&ndash;7.4: Bring per-decision importance sampling into n-step TD with low-variance control variates.</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- STICKY RIGHT SCROLL-SPY TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-3">
+      <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] pl-3">On This Page</div>
+      <nav id="toc" class="space-y-0.5">
+        <a href="#overview" class="toc-link active">Overview &amp; Core Intuition</a>
+        <a href="#structure-aware" class="toc-link">1. Why Full Ratios Waste Variance</a>
+        <a href="#discounting-aware" class="toc-link">2. Discounting as Termination</a>
+        <a href="#per-decision" class="toc-link">3. Per-Decision IS &amp; Shootout</a>
+        <a href="#summary" class="toc-link">4. Comparison &amp; Ch. 5 Summary</a>
+        <a href="#lab" class="toc-link">5. Hands-On Python Lab</a>
+        <a href="#whats-next" class="toc-link">What&rsquo;s Next</a>
+      </nav>
+    </aside>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // SCROLL-SPY TOC
+    // =========================================================================
+    const tocLinks = Array.from(document.querySelectorAll('#toc .toc-link'));
+    const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          tocLinks.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + entry.target.id));
+        }
+      }
+    }, { rootMargin: '-20% 0px -65% 0px' });
+    sections.forEach(s => observer.observe(s));
+
+    // Copy snippet button
+    document.getElementById('copy-lab').addEventListener('click', async () => {
+      const btn = document.getElementById('copy-lab');
+      const code = document.getElementById('lab-code').innerText;
+      try {
+        await navigator.clipboard.writeText(code);
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = 'Copy Snippet'; }, 1400);
+      } catch {
+        btn.textContent = 'Select & Copy';
+      }
+    });
+
+    // =========================================================================
+    // WIDGET 1: DISCOUNTING-AS-PARTIAL-TERMINATION WATERFALL
+    // =========================================================================
+    const w1Rewards = [2, 1, 1, 1, 1];
+    const w1GammaInput = document.getElementById('w1-gamma');
+    const w1SpikeInput = document.getElementById('w1-spike');
+
+    function renderW1() {
+      const g = parseFloat(w1GammaInput.value);
+      const spike = w1SpikeInput.checked;
+      document.getElementById('w1-gamma-val').textContent = g.toFixed(2);
+
+      const ratios = [1, 1, 1, 1, spike ? 10 : 1];
+      const prefixRho = [];
+      let prod = 1;
+      for (const r of ratios) { prod *= r; prefixRho.push(prod); }
+
+      const T = w1Rewards.length;
+      let G0 = 0;
+      for (let k = 0; k < T; k++) G0 += Math.pow(g, k) * w1Rewards[k];
+      const stdOIS = prefixRho[T - 1] * G0;
+
+      let daOIS = 0, flat = 0;
+      const rows = [];
+      for (let h = 1; h <= T; h++) {
+        flat += w1Rewards[h - 1];
+        const w = h < T ? (1 - g) * Math.pow(g, h - 1) : Math.pow(g, T - 1);
+        const contrib = w * prefixRho[h - 1] * flat;
+        daOIS += contrib;
+        rows.push({ h, flat, w, rho: prefixRho[h - 1], contrib });
+      }
+
+      let pdOIS = 0;
+      for (let k = 0; k < T; k++) pdOIS += Math.pow(g, k) * prefixRho[k] * w1Rewards[k];
+
+      document.getElementById('w1-std').textContent = stdOIS.toFixed(2);
+      document.getElementById('w1-da').textContent = daOIS.toFixed(2);
+      document.getElementById('w1-pd').textContent = pdOIS.toFixed(2);
+      document.getElementById('w1-da-note').textContent =
+        g >= 0.999 ? 'At \u03B3 = 1, collapses to Standard OIS!' :
+        g <= 0.001 ? '100% weight on h = 1 \u2192 immune to \u03C1_4!' :
+        `Terminal weight \u03B3\u2074 = ${Math.pow(g, 4).toFixed(3)} dampens \u03C1_4`;
+
+      const svg = document.getElementById('w1-svg');
+      let out = `<text x="12" y="18" font-size="12" font-weight="700" fill="#475569">Horizon h</text>`;
+      out += `<text x="112" y="18" font-size="12" font-weight="700" fill="#475569">Partial-Termination Weight</text>`;
+      out += `<text x="360" y="18" font-size="12" font-weight="700" fill="#475569">Flat Return G&#772;_{0:h}</text>`;
+      out += `<text x="498" y="18" font-size="12" font-weight="700" fill="#475569">Truncated Ratio</text>`;
+      out += `<text x="688" y="18" text-anchor="end" font-size="12" font-weight="700" fill="#475569">Term</text>`;
+
+      rows.forEach((row, idx) => {
+        const y = 32 + idx * 38;
+        const barW = Math.max(2, row.w * 210);
+        const isTerminal = row.h === T;
+        const hitSpike = isTerminal && spike;
+        const barFill = hitSpike ? '#fca5a5' : (isTerminal ? '#e9c5f5' : '#dbeafe');
+        const barStroke = hitSpike ? '#dc2626' : '#111827';
+
+        out += `<rect x="10" y="${y}" width="84" height="28" rx="6" fill="#111827"/>`;
+        out += `<text x="52" y="${y + 18}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#ffffff">h = ${row.h}${isTerminal ? ' (T)' : ''}</text>`;
+
+        // Weight bar background + fill
+        out += `<rect x="112" y="${y + 4}" width="210" height="20" rx="5" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>`;
+        out += `<rect x="112" y="${y + 4}" width="${barW.toFixed(1)}" height="20" rx="5" fill="${barFill}" stroke="${barStroke}" stroke-width="1.4"/>`;
+        out += `<text x="${Math.min(316, 118 + barW)}" y="${y + 18}" font-size="11" font-weight="700" fill="#111827">${(row.w * 100).toFixed(1)}%</text>`;
+
+        // Flat return pill
+        out += `<rect x="358" y="${y + 2}" width="118" height="24" rx="6" fill="#f8fafc" stroke="#111827" stroke-width="1.2"/>`;
+        out += `<text x="417" y="${y + 18}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">G&#772; = ${row.flat.toFixed(0)}</text>`;
+
+        // Ratio pill
+        const rFill = hitSpike ? '#fca5a5' : '#c5f0b4';
+        out += `<rect x="494" y="${y + 2}" width="114" height="24" rx="6" fill="${rFill}" stroke="#111827" stroke-width="1.2"/>`;
+        out += `<text x="551" y="${y + 18}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">&rho;_{0:${row.h - 1}} = ${row.rho.toFixed(0)}</text>`;
+
+        // Contribution
+        out += `<text x="688" y="${y + 18}" text-anchor="end" font-size="12" font-weight="700" fill="${hitSpike ? '#b91c1c' : '#111827'}">${row.contrib.toFixed(2)}</text>`;
+      });
+
+      out += `<text x="12" y="229" font-size="11.5" fill="#475569">Weights always sum to 100% (1&minus;&gamma; + (1&minus;&gamma;)&gamma; + &hellip; + &gamma;\u2074 = 1.00). True undiscounted/discounted G_0 = ${G0.toFixed(2)}.</text>`;
+      svg.innerHTML = out;
+    }
+
+    w1GammaInput.addEventListener('input', renderW1);
+    w1SpikeInput.addEventListener('change', renderW1);
+    document.querySelectorAll('.g-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        w1GammaInput.value = btn.dataset.g;
+        renderW1();
+      });
+    });
+    renderW1();
+
+    // =========================================================================
+    // WIDGET 2: LIVE VARIANCE SHOOTOUT SIMULATOR
+    // =========================================================================
+    const sim = {
+      gamma: 0.60,
+      horizon: 10,
+      pi0: 0.90,
+      b0: 0.50,
+      ep: 0,
+      sStd: 0, sDaNum: 0, sDaDen: 0, sPd: 0,
+      history: [],
+      timer: null
+    };
+
+    function simTrueV() {
+      let v = 0;
+      for (let k = 0; k < sim.horizon; k++) {
+        const er = sim.pi0 * (k === 0 ? 1.0 : 0.2);
+        v += Math.pow(sim.gamma, k) * er;
+      }
+      return v;
+    }
+
+    function simRunOne() {
+      const T = sim.horizon;
+      const g = sim.gamma;
+      const rewards = [], prefixRho = [];
+      let prod = 1.0;
+      for (let k = 0; k < T; k++) {
+        const a = Math.random() < sim.b0 ? 0 : 1;
+        const pPi = a === 0 ? sim.pi0 : (1 - sim.pi0);
+        const pB = a === 0 ? sim.b0 : (1 - sim.b0);
+        prod *= (pPi / pB);
+        prefixRho.push(prod);
+        rewards.push(a === 0 ? (k === 0 ? 1.0 : 0.2) : 0.0);
+      }
+
+      let G0 = 0;
+      for (let k = 0; k < T; k++) G0 += Math.pow(g, k) * rewards[k];
+      const stdOIS = prefixRho[T - 1] * G0;
+
+      let daNum = 0, daDen = 0, flat = 0;
+      for (let h = 1; h <= T; h++) {
+        flat += rewards[h - 1];
+        const w = h < T ? (1 - g) * Math.pow(g, h - 1) : Math.pow(g, T - 1);
+        daNum += w * prefixRho[h - 1] * flat;
+        daDen += w * prefixRho[h - 1];
+      }
+
+      let pdOIS = 0;
+      for (let k = 0; k < T; k++) pdOIS += Math.pow(g, k) * prefixRho[k] * rewards[k];
+
+      sim.ep++;
+      sim.sStd += stdOIS;
+      sim.sDaNum += daNum;
+      sim.sDaDen += daDen;
+      sim.sPd += pdOIS;
+
+      if (sim.ep <= 40 || sim.ep % Math.max(1, Math.floor(sim.ep / 70)) === 0) {
+        sim.history.push({
+          ep: sim.ep,
+          std: sim.sStd / sim.ep,
+          dao: sim.sDaNum / sim.ep,
+          daw: sim.sDaDen > 0 ? sim.sDaNum / sim.sDaDen : 0,
+          pd: sim.sPd / sim.ep
+        });
+      }
+    }
+
+    function simStepBatch(n) {
+      for (let i = 0; i < n; i++) simRunOne();
+      const last = sim.history[sim.history.length - 1];
+      if (!last || last.ep !== sim.ep) {
+        sim.history.push({
+          ep: sim.ep,
+          std: sim.sStd / sim.ep,
+          dao: sim.sDaNum / sim.ep,
+          daw: sim.sDaDen > 0 ? sim.sDaNum / sim.sDaDen : 0,
+          pd: sim.sPd / sim.ep
+        });
+      }
+      simRender();
+    }
+
+    function simReset() {
+      if (sim.timer) { clearInterval(sim.timer); sim.timer = null; document.getElementById('sim-play').textContent = 'Play'; }
+      sim.ep = 0; sim.sStd = 0; sim.sDaNum = 0; sim.sDaDen = 0; sim.sPd = 0; sim.history = [];
+      simStepBatch(30);
+    }
+
+    function simRender() {
+      const tv = simTrueV();
+      const cur = sim.history[sim.history.length - 1] || { std: 0, dao: 0, daw: 0, pd: 0 };
+      document.getElementById('sim-gamma-val').textContent = sim.gamma.toFixed(2);
+      document.getElementById('sim-ep').textContent = sim.ep.toLocaleString();
+      document.getElementById('sim-true').textContent = tv.toFixed(3);
+
+      document.getElementById('sim-std-est').textContent = cur.std.toFixed(3);
+      document.getElementById('sim-std-err').textContent = Math.abs(cur.std - tv).toFixed(3);
+      document.getElementById('sim-dao-est').textContent = cur.dao.toFixed(3);
+      document.getElementById('sim-dao-err').textContent = Math.abs(cur.dao - tv).toFixed(3);
+      document.getElementById('sim-daw-est').textContent = cur.daw.toFixed(3);
+      document.getElementById('sim-daw-err').textContent = Math.abs(cur.daw - tv).toFixed(3);
+      document.getElementById('sim-pd-est').textContent = cur.pd.toFixed(3);
+      document.getElementById('sim-pd-err').textContent = Math.abs(cur.pd - tv).toFixed(3);
+
+      const svg = document.getElementById('sim-svg');
+      const W = 700, H = 245, padL = 52, padR = 20, padT = 18, padB = 34;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const allVals = [tv, ...sim.history.flatMap(p => [p.std, p.dao, p.daw, p.pd])];
+      const yMin = 0;
+      const yMax = Math.max(tv * 2.1, Math.min(tv * 4.5, Math.max(...allVals) * 1.1), 1.5);
+      const maxEp = Math.max(30, sim.ep);
+
+      const xOf = (e) => padL + (e / maxEp) * plotW;
+      const yOf = (v) => padT + plotH - (Math.max(yMin, Math.min(yMax, v)) - yMin) / (yMax - yMin) * plotH;
+      const pathOf = (key) => sim.history.map((p, i) => `${i === 0 ? 'M' : 'L'}${xOf(p.ep).toFixed(1)},${yOf(p[key]).toFixed(1)}`).join(' ');
+
+      let out = `<rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>`;
+      // Grid lines
+      for (let i = 0; i <= 4; i++) {
+        const val = yMin + (i / 4) * (yMax - yMin);
+        const y = yOf(val);
+        out += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-width="1"/>`;
+        out += `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="#475569">${val.toFixed(1)}</text>`;
+      }
+      // True value dashed line
+      const yT = yOf(tv);
+      out += `<line x1="${padL}" y1="${yT.toFixed(1)}" x2="${W - padR}" y2="${yT.toFixed(1)}" stroke="#111827" stroke-width="1.6" stroke-dasharray="5 4"/>`;
+      out += `<text x="${W - padR - 4}" y="${(yT - 6).toFixed(1)}" text-anchor="end" font-size="11" font-weight="700" fill="#111827">True v_&pi;(S_0) = ${tv.toFixed(2)}</text>`;
+
+      // Curves
+      out += `<path d="${pathOf('std')}" fill="none" stroke="#dc2626" stroke-width="2" opacity="0.85"/>`;
+      out += `<path d="${pathOf('dao')}" fill="none" stroke="#2563eb" stroke-width="2"/>`;
+      out += `<path d="${pathOf('daw')}" fill="none" stroke="#9333ea" stroke-width="2.2"/>`;
+      out += `<path d="${pathOf('pd')}" fill="none" stroke="#059669" stroke-width="2.4"/>`;
+
+      // X-axis label
+      out += `<text x="${padL + plotW / 2}" y="${H - 8}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#475569">Episodes (1 &rarr; ${maxEp.toLocaleString()})</text>`;
+      out += `<text x="14" y="${padT + plotH / 2}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#475569" transform="rotate(-90 14 ${padT + plotH / 2})">Estimate V(S_0)</text>`;
+      svg.innerHTML = out;
+    }
+
+    document.getElementById('sim-gamma').addEventListener('input', (e) => {
+      sim.gamma = parseFloat(e.target.value);
+      simReset();
+    });
+    document.getElementById('sim-step').addEventListener('click', () => simStepBatch(25));
+    document.getElementById('sim-reset').addEventListener('click', simReset);
+    document.getElementById('sim-play').addEventListener('click', () => {
+      const btn = document.getElementById('sim-play');
+      if (sim.timer) { clearInterval(sim.timer); sim.timer = null; btn.textContent = 'Play'; return; }
+      btn.textContent = 'Pause';
+      sim.timer = setInterval(() => {
+        simStepBatch(20);
+        if (sim.ep >= 1000) { clearInterval(sim.timer); sim.timer = null; btn.textContent = 'Play'; }
+      }, 140);
+    });
+    simReset();
+  </script>
+</body>
+</html>
