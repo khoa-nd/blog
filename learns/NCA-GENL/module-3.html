@@ -1,0 +1,830 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Module 3 · Software Development for LLM Systems — NCA-GENL</title><meta name="description" content="Python tooling, serving and deployment, GPUs, quantization, scaling, monitoring"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="light dark"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/sy.css"></head><body data-day="3"><header class="topbar"><div class="topbar-in"><a class="brand" href="index.html"><span class="logo">&#129504;</span>NCA-GENL study path</a><div class="tb-right"><span class="pill" id="scorechip">Module 3 / 5</span><a class="pill" href="module-2.html">&larr; Module 2</a><a class="pill" href="module-4.html">Module 4 &rarr;</a></div></div></header><div class="layout"><main class="article"><section class="hero"><div class="eyebrow">Module 3 of 5 · Software Development</div><h1>Software Development for LLM Systems</h1><p class="lede">What it takes to run a model for real users: choosing components, packaging and serving it, making it fast and cheap, and watching it after launch.</p><div class="chips"><span class="chip">24% of the exam</span><span class="chip">Objectives 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7</span><span class="chip">~3.5 h</span></div></section><style>
+.m3-cells{display:flex;gap:2px;margin:2px 0;min-width:max-content}
+.m3-c{width:20px;height:20px;border-radius:4px;border:1px solid var(--line);background:var(--card);font:600 .62rem ui-monospace,Menlo,monospace;display:grid;place-items:center;color:var(--muted)}
+.m3-c.r0{background:var(--blue-bg);border-color:var(--blue);color:var(--ink)}.m3-c.r1{background:var(--green-bg);border-color:var(--green);color:var(--ink)}.m3-c.r2{background:var(--purple-bg);border-color:var(--purple);color:var(--ink)}.m3-c.r3{background:var(--amber-bg);border-color:var(--amber);color:var(--ink)}.m3-c.r4{background:var(--teal-bg);border-color:var(--teal);color:var(--ink)}.m3-c.r5{background:var(--red-bg);border-color:var(--red);color:var(--ink)}
+.m3-scroll{overflow-x:auto;padding-bottom:4px}
+.m3-lab{font:600 .78rem ui-monospace,Menlo,monospace;min-width:92px;display:inline-block}
+.m3-bar{display:flex;align-items:center;gap:8px;font:.8rem ui-monospace,Menlo,monospace;margin:3px 0}
+.m3-bar i,.m3-bar span{flex:none}.m3-bar i{display:block;height:12px;border-radius:6px;background:var(--blue)}
+.m3-bar i.w{background:var(--amber)}.m3-bar i.s{background:var(--red)}
+.m3-gpu{display:flex;align-items:center;gap:6px;margin:4px 0;min-width:max-content}
+.m3-gpu .ch{min-width:58px;text-align:center;border:1.5px solid var(--line-strong);border-radius:8px;padding:4px 6px;font:700 .8rem ui-monospace,Menlo,monospace;background:var(--card)}
+.m3-gpu .ch.snd{border-color:var(--amber);background:var(--amber-bg)}.m3-gpu .ch.rcv{border-color:var(--green);background:var(--green-bg)}
+.m3-gpu .nm{font:700 .8rem 'Google Sans',system-ui,sans-serif;min-width:48px}
+.m3-grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0}
+.m3-grid3 label{display:block;font-size:.78rem;color:var(--muted);margin-bottom:2px}
+.m3-grid3 select,.m3-grid3 input[type=number]{width:100%}
+pre.m3-code{background:var(--code-bg);color:var(--code-ink);padding:12px 14px;border-radius:12px;font-size:.84rem;line-height:1.5;overflow-x:auto;margin:8px 0;white-space:pre}
+</style>
+
+<div class="recap"><b>Previous module in 30 seconds</b>
+<ul>
+<li>A <b>prompt</b> is the instructions, context and examples you send; <b>temperature</b> and top-p control how random the next-token choice is.</li>
+<li>An <b>embedding</b> turns text into a vector so that similar meanings sit close together; a <b>vector database</b> finds the nearest vectors quickly.</li>
+<li><b>RAG</b> = retrieve relevant chunks, put them in the prompt, then generate. This module turns that pipeline into running software.</li>
+</ul>
+<p style="margin:.4em 0 0">Shaky on any of those? Skim <a href="module-2.html">Module 2</a> first. This module keeps using them.</p></div>
+
+<div class="callout note"><b>Plan for this module (about 3.5 hours)</b>
+<p>1&nbsp;·&nbsp;From need to components (20 min) &nbsp;2&nbsp;·&nbsp;GPU memory arithmetic (35 min) &nbsp;3&nbsp;·&nbsp;Faster inference (35 min) &nbsp;4&nbsp;·&nbsp;Serving with Triton and NIM (30 min) &nbsp;5&nbsp;·&nbsp;Scaling out: parallelism and AllReduce (30 min) &nbsp;6&nbsp;·&nbsp;Reading LLM application code (30 min) &nbsp;7&nbsp;·&nbsp;Reliability and monitoring (25 min) &nbsp;8&nbsp;·&nbsp;Cheat sheet (5 min) &nbsp;then the quiz (40 min).</p>
+<p>Every section ends with a <b>recall check</b>. Answer it from memory <i>before</i> you reveal the explanation. This domain is 24% of the exam, the second largest, and it is mostly “pick the right tool for the job”, so the sorters and calculators matter more than the prose.</p></div>
+
+<!-- ============================ 1. NEEDS -> COMPONENTS ============================ -->
+<h2 id="arch" data-toc="Needs to components"><span class="num">1</span>From user need to architecture: which pieces, and why</h2>
+<p class="sub">Objectives 4.4, 4.1 · NVIDIA study guide, Software Development · vendor docs</p>
+
+<p>A product manager says: “Add an AI assistant to our support portal.” Before you write a line of code, you are expected to turn that sentence into <b>requirements</b>, and the requirements into <b>components</b>. The exam calls this “identify the system data, hardware or software components required to meet user needs” (objective 4.4).</p>
+<p>Five requirement axes drive almost every decision. Learn them as a checklist:</p>
+
+<div class="tw"><table class="t"><tr><th>Requirement</th><th>The question to ask</th><th>Typical lever</th></tr>
+<tr><td><b>Latency</b></td><td>How long may one answer take? (and the time to the <i>first</i> token?)</td><td>Smaller or quantized model, streaming, faster GPU, caching</td></tr>
+<tr><td><b>Throughput</b></td><td>How many requests or tokens per second at peak?</td><td>Batching, more GPU instances, autoscaling</td></tr>
+<tr><td><b>Cost</b></td><td>What may one answer cost?</td><td>Quantization, model size, caching, hosted vs self-hosted</td></tr>
+<tr><td><b>Privacy / compliance</b></td><td>May the data leave your boundary?</td><td>Self-hosted model, private deployment, data minimisation</td></tr>
+<tr><td><b>Accuracy / freshness</b></td><td>Must answers match current company documents?</td><td>RAG, a better model, fine-tuning, evaluation</td></tr></table></div>
+
+<p>The first big fork is <b>hosted API versus self-hosted</b>:</p>
+<div class="grid2">
+  <div class="card b-blue"><b class="c-blue">Hosted API (someone else’s GPUs)</b>
+    <ul style="margin-bottom:0">
+      <li>No hardware to buy or operate; start in an afternoon</li>
+      <li>Pay per token, so cost scales with use</li>
+      <li>Your prompts travel to the provider (read the data terms)</li>
+      <li>Little control over the model, its updates or its latency</li>
+    </ul></div>
+  <div class="card b-green"><b class="c-green">Self-hosted (your GPUs or rented ones)</b>
+    <ul style="margin-bottom:0">
+      <li>Data stays inside your boundary; you choose the model and version</li>
+      <li>Pay for GPU-hours whether busy or idle, so utilisation matters</li>
+      <li>You own serving, scaling, patching and monitoring</li>
+      <li>NVIDIA’s answer: prebuilt optimized containers such as <b>NIM</b> (section 4)</li>
+    </ul></div>
+</div>
+
+<p>Whichever you pick, the pieces look the same. Click each part of this RAG assistant to see what it does and which NVIDIA tool or open-source example fills the slot.</p>
+
+<figure class="svgbox"><svg viewBox="0 0 760 392" role="img" aria-label="Architecture of a RAG assistant: online request path, retrieval, and offline indexing path, with monitoring across the bottom">
+  <defs><marker id="m3-ar1" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <text x="20" y="22" class="sm b m">ONLINE PATH: one user question</text>
+  <g data-click="user"><rect x="20" y="34" width="100" height="60" rx="12" class="sv-card"/><text x="70" y="69" text-anchor="middle" class="md b">User / app</text></g>
+  <g data-click="gw"><rect x="150" y="34" width="140" height="60" rx="12" class="sv-amber"/><text x="220" y="60" text-anchor="middle" class="md b">API gateway</text><text x="220" y="78" text-anchor="middle" class="sm m">auth · limits · guardrails</text></g>
+  <g data-click="orch"><rect x="320" y="34" width="140" height="60" rx="12" class="sv-purple"/><text x="390" y="60" text-anchor="middle" class="md b">Orchestrator</text><text x="390" y="78" text-anchor="middle" class="sm m">prompt + flow logic</text></g>
+  <g data-click="srv"><rect x="490" y="34" width="150" height="60" rx="12" class="sv-purple"/><text x="565" y="60" text-anchor="middle" class="md b">Inference server</text><text x="565" y="78" text-anchor="middle" class="sm m">batching · API</text></g>
+  <g data-click="gpu"><rect x="665" y="34" width="75" height="60" rx="12" class="sv-teal"/><text x="702" y="69" text-anchor="middle" class="md b">GPU</text></g>
+  <line class="ln" x1="120" y1="64" x2="148" y2="64" marker-end="url(#m3-ar1)"/><line class="ln" x1="290" y1="64" x2="318" y2="64" marker-end="url(#m3-ar1)"/><line class="ln" x1="460" y1="64" x2="488" y2="64" marker-end="url(#m3-ar1)"/><line class="ln" x1="640" y1="64" x2="663" y2="64" marker-end="url(#m3-ar1)"/>
+  <text x="20" y="132" class="sm b m">RETRIEVAL</text>
+  <g data-click="emb"><rect x="320" y="142" width="140" height="56" rx="12" class="sv-blue"/><text x="390" y="167" text-anchor="middle" class="md b">Embedding model</text><text x="390" y="184" text-anchor="middle" class="sm m">text → vector</text></g>
+  <g data-click="vdb"><rect x="490" y="142" width="150" height="56" rx="12" class="sv-blue"/><text x="565" y="167" text-anchor="middle" class="md b">Vector database</text><text x="565" y="184" text-anchor="middle" class="sm m">nearest-chunk search</text></g>
+  <line class="ln" x1="390" y1="94" x2="390" y2="140" marker-end="url(#m3-ar1)"/><line class="ln" x1="460" y1="170" x2="488" y2="170" marker-end="url(#m3-ar1)"/>
+  <text x="20" y="236" class="sm b m">OFFLINE PATH: prepare the knowledge</text>
+  <g data-click="docs"><rect x="20" y="246" width="110" height="56" rx="12" class="sv-card"/><text x="75" y="279" text-anchor="middle" class="md b">Source docs</text></g>
+  <g data-click="pipe"><rect x="160" y="246" width="190" height="56" rx="12" class="sv-green"/><text x="255" y="271" text-anchor="middle" class="md b">Data pipeline</text><text x="255" y="288" text-anchor="middle" class="sm m">clean · dedupe · chunk</text></g>
+  <line class="ln" x1="130" y1="274" x2="158" y2="274" marker-end="url(#m3-ar1)"/>
+  <path class="ln dash" d="M350,274 L420,274 L420,200" fill="none" marker-end="url(#m3-ar1)"/>
+  <text x="430" y="262" class="sm m">embed, then store vectors</text>
+  <g data-click="obs"><rect x="20" y="340" width="720" height="38" rx="10" class="sv-red" fill-opacity=".5"/><text x="380" y="364" text-anchor="middle" class="md b">Monitoring and logging across everything: latency · tokens · errors · GPU · drift · user feedback</text></g>
+</svg><figcaption class="cap">Dashed arrows are the offline indexing job; solid arrows are one live request. Click any box.</figcaption></figure>
+<div class="callout note" id="m3-arch-info" style="margin-top:0"><b>Click a box</b><p>Each component has a job, a failure mode and (often) a named NVIDIA or open-source option.</p></div>
+<script>(function(){
+var D={
+user:["User / app","The browser, mobile app or another service. It sends a question and wants an answer fast, so streaming tokens as they are produced makes the wait feel shorter."],
+gw:["API gateway","Authentication, rate limits, request size checks, logging, and often <b>guardrails</b> on input and output (NVIDIA example: <b>NeMo Guardrails</b>). It protects everything behind it."],
+orch:["Orchestrator","Your application logic: take the question, call retrieval, assemble the prompt, call the model, parse and return. Frameworks such as <b>LangChain</b> and <b>LangGraph</b> help organise this flow, including agents that call tools."],
+srv:["Inference server","Hosts the model and exposes an API. Adds batching, concurrency, health checks and metrics. NVIDIA options: <b>Triton Inference Server</b> or a prebuilt <b>NIM</b> container (section 4)."],
+gpu:["GPU","Runs the matrix maths. Its <b>memory size</b> decides which model fits and its <b>memory bandwidth</b> largely decides how fast tokens come out (section 2)."],
+emb:["Embedding model","Turns text into vectors. Must be the <b>same model</b> for documents and queries, or distances mean nothing. NVIDIA offers retrieval microservices (NeMo Retriever); open models from sentence-transformers also work."],
+vdb:["Vector database","Stores vectors and does fast approximate nearest-neighbour search. Examples: FAISS (a library), Milvus, Chroma, pgvector (a PostgreSQL extension). Chosen for scale, filtering and operations."],
+docs:["Source documents","PDFs, wikis, tickets, web pages. Often messy, duplicated and out of date, which is why a pipeline sits between them and the index."],
+pipe:["Data pipeline","A batch job that extracts text, cleans it, removes duplicates, splits it into chunks, then embeds and indexes. Re-run when documents change. NVIDIA example for large-scale curation: <b>NeMo Curator</b>; GPU data frames with <b>RAPIDS cuDF</b>."],
+obs:["Monitoring","You cannot fix what you cannot see: latency percentiles, token counts and cost, error rates, GPU use, retrieval quality, user feedback, drift. Section 7."]};
+var box=document.getElementById("m3-arch-info");
+var fig=box.previousElementSibling;
+fig.querySelectorAll("[data-click]").forEach(function(g){g.addEventListener("click",function(){var d=D[g.getAttribute("data-click")];box.innerHTML="<b>"+d[0]+"</b><p>"+d[1]+"</p>";});});
+})();</script>
+
+<h3>Sorter: which component does this job?</h3>
+<div class="widget"><div class="wt">&#129517; Choose the component</div>
+<p class="sub" style="margin-top:0">Eight jobs, eight components. Pick fast, then read the reason. Wrong picks teach more than right ones.</p>
+<div id="m3-cs-card" style="font-weight:600;font-size:1.02rem;margin:8px 0"></div><div id="m3-cs-opts" class="row"></div>
+<div id="m3-cs-why" class="why"></div><div class="row" style="margin-top:8px;justify-content:space-between"><span id="m3-cs-score" class="pill">0 / 0</span><button class="btn" id="m3-cs-next" type="button">Next job →</button></div></div>
+<script>(function(){
+var O=["Data pipeline","Embedding model","Vector database","Orchestrator","Guardrails","Inference server","Monitoring","GPU"];
+var items=[
+ {t:"Find the five policy paragraphs closest in meaning to the user’s question",a:"Vector database",why:"Nearest-neighbour search over stored vectors is exactly what a vector database is for."},
+ {t:"Turn each paragraph into a list of numbers that captures its meaning",a:"Embedding model",why:"An embedding model maps text to a vector. The vector database only stores and searches them."},
+ {t:"Combine incoming requests into batches and expose a REST or gRPC endpoint for the model",a:"Inference server",why:"Triton or a NIM container does this: scheduling, batching, protocols, health and metrics."},
+ {t:"Chain the steps: retrieve, build the prompt, call the model, parse the result",a:"Orchestrator",why:"That control flow is the orchestrator’s job (LangChain, LangGraph or your own code)."},
+ {t:"Stop the assistant from discussing topics outside the company’s scope",a:"Guardrails",why:"Topical and safety rules on inputs and outputs are guardrails (for example NeMo Guardrails)."},
+ {t:"Page the on-call engineer when p99 latency or token spend crosses a threshold",a:"Monitoring",why:"Detecting and alerting on runtime behaviour is observability, not serving."},
+ {t:"Remove duplicate documents and split the rest into chunks before indexing",a:"Data pipeline",why:"Cleaning and chunking happen in the offline data pipeline, before embedding."},
+ {t:"Hold the model weights in fast memory and execute the matrix multiplications",a:"GPU",why:"The accelerator does the heavy maths; its memory capacity and bandwidth limit model size and speed."}];
+var i=-1,ok=0,n=0,done=false,card=document.getElementById("m3-cs-card"),opts=document.getElementById("m3-cs-opts"),why=document.getElementById("m3-cs-why"),sc=document.getElementById("m3-cs-score"),nx=document.getElementById("m3-cs-next");
+function show(){i=(i+1)%items.length;done=false;var it=items[i];card.textContent=it.t;opts.innerHTML="";why.className="why";
+ O.forEach(function(o){var b=document.createElement("button");b.className="btn";b.type="button";b.textContent=o;b.onclick=function(){if(done)return;done=true;n++;if(o===it.a){ok++;b.classList.add("on");}else{b.style.borderColor="var(--red)";b.style.color="var(--red)";}
+ why.innerHTML="<b>"+it.a+".</b> "+it.why;why.className="why show";sc.textContent=ok+" / "+n;};opts.appendChild(b);});}
+nx.onclick=show;show();})();</script>
+
+<div class="callout story"><b>Story · an open-weight model changes the self-host maths</b>
+<p>In late December 2024 the Chinese lab DeepSeek published the technical report for <b>DeepSeek-V3</b> and made the model files public. It is a <b>mixture-of-experts</b> model: 671 billion parameters in total, but only 37 billion are used for each token. The authors reported that training took about 2.8 million H800 GPU-hours. Its repository ships the weights in <b>FP8</b> (the format it was trained in) and says the code is MIT-licensed while the model has its own separate licence.</p>
+<p><b>What it teaches for the exam:</b> “open weights” makes self-hosting possible, but you still have to do the sums. <i>Memory</i> is set by the <b>total</b> parameters (every expert must be loaded), while <i>compute per token</i> follows the <b>active</b> ones. And read the licence before you build a product on it. Section 2 gives you the arithmetic.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"Legal says customer contracts must never leave the company network. Which choice follows most directly?","opts":["Use a bigger hosted model with a longer context","Self-host a model inside your own environment, for example as a NIM container","Raise the temperature so outputs are less traceable","Add more retrieved chunks to each prompt"],"a":1,"why":"Privacy is the requirement that pushes you towards self-hosting. A bigger hosted model, temperature and more chunks do nothing about where the data goes."},
+{"q":"In a RAG assistant, which model must embed BOTH the documents and the user’s question?","opts":["Two different embedding models, tuned separately","The generator LLM","The same embedding model for both","A reranker only"],"a":2,"why":"Distances are only meaningful inside one embedding space, so queries and chunks must use the same model."},
+{"q":"Cost per answer must fall, but users also want the first word within a second. Which pair of axes are you trading off?","opts":["Cost against latency","Accuracy against vocabulary size","Privacy against token count","Throughput against file format"],"a":0,"why":"Cheaper serving usually means heavier batching or smaller or quantized models, which can hurt latency or quality. Keeping latency low often costs more GPU capacity."}]'></div>
+
+<!-- ============================ 2. GPU MEMORY ============================ -->
+<h2 id="gpu" data-toc="GPUs and memory math"><span class="num">2</span>GPUs and memory arithmetic: will it fit, and how fast will it go?</h2>
+<p class="sub">Objectives 4.4, 4.1 · NVIDIA NCCL and TensorRT docs · model configs from Hugging Face</p>
+
+<p>Most LLM sizing questions reduce to two numbers: <b>how many bytes must live in GPU memory</b>, and <b>how fast can those bytes be read</b>. You can do both on a napkin.</p>
+
+<figure class="svgbox"><svg viewBox="0 0 760 292" role="img" aria-label="The GPU software stack from application down to hardware">
+  <rect x="20" y="14" width="420" height="40" rx="10" class="sv-blue"/><text x="230" y="39" text-anchor="middle" class="md b">Your application: LLM API calls, RAG code</text>
+  <rect x="20" y="62" width="420" height="40" rx="10" class="sv-blue"/><text x="230" y="87" text-anchor="middle" class="md b">Frameworks: PyTorch · TensorFlow · Keras · Hugging Face</text>
+  <rect x="20" y="110" width="420" height="40" rx="10" class="sv-purple"/><text x="230" y="135" text-anchor="middle" class="md b">Serving and training: Triton · TensorRT-LLM · NeMo</text>
+  <rect x="20" y="158" width="420" height="40" rx="10" class="sv-purple"/><text x="230" y="183" text-anchor="middle" class="md b">cuDNN · cuBLAS · NCCL</text>
+  <rect x="20" y="206" width="420" height="34" rx="10" class="sv-amber"/><text x="230" y="228" text-anchor="middle" class="md b">CUDA (parallel computing platform) + driver</text>
+  <rect x="20" y="246" width="420" height="34" rx="10" class="sv-teal"/><text x="230" y="268" text-anchor="middle" class="md b">GPU: Tensor Cores + high-bandwidth memory</text>
+  <text x="462" y="134" class="sm m">libraries that serve and train models</text>
+  <text x="462" y="178" class="sm b">cuDNN</text><text x="508" y="178" class="sm m">tuned deep-learning kernels</text>
+  <text x="462" y="194" class="sm b">cuBLAS</text><text x="508" y="194" class="sm m">fast matrix multiplication</text>
+  <text x="462" y="210" class="sm b">NCCL</text><text x="508" y="210" class="sm m">GPU-to-GPU collectives (section 5)</text>
+  <text x="462" y="228" class="sm m">programming model for the GPU</text>
+  <text x="462" y="266" class="sm m">capacity and bandwidth set your limits</text>
+</svg><figcaption class="cap">Read it top-down: each layer calls the one below. The exam asks “which layer does X?”, so remember the three libraries on the purple band.</figcaption></figure>
+
+<h3>Step 1: bytes per number</h3>
+<p>A model is a pile of numbers (<b>parameters</b>, also called weights). Each number takes memory according to its <b>precision</b>:</p>
+<div class="tw"><table class="t"><tr><th>Precision</th><th>Bytes per number</th><th>Notes</th></tr>
+<tr><td>FP32</td><td>4</td><td>Classic training default; rarely used to serve LLMs</td></tr>
+<tr><td>FP16 / BF16</td><td>2</td><td>Standard for serving. BF16 keeps FP32’s range with less precision, so it trains more stably than FP16</td></tr>
+<tr><td>FP8 / INT8</td><td>1</td><td>Needs hardware support (FP8) or calibration (INT8)</td></tr>
+<tr><td>INT4 / FP4</td><td>0.5</td><td>Biggest saving, largest accuracy risk</td></tr></table></div>
+<p><b>Weights memory ≈ parameters × bytes per parameter.</b> A 7-billion-parameter model in FP16 is 7 × 2 = <b>14 GB</b>. In INT4 it is 3.5 GB. A 70B model in FP16 is 140 GB, which already exceeds one 80 GB GPU.</p>
+
+<h3>Step 2: the other memory eaters</h3>
+<ul>
+<li><b>KV cache</b> (inference): while generating, the model keeps the <i>keys and values</i> of every earlier token so it does not recompute them. It grows with <b>context length × number of concurrent requests</b>. Per token it costs <code>2 × layers × KV heads × head dimension × bytes</code>. The 2 is for keys plus values.</li>
+<li><b>Activations</b> and runtime buffers: temporary tensors. Plan a safety margin; the calculator below adds 10%.</li>
+<li><b>Training</b> needs far more than serving: weights, gradients, and the optimiser’s state. A commonly quoted rule for mixed-precision training with Adam is about <b>16 bytes per parameter</b> before activations (from the ZeRO paper’s accounting). A 7B model is then about 112 GB, so even a 7B full fine-tune does not fit on one 80 GB GPU without sharding.</li>
+</ul>
+
+<div class="widget"><div class="wt">&#129518; GPU memory calculator</div>
+<p class="sub" style="margin-top:0">Pick a model (or type your own numbers), a precision and a workload. “GB” here means 10<sup>9</sup> bytes.</p>
+<div class="m3-grid3">
+<div><label for="m3-g-p">Model preset</label><select id="m3-g-p"><option value="7">Llama 2 7B</option><option value="8">Llama 3 8B</option><option value="70">Llama 3 70B</option><option value="x">Custom (edit fields)</option></select></div>
+<div><label for="m3-g-n">Parameters (billions)</label><input type="number" id="m3-g-n" value="7" min="0.1" step="0.1"></div>
+<div><label for="m3-g-l">Layers</label><input type="number" id="m3-g-l" value="32" min="1"></div>
+<div><label for="m3-g-h">KV heads</label><input type="number" id="m3-g-h" value="32" min="1"></div>
+<div><label for="m3-g-d">Head dimension</label><input type="number" id="m3-g-d" value="128" min="1"></div>
+<div><label for="m3-g-b">Weight precision</label><select id="m3-g-b"><option value="4">FP32 (4 B)</option><option value="2" selected>FP16 / BF16 (2 B)</option><option value="1">INT8 / FP8 (1 B)</option><option value="0.5">INT4 (0.5 B)</option></select></div>
+<div><label for="m3-g-c">Context length (tokens)</label><select id="m3-g-c"><option>2048</option><option selected>4096</option><option>8192</option><option>32768</option></select></div>
+<div><label for="m3-g-u">Concurrent requests: <b id="m3-g-uv">8</b></label><input type="range" id="m3-g-u" min="1" max="64" value="8" style="width:100%"></div>
+<div><label for="m3-g-gpu">GPU memory</label><select id="m3-g-gpu"><option value="24">24 GB (small GPU)</option><option value="80" selected>80 GB (A100/H100 class)</option></select></div>
+<div><label for="m3-g-m">Mode</label><select id="m3-g-m"><option value="inf">Inference (serving)</option><option value="train">Training (Adam, mixed precision)</option></select></div>
+</div>
+<div class="out" id="m3-g-out"></div><div class="pill" id="m3-g-msg"></div>
+<p class="sub" style="margin-bottom:0">Presets use each model’s published layer, head and head-size settings (Llama 2 7B uses 32 KV heads; the Llama 3 models use 8 shared KV heads, called grouped-query attention). Parameter counts are rounded. The KV cache is assumed FP16. Real servers add fragmentation and framework overhead, so treat the result as a floor.</p></div>
+<script>(function(){
+var P={"7":{n:7,l:32,h:32,d:128},"8":{n:8,l:32,h:8,d:128},"70":{n:70,l:80,h:8,d:128}};
+var $=function(i){return document.getElementById(i);};
+function fmt(x){return x>=100?x.toFixed(0):x.toFixed(1);}
+function calc(){
+ var n=+$("m3-g-n").value,l=+$("m3-g-l").value,h=+$("m3-g-h").value,d=+$("m3-g-d").value,b=+$("m3-g-b").value,c=+$("m3-g-c").value,u=+$("m3-g-u").value,g=+$("m3-g-gpu").value,m=$("m3-g-m").value;
+ $("m3-g-uv").textContent=u;
+ var out,total;
+ if(m==="inf"){
+  var w=n*b, perTok=2*l*h*d*2, kv=perTok*c*u/1e9; total=(w+kv)*1.1;
+  out="Weights   : "+n+"B x "+b+" B = <span class='hl'>"+fmt(w)+" GB</span>\nKV / token: 2 x "+l+" x "+h+" x "+d+" x 2 B = "+perTok.toLocaleString()+" B\nKV cache  : "+perTok.toLocaleString()+" B x "+c.toLocaleString()+" tok x "+u+" req = <span class='hl'>"+fmt(kv)+" GB</span>\nTotal +10%: <span class='hl'>"+fmt(total)+" GB</span>";
+  $("m3-g-msg").textContent=(kv>w?"The KV cache is bigger than the weights. Long contexts and many users, not the model, set your GPU bill here. ":"")+"GPUs needed (memory only): "+Math.ceil(total/g)+" x "+g+" GB.";
+ } else {
+  var t=n*16; total=t*1.1;
+  out="Training state: "+n+"B x 16 B = <span class='hl'>"+fmt(t)+" GB</span> (weights + gradients + Adam state)\nPlus activations: depends on batch size and checkpointing (not counted)\nWith 10% margin: <span class='hl'>"+fmt(total)+" GB</span>";
+  $("m3-g-msg").textContent="At least "+Math.ceil(total/g)+" x "+g+" GB just for the training state, so you must shard or parallelise (section 5).";
+ }
+ $("m3-g-out").innerHTML=out.replace(/\n/g,"<br>");
+}
+$("m3-g-p").onchange=function(){var v=this.value;if(P[v]){$("m3-g-n").value=P[v].n;$("m3-g-l").value=P[v].l;$("m3-g-h").value=P[v].h;$("m3-g-d").value=P[v].d;}calc();};
+["m3-g-n","m3-g-l","m3-g-h","m3-g-d"].forEach(function(i){$(i).oninput=function(){$("m3-g-p").value="x";calc();};});
+["m3-g-b","m3-g-c","m3-g-u","m3-g-gpu","m3-g-m"].forEach(function(i){$(i).oninput=calc;$(i).onchange=calc;});
+calc();})();</script>
+
+<h3>Step 3: how fast? Memory-bound versus compute-bound</h3>
+<p>Generating text has two phases. <b>Prefill</b> reads your whole prompt at once; there is lots of arithmetic per byte moved, so it is <b>compute-bound</b>. <b>Decode</b> produces one token at a time, and each token needs every weight read from memory again; there is little arithmetic per byte, so it is <b>memory-bound</b>. That gives a useful ceiling at batch size 1:</p>
+<p style="text-align:center"><b>tokens per second ≲ memory bandwidth ÷ bytes of weights</b></p>
+<div class="widget"><div class="wt">&#9889; Decode speed ceiling</div>
+<div class="m3-grid3">
+<div><label for="m3-b-n">Model size (billions of parameters)</label><select id="m3-b-n"><option value="7" selected>7B</option><option value="13">13B</option><option value="70">70B</option></select></div>
+<div><label for="m3-b-p">Weight precision</label><select id="m3-b-p"><option value="2" selected>FP16 (2 B)</option><option value="1">INT8 / FP8 (1 B)</option><option value="0.5">INT4 (0.5 B)</option></select></div>
+<div><label for="m3-b-g">GPU memory bandwidth</label><select id="m3-b-g"><option value="2039">A100 80GB SXM: 2,039 GB/s</option><option value="3350" selected>H100 SXM: 3,350 GB/s</option></select></div></div>
+<div class="out" id="m3-b-out"></div><div class="pill" id="m3-b-msg"></div>
+<p class="sub" style="margin-bottom:0">An upper bound for one stream on one GPU: it ignores KV-cache reads and overheads, and a 70B FP16 model (140 GB) does not even fit on one 80 GB GPU. Bandwidth figures are from NVIDIA’s A100 and H100 product pages.</p></div>
+<script>(function(){
+var $=function(i){return document.getElementById(i);};
+function run(){var n=+$("m3-b-n").value,p=+$("m3-b-p").value,g=+$("m3-b-g").value,gb=n*p,tps=g/gb;
+ $("m3-b-out").innerHTML="Weights: "+n+"B x "+p+" B = <span class='hl'>"+gb+" GB</span><br>Ceiling: "+g.toLocaleString()+" GB/s ÷ "+gb+" GB = <span class='hl'>"+tps.toFixed(0)+" tokens/s</span> for one stream";
+ $("m3-b-msg").textContent=gb>80?"Over 80 GB: this model must be split across GPUs (or quantized) before this ceiling even applies.":"Halve the bytes per weight and the ceiling doubles. That is why quantization speeds up decoding, not only saves memory.";}
+["m3-b-n","m3-b-p","m3-b-g"].forEach(function(i){$(i).onchange=run;});run();})();</script>
+
+<div class="callout story"><b>Story · GPT-3 and the day one GPU stopped being enough</b>
+<p>The 2020 paper <i>Language Models are Few-Shot Learners</i> introduced <b>GPT-3</b>, an autoregressive model with <b>175 billion parameters</b>, ten times more than any earlier non-sparse language model. Do the sum: 175 × 2 bytes = <b>350 GB</b> in FP16, before a single token of KV cache, on GPUs that offered tens of gigabytes. Models at this scale cannot live on one device.</p>
+<p><b>What it teaches:</b> parameter count is a hardware requirement, not just a quality number. It is the reason the exam asks about quantization (shrink the bytes), model parallelism and NCCL (split the model across GPUs), all coming up next.</p></div>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> “Parameters × bytes” gives the <i>weights only</i>. Serving also needs the KV cache and runtime overhead; training needs gradients and optimiser state on top.</p>
+<p><b>2.</b> Memory <i>capacity</i> decides whether a model fits; memory <i>bandwidth</i> decides how fast it decodes. Do not swap them.</p>
+<p><b>3.</b> A mixture-of-experts model computes with its active parameters but must <i>store</i> all of them.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A 13-billion-parameter model is served in INT8. Roughly how much GPU memory do the weights alone need?","opts":["26 GB","6.5 GB","13 GB","52 GB"],"a":2,"why":"INT8 is 1 byte per parameter, so 13 billion × 1 B ≈ 13 GB. 26 GB would be FP16, 52 GB FP32 and 6.5 GB INT4."},
+{"q":"Which phase of LLM generation is usually memory-bandwidth-bound?","opts":["Tokenising the prompt on the CPU","Prefill of a long prompt","Decode, producing one token at a time","Loading the model from disk at startup"],"a":2,"why":"In decode, every new token needs all the weights streamed from memory with very little arithmetic per byte. Prefill processes many tokens in parallel and is more compute-bound."},
+{"q":"Serving traffic doubles the number of concurrent long-context users. Which memory component grows most directly?","opts":["Model weights","KV cache","The tokenizer vocabulary","Training optimiser state"],"a":1,"why":"The KV cache is per request and per token, so it scales with users and context length. Weights are loaded once regardless of traffic."}]'></div>
+
+<!-- ============================ 3. FASTER INFERENCE ============================ -->
+<h2 id="infer" data-toc="Faster inference"><span class="num">3</span>Faster and cheaper inference: quantization, KV cache, batching, TensorRT</h2>
+<p class="sub">Objective 4.1 · NVIDIA TensorRT and TensorRT-LLM docs · vLLM and LLM.int8() papers</p>
+
+<p>Serving an LLM well means judging it on four numbers. <b>Time to first token</b> (TTFT) is how long the user stares at a blank screen. <b>Inter-token latency</b> is the gap between words as they stream. <b>End-to-end latency</b> is the whole answer. <b>Throughput</b> is tokens per second across <i>all</i> users, which sets your cost per token. Almost every optimisation trades one of these against another.</p>
+
+<div class="tw"><table class="t"><tr><th>Lever</th><th>What it does</th><th>The catch</th><th>NVIDIA name</th></tr>
+<tr><td><b>Quantization</b></td><td>Store (and compute) with fewer bits per number</td><td>Some accuracy loss; needs calibration or retraining</td><td>TensorRT, TensorRT-LLM, Model Optimizer</td></tr>
+<tr><td><b>KV cache</b></td><td>Keep earlier tokens’ keys and values so each new token costs one step, not a full recompute</td><td>Memory grows with context × users</td><td>Paged KV cache in TensorRT-LLM</td></tr>
+<tr><td><b>Batching</b></td><td>Serve many requests per GPU step so weights are read once for all of them</td><td>Per-request latency rises</td><td>Triton dynamic batching; in-flight batching in TensorRT-LLM</td></tr>
+<tr><td><b>Compilation / fusion</b></td><td>Merge layers, pick the fastest kernels for this GPU</td><td>A build step; result is tied to the GPU type and software version</td><td>TensorRT</td></tr>
+<tr><td><b>Speculative decoding</b></td><td>A small draft model proposes several tokens; the big model checks them in one pass</td><td>Extra model; gain depends on how often drafts are right</td><td>TensorRT-LLM</td></tr>
+<tr><td><b>Pruning / distillation</b></td><td>Make a smaller model (remove parts, or train a small “student” to copy a big “teacher”)</td><td>Needs retraining and re-evaluation</td><td>Model Optimizer</td></tr></table></div>
+
+<h3>Quantization: see the damage</h3>
+<p>Quantization maps each weight to a small integer plus a shared <b>scale</b>: <code>q = round(w ÷ scale)</code>, and later <code>w ≈ q × scale</code>. The scale is set by the <i>largest</i> weight, so one big value stretches the grid for everyone. Try it.</p>
+<div class="widget"><div class="wt">&#128300; Quantize eight weights</div>
+<div class="row" style="margin:6px 0"><label for="m3-q-b">Bits: <b id="m3-q-bv">8</b></label><input type="range" id="m3-q-b" min="2" max="8" value="8" style="flex:1;min-width:140px"><button class="btn" id="m3-q-o" type="button">Add an outlier weight</button></div>
+<div class="tw"><table class="t" id="m3-q-t"></table></div>
+<div class="out" id="m3-q-out"></div><div class="pill" id="m3-q-msg"></div></div>
+<script>(function(){
+var base=[0.12,-0.45,0.31,0.08,-0.22,0.50,-0.05,0.27],outlier=false;
+var $=function(i){return document.getElementById(i);};
+function run(){
+ var bits=+$("m3-q-b").value,w=base.slice();if(outlier)w[7]=6.4;
+ $("m3-q-bv").textContent=bits;
+ var qmax=Math.pow(2,bits-1)-1,mx=0;w.forEach(function(x){mx=Math.max(mx,Math.abs(x));});
+ var sc=mx/qmax,h="<tr><th>Original</th><th>Integer</th><th>Restored</th><th>Error</th></tr>",err=0,zeros=0;
+ w.forEach(function(x,i){var q=Math.max(-qmax,Math.min(qmax,Math.round(x/sc))),r=q*sc,e=Math.abs(x-r);err+=e;if(q===0)zeros++;
+  h+="<tr><td>"+x.toFixed(3)+(outlier&&i===7?" (outlier)":"")+"</td><td>"+q+"</td><td>"+r.toFixed(3)+"</td><td>"+e.toFixed(3)+"</td></tr>";});
+ $("m3-q-t").innerHTML=h;
+ $("m3-q-out").innerHTML="scale = max|w| ÷ "+qmax+" = "+mx.toFixed(2)+" ÷ "+qmax+" = <span class='hl'>"+sc.toFixed(4)+"</span><br>mean error = <span class='hl'>"+(err/w.length).toFixed(4)+"</span> &nbsp; memory: "+bits+" bits x 8 weights = "+bits+" bytes (FP16 would be 16)";
+ $("m3-q-msg").textContent=zeros>=3?zeros+" of 8 weights collapsed to zero. One outlier or too few bits wrecks the small weights.":(outlier?"The outlier stretched the grid, so the small weights lost precision.":"Fewer bits means a coarser grid and more error.");
+ $("m3-q-o").textContent=outlier?"Remove the outlier":"Add an outlier weight";}
+$("m3-q-b").oninput=run;$("m3-q-o").onclick=function(){outlier=!outlier;run();};run();})();</script>
+
+<div class="callout story"><b>Story · LLM.int8() and the outlier problem</b>
+<p>In 2022 researchers (Dettmers and colleagues) tried to run big transformers in 8-bit and found that naive quantization quietly broke them. The cause: at large scale a few hidden dimensions carry huge “emergent outlier” values that dominate attention and predictions, exactly like the 6.4 you just added. Their fix, <b>LLM.int8()</b>, keeps those few outlier dimensions in 16-bit and does more than 99.9% of the multiplications in 8-bit. They reported halved inference memory with no loss in quality, enough to load a 175B-parameter model on a single server with consumer GPUs.</p>
+<p><b>What it teaches:</b> quantization is not “just round it”. Calibration, per-channel scales and mixed precision exist because of outliers, and that is why exam answers talk about calibration data and accuracy checks after quantizing.</p></div>
+
+<h3>PTQ versus QAT</h3>
+<div class="grid2">
+  <div class="card b-blue"><b class="c-blue">Post-training quantization (PTQ)</b>
+    <p style="margin:.3em 0 0">Quantize an already-trained model, using a small <b>calibration</b> set to choose scales. Fast and cheap, no retraining. At very low bits accuracy can drop.</p></div>
+  <div class="card b-green"><b class="c-green">Quantization-aware training (QAT)</b>
+    <p style="margin:.3em 0 0">Simulate the low precision <i>during</i> training or fine-tuning so the model learns to cope. Costs training compute, usually recovers more accuracy. NVIDIA’s suggested reading is about reaching FP32-level accuracy at INT8 this way.</p></div>
+</div>
+
+<h3>Batching: the throughput-versus-latency dial</h3>
+<p>Because decode is memory-bound, reading the weights once to serve <i>many</i> requests is nearly free. That is why batching raises throughput so much. The price is that each step now also reads every request’s KV cache, so each user’s tokens arrive a little slower, and the KV caches eventually fill the GPU. Move the slider (toy model: Llama 2 7B on one H100, 300 TFLOPS assumed effective).</p>
+<div class="widget"><div class="wt">&#128200; Batch size dial</div>
+<div class="m3-grid3">
+<div><label for="m3-t-p">Weight precision</label><select id="m3-t-p"><option value="2" selected>FP16</option><option value="1">INT8</option><option value="0.5">INT4</option></select></div>
+<div><label for="m3-t-c">Tokens of context per request: <b id="m3-t-cv">1024</b></label><input type="range" id="m3-t-c" min="256" max="4096" step="256" value="1024" style="width:100%"></div>
+<div><label for="m3-t-b">Batch size: <b id="m3-t-bv">1</b></label><input type="range" id="m3-t-b" min="1" max="256" value="1" style="width:100%"></div></div>
+<div class="out" id="m3-t-out"></div>
+<div class="m3-bar"><span class="m3-lab">per-user speed</span><div style="flex:1;min-width:0"><i id="m3-t-b1" style="width:10px"></i></div></div>
+<div class="m3-bar"><span class="m3-lab">total speed</span><div style="flex:1;min-width:0"><i class="w" id="m3-t-b2" style="width:10px"></i></div></div>
+<div class="pill" id="m3-t-msg"></div>
+<p class="sub" style="margin-bottom:0">Model: step time = max(memory time, compute time). Memory time = (weights + batch × KV per request) ÷ 3,350 GB/s. KV per token = 524,288 B (Llama 2 7B, FP16 cache). Compute time = batch × 14 GFLOP ÷ 300 TFLOPS. Fit rule as in the calculator (+10%, 80 GB). Illustrative numbers only; real servers differ.</p></div>
+<script>(function(){
+var $=function(i){return document.getElementById(i);};
+function run(){
+ var p=+$("m3-t-p").value,c=+$("m3-t-c").value,b=+$("m3-t-b").value;
+ $("m3-t-cv").textContent=c;$("m3-t-bv").textContent=b;
+ var wGB=7*p,kvSeq=524288*c/1e9,readGB=wGB+b*kvSeq,memMs=readGB/3350*1000,cmpMs=b*14e9/300e12*1000,step=Math.max(memMs,cmpMs),per=1000/step,tot=b*per,need=(wGB+b*kvSeq)*1.1,fits=need<=80;
+ $("m3-t-out").innerHTML="Weights "+wGB+" GB + KV "+(b*kvSeq).toFixed(1)+" GB = "+(wGB+b*kvSeq).toFixed(1)+" GB read per step<br>memory time <span class='hl'>"+memMs.toFixed(1)+" ms</span> &nbsp; compute time "+cmpMs.toFixed(2)+" ms &nbsp; step = <span class='hl'>"+step.toFixed(1)+" ms</span> ("+(memMs>=cmpMs?"memory-bound":"compute-bound")+")<br>per user: <span class='hl'>"+per.toFixed(0)+" tok/s</span> &nbsp; all users: <span class='hl'>"+tot.toFixed(0)+" tok/s</span> &nbsp; GPU memory needed ≈ "+need.toFixed(0)+" GB "+(fits?"<span class='ok'>fits</span>":"<span class='bad'>does NOT fit</span>");
+ $("m3-t-b1").style.width=Math.max(4,per/300*100)+"%";$("m3-t-b2").style.width=Math.max(4,Math.min(100,tot/6000*100))+"%";
+ var one=Math.max((wGB+kvSeq)/3350*1000,14e9/300e12*1000),per1=1000/one;
+ $("m3-t-msg").textContent=!fits?"Out of memory: the KV caches no longer fit. Lower the batch, the context, or quantize the weights.":(b>1?"Compared with one request alone, each user now gets "+Math.round(100*per/per1)+"% of the speed, but all users together get "+(tot/per1).toFixed(1)+" times the throughput. Pick the largest batch whose per-user speed still meets your latency target.":"Batch of 1: fastest for one user, but the GPU spends nearly all its time streaming weights for a single request. Raise the batch.");}
+["m3-t-p","m3-t-c","m3-t-b"].forEach(function(i){$(i).oninput=run;$(i).onchange=run;});run();})();</script>
+
+<h3>Static versus continuous batching</h3>
+<p>Early servers used <b>static batching</b>: collect N requests, run them together, and wait until the <i>longest</i> one finishes before starting the next batch. Short answers sit finished while their slot idles. <b>Continuous batching</b> (called <b>in-flight batching</b> in TensorRT-LLM) schedules at every generation step: when one answer finishes, a waiting request takes its slot immediately. Same 12 requests, same GPU slots, run both. Each coloured block is one decoding step for one request; grey is an idle slot.</p>
+<div class="widget"><div class="wt">&#128230; Static vs continuous batching</div>
+<div class="row"><label for="m3-s-n">GPU slots (batch capacity):</label><select id="m3-s-n"><option value="2">2</option><option value="4" selected>4</option><option value="8">8</option></select><span class="sub" style="margin:0">Output lengths in tokens: 2, 9, 3, 4, 12, 2, 5, 3, 7, 2, 6, 4</span></div>
+<p style="margin:.6em 0 .2em"><b>Static batching</b></p><div class="m3-scroll" id="m3-s-a"></div><div class="pill" id="m3-s-pa"></div>
+<p style="margin:.6em 0 .2em"><b>Continuous batching</b></p><div class="m3-scroll" id="m3-s-b"></div><div class="pill" id="m3-s-pb"></div></div>
+<script>(function(){
+var L=[2,9,3,4,12,2,5,3,7,2,6,4],total=L.reduce(function(a,b){return a+b;},0);
+var $=function(i){return document.getElementById(i);};
+function draw(el,rows,steps,pill,name){
+ var h="";rows.forEach(function(r,si){h+='<div class="m3-cells"><span class="m3-lab" style="min-width:56px">slot '+(si+1)+'</span>';
+  for(var t=0;t<steps;t++){var q=r[t];h+=q<0||q===undefined?'<div class="m3-c"></div>':'<div class="m3-c r'+(q%6)+'">'+String.fromCharCode(65+q)+'</div>';}h+="</div>";});
+ el.innerHTML=h;var cap=steps*rows.length;pill.textContent=name+": "+steps+" steps · slots busy "+total+" of "+cap+" = "+Math.round(100*total/cap)+"%";}
+function run(){
+ var S=+$("m3-s-n").value,i,rows=[],t0=0,steps=0;
+ for(i=0;i<S;i++)rows.push([]);
+ for(var k=0;k<L.length;k+=S){var batch=L.slice(k,k+S),dur=Math.max.apply(null,batch);
+  for(i=0;i<S;i++){var q=k+i;for(var t=0;t<dur;t++)rows[i][t0+t]=(q<L.length&&t<L[q])?q:-1;}t0+=dur;}
+ steps=t0;draw($("m3-s-a"),rows,steps,$("m3-s-pa"),"Static");
+ var free=[],r2=[];for(i=0;i<S;i++){free.push(0);r2.push([]);}
+ var end=0;L.forEach(function(len,q){var s=0;for(i=1;i<S;i++)if(free[i]<free[s])s=i;var st=free[s];
+  for(var t=0;t<len;t++)r2[s][st+t]=q;free[s]=st+len;end=Math.max(end,free[s]);});
+ draw($("m3-s-b"),r2,end,$("m3-s-pb"),"Continuous");}
+$("m3-s-n").onchange=run;run();})();</script>
+
+<h3>The NVIDIA inference-optimisation kit, sorted</h3>
+<ul>
+<li><b>TensorRT</b>: an SDK that takes a trained network and builds an optimised engine using quantization, layer and tensor fusion and kernel tuning. Works with major frameworks, and imports <b>ONNX</b>.</li>
+<li><b>ONNX</b> (Open Neural Network Exchange): an open, framework-neutral <i>file format</i> for a model. Export from PyTorch, then run it in TensorRT or ONNX Runtime, or serve it in Triton. It is an interchange format, not an optimiser.</li>
+<li><b>TensorRT-LLM</b>: an open-source library specialised for LLM inference. NVIDIA lists in-flight batching, paged KV cache, FP8 and FP4 quantization, speculative decoding and multi-GPU parallelism among its features.</li>
+<li><b>Model Optimizer</b>: a library of compression techniques (quantization, pruning, distillation, sparsity) that feeds optimised models to TensorRT-based deployment.</li>
+</ul>
+
+<div class="callout story"><b>Story · PagedAttention: borrowing an idea from the operating system</b>
+<p>In 2023 the authors of the vLLM paper pointed out that serving systems wasted a lot of GPU memory on the KV cache, which is huge, grows and shrinks per request, and was stored in one contiguous chunk per request. Fragmentation and duplicated data capped the batch size. Their <b>PagedAttention</b> splits the cache into small blocks, like virtual-memory pages in an OS, and their server <b>vLLM</b> reported 2-4 times higher throughput at the same latency than the systems it was compared with.</p>
+<p><b>What it teaches:</b> batch size is limited by memory, so a better memory layout becomes more throughput without changing the model. That is the idea behind the “paged KV cache” you will see in TensorRT-LLM’s feature list.</p></div>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> <b>ONNX</b> is a format; <b>TensorRT</b> is an optimiser and runtime; <b>Triton</b> is a server. A question about “portable file for moving a model between frameworks” means ONNX.</p>
+<p><b>2.</b> Bigger batch = higher throughput but <i>higher per-request latency</i>. “Lowest latency for one user” and “lowest cost per token” pull in opposite directions.</p>
+<p><b>3.</b> Quantization shrinks memory <i>and</i> speeds up memory-bound decoding, but it is not free: always re-measure quality afterwards. PTQ needs only calibration data; QAT retrains.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A team has an already-trained model and no budget for retraining. They want a smaller, faster INT8 version using a small calibration set. Which technique is this?","opts":["Quantization-aware training","Post-training quantization","Knowledge distillation","Data parallelism"],"a":1,"why":"PTQ converts a trained model using calibration data only. QAT would retrain with simulated low precision, and distillation trains a separate smaller student."},
+{"q":"What does continuous (in-flight) batching change compared with static batching?","opts":["It fills a slot with a waiting request as soon as another finishes","It waits for the longest request in the batch before starting the next one","It removes the need for a KV cache","It quantizes the weights during serving"],"a":0,"why":"Scheduling at every generation step keeps slots busy. Waiting for the longest request is exactly the static-batching waste."},
+{"q":"Which statement about ONNX is correct?","opts":["It is NVIDIA’s inference server","It is a GPU communication library","It is an open model-interchange format","It is a quantization algorithm"],"a":2,"why":"ONNX describes a model in a framework-neutral way so it can move between tools. The server is Triton and the communication library is NCCL."}]'></div>
+
+<!-- ============================ 4. SERVING ============================ -->
+<h2 id="serve" data-toc="Serving: Triton, NIM"><span class="num">4</span>Serving and deployment: Triton, NIM and the request path</h2>
+<p class="sub">Objectives 4.1, 4.4, 4.7 · Triton Inference Server user guide · NIM documentation · TensorRT page</p>
+
+<p>A trained model on disk is not a service. A <b>model server</b> loads one or more models, exposes them over the network, runs many requests at once, batches them for the GPU, reports health and metrics, and lets you swap versions. Writing that yourself around a Python script works for a demo; the exam wants you to know the production answers from NVIDIA.</p>
+
+<figure class="svgbox"><svg viewBox="0 0 760 330" role="img" aria-label="Serving path: client, load balancer, inference server replicas with scheduler, backend and GPU, plus model repository, metrics and autoscaler">
+  <defs><marker id="m3-ar2" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <g data-click="client"><rect x="16" y="50" width="96" height="56" rx="12" class="sv-card"/><text x="64" y="84" text-anchor="middle" class="md b">Client</text></g>
+  <g data-click="lb"><rect x="136" y="50" width="120" height="56" rx="12" class="sv-amber"/><text x="196" y="74" text-anchor="middle" class="md b">Load balancer</text><text x="196" y="92" text-anchor="middle" class="sm m">routes · TLS</text></g>
+  <rect x="284" y="16" width="344" height="232" rx="16" fill="none" stroke="var(--line-strong)" stroke-dasharray="6 5" stroke-width="1.6"/>
+  <text x="296" y="36" class="sm b m">REPLICA (container) · scale out to N copies</text>
+  <g data-click="sched"><rect x="298" y="50" width="146" height="56" rx="12" class="sv-purple"/><text x="371" y="74" text-anchor="middle" class="md b">Scheduler</text><text x="371" y="92" text-anchor="middle" class="sm m">queue · dynamic batcher</text></g>
+  <g data-click="backend"><rect x="466" y="50" width="148" height="56" rx="12" class="sv-purple"/><text x="540" y="74" text-anchor="middle" class="md b">Backend</text><text x="540" y="92" text-anchor="middle" class="sm m">TensorRT · ONNX · PyTorch</text></g>
+  <g data-click="gpu2"><rect x="466" y="140" width="148" height="50" rx="12" class="sv-teal"/><text x="540" y="170" text-anchor="middle" class="md b">GPU</text></g>
+  <g data-click="repo"><rect x="298" y="140" width="146" height="50" rx="12" class="sv-blue"/><text x="371" y="162" text-anchor="middle" class="md b">Model repository</text><text x="371" y="179" text-anchor="middle" class="sm m">files + config</text></g>
+  <g data-click="api"><rect x="298" y="204" width="316" height="34" rx="10" class="sv-green" fill-opacity=".55"/><text x="456" y="226" text-anchor="middle" class="sm b">Health · readiness · metrics endpoints</text></g>
+  <g data-click="scaler"><rect x="650" y="50" width="96" height="56" rx="12" class="sv-red" fill-opacity=".5"/><text x="698" y="74" text-anchor="middle" class="md b">Autoscaler</text><text x="698" y="92" text-anchor="middle" class="sm m">add/remove</text></g>
+  <g data-click="mon"><rect x="650" y="140" width="96" height="50" rx="12" class="sv-card"/><text x="698" y="170" text-anchor="middle" class="md b">Dashboards</text></g>
+  <line class="ln" x1="112" y1="78" x2="134" y2="78" marker-end="url(#m3-ar2)"/><line class="ln" x1="256" y1="78" x2="296" y2="78" marker-end="url(#m3-ar2)"/><line class="ln" x1="444" y1="78" x2="464" y2="78" marker-end="url(#m3-ar2)"/><line class="ln" x1="540" y1="106" x2="540" y2="138" marker-end="url(#m3-ar2)"/>
+  <line class="ln dash" x1="444" y1="165" x2="464" y2="165" marker-end="url(#m3-ar2)"/>
+  <line class="ln dash" x1="614" y1="221" x2="680" y2="221"/><line class="ln dash" x1="680" y1="221" x2="680" y2="192" marker-end="url(#m3-ar2)"/>
+  <line class="ln dash" x1="698" y1="140" x2="698" y2="108" marker-end="url(#m3-ar2)"/>
+  <text x="20" y="284" class="sm m">Solid: one inference request. Dashed: model loading, and metrics feeding dashboards and the autoscaler.</text>
+  <text x="20" y="304" class="sm m">Clients speak HTTP/REST or gRPC; the server schedules, batches and calls the backend that runs the model.</text>
+</svg><figcaption class="cap">The generic serving architecture. Triton and NIM are two NVIDIA implementations of what sits inside the dashed replica. Click a part.</figcaption></figure>
+<div class="callout note" id="m3-srv-info" style="margin-top:0"><b>Click a box</b><p>What each part does, and what to remember for the exam.</p></div>
+<script>(function(){
+var D={
+client:["Client","Sends requests over <b>REST</b> (JSON over HTTP, universal and easy to debug) or <b>gRPC</b> (binary Protocol Buffers over HTTP/2, lower overhead and good for streaming and internal service-to-service calls). Triton offers both, based on the community KServe protocol."],
+lb:["Load balancer","Spreads requests across replicas and terminates TLS. For LLMs you often route by load rather than round-robin because requests vary a lot in length."],
+sched:["Scheduler and dynamic batcher","Holds the queue and combines requests into batches. In Triton the dynamic batcher is switched on per model; <code>max_queue_delay_microseconds</code> sets how long a request may wait for company."],
+backend:["Backend","The code that actually runs a model: TensorRT, PyTorch, ONNX Runtime, OpenVINO, Python, RAPIDS FIL and others. One server can host models of different frameworks side by side."],
+gpu2:["GPU","Where the batch executes. Several model <b>instances</b> can run on one GPU, or be spread across GPUs, to overlap work and raise utilisation."],
+repo:["Model repository","A folder tree: one directory per model, numbered subdirectories for versions, and an optional <code>config.pbtxt</code> describing the model. Adding a new version number is how you roll out or roll back."],
+api:["Health and metrics","Liveness and readiness endpoints let Kubernetes know when to send traffic or restart a replica. Metrics (GPU use, throughput, latency, queue time) feed dashboards and autoscaling."],
+scaler:["Autoscaler","Adds or removes replicas based on a metric such as GPU utilisation or queue depth. LLM replicas take minutes to start because model weights must load, so scaling must anticipate load rather than react to it."],
+mon:["Dashboards and alerts","Where you watch latency percentiles, errors and cost. See section 7."]};
+var box=document.getElementById("m3-srv-info"),fig=box.previousElementSibling;
+fig.querySelectorAll("[data-click]").forEach(function(g){g.addEventListener("click",function(){var d=D[g.getAttribute("data-click")];box.innerHTML="<b>"+d[0]+"</b><p>"+d[1]+"</p>";});});
+})();</script>
+
+<h3>Triton Inference Server in one screen</h3>
+<ul>
+<li><b>Open-source</b> server that deploys models from many frameworks (TensorRT, PyTorch, ONNX, OpenVINO, Python, RAPIDS FIL) on GPUs and CPUs, in the cloud, data centre or at the edge. NVIDIA’s newer pages pair it with the name “Dynamo-Triton”; exam material says Triton.</li>
+<li>Key features: <b>dynamic batching</b>, concurrent model execution, <b>ensembles</b> (chain models into a pipeline), sequence batching for stateful models, HTTP/REST and gRPC, and metrics for GPU use, throughput and latency.</li>
+<li>Models live in a <b>model repository</b>. The version folders must be numbers:</li></ul>
+<pre class="m3-code">model_repository/
+  chat_model/
+    config.pbtxt      # settings: max_batch_size, dynamic_batching, instances
+    1/
+      model.onnx      # version 1
+    2/
+      model.onnx      # version 2</pre>
+<pre class="m3-code">dynamic_batching {
+  max_queue_delay_microseconds: 100   # wait up to 100 us for company
+}</pre>
+<p>By default the dynamic batcher builds batches as large as it can, up to the maximum batch size, <i>without</i> delaying. NVIDIA’s tuning advice: set the maximum batch size, measure with <b>Performance Analyzer</b>, and if you are inside your latency budget, trade a little more latency for throughput with a larger batch or a non-zero delay. Leave <code>preferred_batch_size</code> unset for most models. Now try the trade yourself.</p>
+
+<div class="widget"><div class="wt">&#9201; Dynamic batching simulator</div>
+<p class="sub" style="margin-top:0">14 requests arrive in bursts (times in ms below). The GPU takes 20 ms plus 2 ms per request in the batch. The batcher launches when the batch is full or the oldest request has waited the delay.</p>
+<div class="row"><label for="m3-d-b">Max batch size</label><select id="m3-d-b"><option value="1">1 (no batching)</option><option value="4" selected>4</option><option value="8">8</option><option value="16">16</option></select>
+<label for="m3-d-d">Max queue delay</label><select id="m3-d-d"><option value="0" selected>0 ms</option><option value="5">5 ms</option><option value="10">10 ms</option><option value="20">20 ms</option></select></div>
+<div class="m3-scroll" id="m3-d-bars" style="margin-top:8px"></div>
+<div class="out" id="m3-d-out"></div><div class="pill" id="m3-d-msg"></div></div>
+<script>(function(){
+var A=[0,2,3,5,6,30,31,33,34,36,60,75,76,78],BASE=20,PER=2;
+var $=function(i){return document.getElementById(i);};
+function sim(maxB,delay){
+ var n=A.length,next=0,free=0,fin=new Array(n),start=new Array(n),batches=[];
+ while(next<n){
+  var t=Math.max(free,A[next]),dl=Math.max(t,A[next]+delay),L;
+  var kth=next+maxB-1;
+  if(A[next]<=t&&kth<n&&A[kth]<=t)L=t;
+  else if(kth<n&&A[kth]<=dl)L=Math.max(t,A[kth]);
+  else L=dl;
+  var size=0;while(next+size<n&&size<maxB&&A[next+size]<=L)size++;
+  var done=L+BASE+PER*size;
+  for(var i=0;i<size;i++){fin[next+i]=done;start[next+i]=L;}
+  batches.push(size);free=done;next+=size;}
+ return {fin:fin,start:start,batches:batches};}
+function run(){
+ var maxB=+$("m3-d-b").value,delay=+$("m3-d-d").value,r=sim(maxB,delay),n=A.length;
+ var lat=r.fin.map(function(f,i){return f-A[i];}),sum=lat.reduce(function(a,b){return a+b;},0),mx=Math.max.apply(null,lat),end=Math.max.apply(null,r.fin);
+ var h="",sc=100/Math.max(end,1);
+ for(var i=0;i<n;i++){h+='<div class="m3-bar" style="margin:1px 0;min-width:520px"><span class="m3-lab" style="min-width:74px">#'+(i+1)+' @'+A[i]+'ms</span><span style="display:inline-block;width:'+(A[i]*sc*5.2)+'px"></span><i class="w" style="width:'+((r.start[i]-A[i])*sc*5.2)+'px;height:10px;border-radius:3px"></i><i style="width:'+((r.fin[i]-r.start[i])*sc*5.2)+'px;height:10px;border-radius:3px"></i><span style="min-width:48px">'+lat[i]+'ms</span></div>';}
+ $("m3-d-bars").innerHTML=h;
+ var nb=r.batches.length;
+ $("m3-d-out").innerHTML="batches: <span class='hl'>"+nb+"</span> (sizes "+r.batches.join(", ")+") · average batch "+(n/nb).toFixed(1)+"<br>average latency <span class='hl'>"+(sum/n).toFixed(1)+" ms</span> · worst "+mx+" ms · all done at "+end+" ms (throughput "+(n/end*1000).toFixed(0)+" req/s)";
+ $("m3-d-msg").textContent="Amber = waiting in the queue, blue = running on the GPU. Compare max batch 1 (a long queue builds up) with 4, then add a delay: bigger batches, fewer GPU launches, but each early request waits longer.";}
+$("m3-d-b").onchange=$("m3-d-d").onchange=run;run();})();</script>
+
+<h3>NIM: the “just run it” container</h3>
+<p><b>NVIDIA NIM</b> (inference microservices) packages a model, an optimised inference engine, and the serving layer into a <b>container</b> you can start with one command on NVIDIA GPUs. NVIDIA describes NIM as exposing industry-standard APIs (the LLM versions provide OpenAI-compatible endpoints), with health and observability endpoints and Helm charts for Kubernetes. The current LLM NIM documentation says each container packages one open-source engine (vLLM or SGLang) with NVIDIA optimisations, a change from the 1.x containers that bundled several backends. Engines inside NIM change between versions, so the stable exam idea is: <b>NIM = prebuilt, optimised, containerised inference service; check the support matrix for the details of your version.</b></p>
+
+<div class="tw"><table class="t"><tr><th>NVIDIA tool</th><th>What it is</th><th>Reach for it when…</th></tr>
+<tr><td><b>TensorRT</b></td><td>Optimising compiler and runtime for trained networks</td><td>You need maximum speed from a specific model on NVIDIA GPUs</td></tr>
+<tr><td><b>TensorRT-LLM</b></td><td>Open-source LLM inference library (in-flight batching, paged KV cache, FP8/FP4, multi-GPU)</td><td>You are building or tuning an LLM serving stack</td></tr>
+<tr><td><b>Triton Inference Server</b></td><td>General model server: many frameworks, dynamic batching, ensembles, metrics</td><td>You serve several models or frameworks and want control of scheduling</td></tr>
+<tr><td><b>NIM</b></td><td>Prebuilt, optimised, containerised model microservice with standard APIs</td><td>You want a fast, supported path from “model” to “running endpoint”</td></tr>
+<tr><td><b>NeMo</b></td><td>Platform to build, customise and train generative AI (data curation, fine-tuning, guardrails, retrieval, evaluation)</td><td>You are creating or adapting the model, not just serving it</td></tr></table></div>
+
+<h3>Deployment basics worth knowing</h3>
+<ul>
+<li><b>Containers</b> (Docker) freeze code, libraries and settings so staging and production match. Pin image versions; never deploy <code>latest</code> to production.</li>
+<li><b>Streaming</b> responses (tokens sent as produced) cut the <i>perceived</i> wait without changing total time.</li>
+<li><b>Autoscaling</b> on Kubernetes needs a metric that reflects load (queue depth, GPU utilisation). Cold starts are slow for big models, so keep a warm minimum.</li>
+<li><b>Roll out safely</b>: new model version side by side, send a small slice of traffic (canary), compare, then promote or roll back (section 7).</li>
+<li><b>Measure before you tune</b>: use the server’s own metrics or a load-test tool; do not guess where the time goes.</li>
+</ul>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> “Fastest way to get an optimised model serving with standard APIs” points to <b>NIM</b>. “Serve several framework models with dynamic batching” points to <b>Triton</b>. “Optimise one model into an engine” points to <b>TensorRT</b>.</p>
+<p><b>2.</b> Dynamic batching is a <b>server-side</b> feature that groups requests from different clients. It is not the same as a client sending a batch in one call.</p>
+<p><b>3.</b> REST is simple and universal; gRPC is faster and supports streaming. Neither changes what the model computes.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"You must serve a PyTorch model and an ONNX model behind one server with dynamic batching and metrics. Which NVIDIA product fits?","opts":["NCCL","Triton Inference Server","cuDNN","NeMo Curator"],"a":1,"why":"Triton hosts multiple frameworks side by side and provides dynamic batching and metrics. NCCL is for GPU communication, cuDNN is a kernel library and NeMo Curator prepares data."},
+{"q":"In a Triton model repository, how are two versions of the same model stored?","opts":["In numerically named subdirectories such as 1 and 2","In files named model_old and model_new","In separate config.pbtxt files with different names","In a single file with both versions merged"],"a":0,"why":"Each version lives in its own numeric subdirectory under the model’s folder. Non-numeric names are ignored."},
+{"q":"You raise max_queue_delay_microseconds on a Triton model. What is the most likely effect?","opts":["Lower latency for the first request in each batch","Larger batches and higher throughput, at the cost of added waiting time","Smaller model memory","Automatic INT8 quantization"],"a":1,"why":"The delay lets more requests join a batch, which helps throughput, but any request that arrives early waits longer."}]'></div>
+
+<!-- ============================ 5. SCALING OUT ============================ -->
+<h2 id="scale" data-toc="Scaling out: parallelism"><span class="num">5</span>Scaling out: parallelism, AllReduce, NCCL, Megatron and NeMo</h2>
+<p class="sub">Objectives 4.1, 4.4 · NCCL user guide · Gibiansky (Baidu) ring-allreduce article · NeMo docs · Hugging Face datasets course</p>
+
+<p>Section 2 ended with a problem: a 7B model needs about 112 GB just to <i>train</i>, and GPT-3-scale models need terabytes. One GPU can neither hold nor train them in reasonable time. The answer is to spread the work over many GPUs, and there are only a few ways to cut the job.</p>
+
+<figure class="svgbox"><svg viewBox="0 0 760 300" role="img" aria-label="Three ways to split training across GPUs: data, tensor and pipeline parallelism">
+  <defs><marker id="m3-ar3" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <text x="16" y="22" class="md b t-blue">DATA parallel</text><text x="271" y="22" class="md b t-purple">TENSOR parallel</text><text x="526" y="22" class="md b t-green">PIPELINE parallel</text>
+  <rect x="16" y="36" width="72" height="76" rx="10" class="sv-blue"/><text x="52" y="62" text-anchor="middle" class="sm b">GPU 1</text><text x="52" y="80" text-anchor="middle" class="sm">full model</text><text x="52" y="96" text-anchor="middle" class="sm m">data shard 1</text>
+  <rect x="100" y="36" width="72" height="76" rx="10" class="sv-blue"/><text x="136" y="62" text-anchor="middle" class="sm b">GPU 2</text><text x="136" y="80" text-anchor="middle" class="sm">full model</text><text x="136" y="96" text-anchor="middle" class="sm m">data shard 2</text>
+  <rect x="184" y="36" width="72" height="76" rx="10" class="sv-blue"/><text x="220" y="62" text-anchor="middle" class="sm b">GPU 3</text><text x="220" y="80" text-anchor="middle" class="sm">full model</text><text x="220" y="96" text-anchor="middle" class="sm m">data shard 3</text>
+  <rect x="16" y="128" width="240" height="30" rx="8" class="sv-amber"/><text x="136" y="148" text-anchor="middle" class="sm b">AllReduce: average gradients</text>
+  <text x="16" y="186" class="sm">Every GPU holds the whole model</text><text x="16" y="204" class="sm">and sees different data.</text><text x="16" y="228" class="sm m">Use when the model FITS on one GPU</text><text x="16" y="244" class="sm m">and you want to train faster.</text>
+  <rect x="271" y="36" width="72" height="76" rx="10" class="sv-purple"/><text x="307" y="62" text-anchor="middle" class="sm b">GPU 1</text><text x="307" y="80" text-anchor="middle" class="sm">slice 1 of</text><text x="307" y="96" text-anchor="middle" class="sm">every layer</text>
+  <rect x="355" y="36" width="72" height="76" rx="10" class="sv-purple"/><text x="391" y="62" text-anchor="middle" class="sm b">GPU 2</text><text x="391" y="80" text-anchor="middle" class="sm">slice 2 of</text><text x="391" y="96" text-anchor="middle" class="sm">every layer</text>
+  <rect x="439" y="36" width="72" height="76" rx="10" class="sv-purple"/><text x="475" y="62" text-anchor="middle" class="sm b">GPU 3</text><text x="475" y="80" text-anchor="middle" class="sm">slice 3 of</text><text x="475" y="96" text-anchor="middle" class="sm">every layer</text>
+  <rect x="271" y="128" width="240" height="30" rx="8" class="sv-amber"/><text x="391" y="148" text-anchor="middle" class="sm b">exchange partial results every layer</text>
+  <text x="271" y="186" class="sm">Each layer’s matrices are cut up</text><text x="271" y="204" class="sm">and computed together.</text><text x="271" y="228" class="sm m">Needs very fast links, so keep it</text><text x="271" y="244" class="sm m">inside one server (NVLink).</text>
+  <rect x="526" y="36" width="64" height="76" rx="10" class="sv-green"/><text x="558" y="62" text-anchor="middle" class="sm b">GPU 1</text><text x="558" y="80" text-anchor="middle" class="sm">layers</text><text x="558" y="96" text-anchor="middle" class="sm">1-4</text>
+  <rect x="608" y="36" width="64" height="76" rx="10" class="sv-green"/><text x="640" y="62" text-anchor="middle" class="sm b">GPU 2</text><text x="640" y="80" text-anchor="middle" class="sm">layers</text><text x="640" y="96" text-anchor="middle" class="sm">5-8</text>
+  <rect x="690" y="36" width="56" height="76" rx="10" class="sv-green"/><text x="718" y="62" text-anchor="middle" class="sm b">GPU 3</text><text x="718" y="80" text-anchor="middle" class="sm">layers</text><text x="718" y="96" text-anchor="middle" class="sm">9-12</text>
+  <line class="ln" x1="590" y1="74" x2="606" y2="74" marker-end="url(#m3-ar3)"/><line class="ln" x1="672" y1="74" x2="688" y2="74" marker-end="url(#m3-ar3)"/>
+  <rect x="526" y="128" width="220" height="30" rx="8" class="sv-amber"/><text x="636" y="148" text-anchor="middle" class="sm b">micro-batches keep stages busy</text>
+  <text x="526" y="186" class="sm">Consecutive layers sit on different</text><text x="526" y="204" class="sm">GPUs; activations flow down the line.</text><text x="526" y="228" class="sm m">Use when the model is too DEEP for</text><text x="526" y="244" class="sm m">one server. Idle gaps are the “bubble”.</text>
+  <text x="16" y="282" class="sm m">Large runs combine all three (plus sharding and expert/sequence parallelism). That combination is what Megatron-style frameworks do.</text>
+</svg><figcaption class="cap">Three ways to cut one training job. The “model too big” cases are tensor and pipeline; the “model fits, want speed” case is data parallel.</figcaption></figure>
+
+<p>Two more ideas appear in NeMo’s parallelism list: <b>sharded data parallelism</b> (FSDP, ZeRO) splits the optimiser state, gradients and even the weights <i>across</i> the data-parallel GPUs so each holds only a slice; and <b>expert</b>, <b>sequence</b> and <b>context</b> parallelism split mixture-of-experts layers or very long sequences. One line each is enough for the exam.</p>
+
+<h3>NCCL and the collectives</h3>
+<p><b>NCCL</b> (NVIDIA Collective Communications Library, said “nickel”) is the library GPUs use to talk to each other. Training frameworks call it; you rarely do. It provides <b>collective operations</b>, where all GPUs take part together:</p>
+<div class="tw"><table class="t"><tr><th>Collective</th><th>What it does</th></tr>
+<tr><td><b>AllReduce</b></td><td>Combine (sum, min, max…) data from all GPUs, and every GPU gets the result. Used to average gradients in data parallelism.</td></tr>
+<tr><td><b>Broadcast</b></td><td>One GPU sends its data to all others (e.g. initial weights).</td></tr>
+<tr><td><b>Reduce</b></td><td>Like AllReduce, but only one chosen “root” GPU gets the result.</td></tr>
+<tr><td><b>AllGather</b></td><td>Every GPU contributes a piece; every GPU ends with all pieces.</td></tr>
+<tr><td><b>ReduceScatter</b></td><td>Like Reduce, but the result is split into blocks, one block per GPU.</td></tr></table></div>
+<p>NCCL’s own docs note two identities worth memorising: <b>Reduce followed by Broadcast = AllReduce</b>, and <b>ReduceScatter followed by AllGather = AllReduce</b>. The second one is exactly how the ring algorithm works. Step through it.</p>
+
+<div class="widget"><div class="wt">&#128260; Ring AllReduce, step by step</div>
+<p class="sub" style="margin-top:0">Four GPUs each hold a 4-number gradient (one number per chunk). Goal: every GPU ends with the element-wise sum. Each step, every GPU sends one chunk to its right-hand neighbour in the ring at the same time.</p>
+<div class="m3-scroll" id="m3-r-grid"></div>
+<div class="row" style="margin-top:8px"><button class="btn pri" id="m3-r-next" type="button">Next step →</button><button class="btn" id="m3-r-reset" type="button">Start over</button><span class="pill" id="m3-r-phase">Start</span></div>
+<div class="out" id="m3-r-out"></div>
+<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+<p style="margin:.2em 0"><b>Why the ring wins: communication per GPU</b></p>
+<div class="m3-grid3"><div><label for="m3-r-n">GPUs (N): <b id="m3-r-nv">8</b></label><input type="range" id="m3-r-n" min="2" max="64" value="8" style="width:100%"></div>
+<div><label for="m3-r-k">Gradient size (K)</label><select id="m3-r-k"><option value="14" selected>14 GB (7B model, FP16)</option><option value="140">140 GB (70B model, FP16)</option></select></div></div>
+<div class="out" id="m3-r-calc"></div></div>
+<script>(function(){
+var $=function(i){return document.getElementById(i);};
+var N=4,init=[[1,2,3,4],[10,20,30,40],[100,200,300,400],[1000,2000,3000,4000]],data,step,mark;
+function reset(){data=init.map(function(r){return r.slice();});step=0;mark=null;draw();}
+function draw(){
+ var h="";for(var g=0;g<N;g++){h+='<div class="m3-gpu"><span class="nm">GPU '+g+'</span>';
+  for(var c=0;c<N;c++){var cls="ch";if(mark){if(mark.snd[g]===c)cls+=" snd";if(mark.rcv[g]===c)cls+=" rcv";}h+='<span class="'+cls+'">'+data[g][c]+'</span>';}h+="</div>";}
+ $("m3-r-grid").innerHTML=h;
+ var total=2*(N-1),ph=step===0?"Start":(step<=N-1?"Scatter-reduce step "+step+" of "+(N-1):"AllGather step "+(step-(N-1))+" of "+(N-1));
+ $("m3-r-phase").textContent=ph+" · "+step+"/"+total;
+ var exp=[0,1,2,3].map(function(c){var s=0;for(var g=0;g<N;g++)s+=init[g][c];return s;});
+ var done=step===total,ok=done&&data.every(function(r){return r.every(function(v,c){return v===exp[c];});});
+ $("m3-r-out").innerHTML=(step===0?"Target on every GPU: <span class='hl'>"+exp.join("  ")+"</span> (the column sums). Press Next.":(step<=N-1?"Amber = chunk being sent, green = chunk that just received it and <b>added</b> it to its own. After "+(N-1)+" steps each GPU owns ONE fully summed chunk.":"Amber = sent, green = received and <b>copied</b> over. After "+(N-1)+" more steps everyone has every summed chunk."))+(done?"<br><span class='"+(ok?"ok":"bad")+"'>"+(ok?"Done: all four GPUs hold "+exp.join(", ")+".":"Mismatch!")+"</span> Total steps 2 x (N-1) = "+total+".":"");
+ $("m3-r-next").disabled=done;}
+function next(){
+ if(step>=2*(N-1))return;
+ var snd=[],rcv=[],nd=data.map(function(r){return r.slice();});
+ for(var g=0;g<N;g++){var to=(g+1)%N,c;
+  if(step<N-1){c=((g-step)%N+N)%N;nd[to][c]=data[to][c]+data[g][c];}
+  else{var t=step-(N-1);c=((g+1-t)%N+N)%N;nd[to][c]=data[g][c];}
+  snd[g]=c;rcv[to]=c;}
+ data=nd;step++;mark={snd:snd,rcv:rcv};draw();}
+$("m3-r-next").onclick=next;$("m3-r-reset").onclick=reset;reset();
+function calc(){var n=+$("m3-r-n").value,k=+$("m3-r-k").value;$("m3-r-nv").textContent=n;
+ var ring=2*(n-1)/n*k,naive=(n-1)*k;
+ $("m3-r-calc").innerHTML="Ring: each GPU sends 2(N-1)/N x K = <span class='hl'>"+ring.toFixed(1)+" GB</span> (always under 2K = "+(2*k)+" GB, however large N gets)<br>Naive (everyone sends to one GPU): that GPU receives (N-1) x K = <span class='bad'>"+naive.toFixed(0)+" GB</span> and becomes the bottleneck";}
+$("m3-r-n").oninput=calc;$("m3-r-k").onchange=calc;calc();})();</script>
+
+<div class="callout story"><b>Story · Baidu’s ring (2017)</b>
+<p>In February 2017 engineers at Baidu’s Silicon Valley AI Lab explained a problem every multi-GPU trainer hits: the simple way to average gradients, with all GPUs sending to one, makes communication time grow with the number of GPUs. They borrowed the <b>ring allreduce</b> from high-performance computing, where the data each GPU must transfer, 2(N-1)K/N, does not grow with N, and released a C library (<code>baidu-allreduce</code>) plus a TensorFlow patch. Uber’s <b>Horovod</b> library later incorporated the idea, and the Baidu article credits it. The ring’s speed is set by the slowest link between neighbours.</p>
+<p><b>What it teaches:</b> data-parallel training scales only if communication does. “Ring AllReduce” and “NCCL” are the exam’s answers to “how do GPUs synchronise gradients efficiently”.</p></div>
+
+<h3>Megatron and NeMo, at feature level</h3>
+<ul>
+<li><b>Megatron-LM</b> is NVIDIA’s research code for training very large transformers with tensor, pipeline and data parallelism. Its ideas now live inside NeMo’s training backend.</li>
+<li><b>NeMo</b> is NVIDIA’s platform for building generative AI. NVIDIA describes the framework as supporting pre-training, post-training (supervised fine-tuning, LoRA, RLHF) and reinforcement learning, with the parallelism techniques above. Around it sit microservices and libraries, names to recognise:</li></ul>
+<div class="tw"><table class="t"><tr><th>NeMo piece</th><th>Job</th></tr>
+<tr><td><b>NeMo Framework</b></td><td>Train and customise models at scale: data, tensor, pipeline, expert, sequence and context parallelism; SFT, LoRA, RLHF</td></tr>
+<tr><td><b>NeMo Curator</b></td><td>Accelerated pipelines to clean, filter and deduplicate data at scale</td></tr>
+<tr><td><b>NeMo Guardrails</b></td><td>Programmable rules for what an LLM app may say or do (module 5)</td></tr>
+<tr><td><b>NeMo Retriever</b></td><td>Retrieval components for RAG (embedding and search)</td></tr>
+<tr><td><b>NeMo Customizer / Evaluator</b></td><td>Services to fine-tune models and to evaluate them</td></tr></table></div>
+<p class="sub">NVIDIA reorganises the NeMo family often (the framework’s packaging changed during 2026). Know the jobs, and check the current docs for exact product names.</p>
+
+<h3>Datasets at scale</h3>
+<p>Training data can be larger than RAM. Hugging Face <b>Datasets</b> stores data as <b>memory-mapped</b> Apache Arrow files, so a dataset far bigger than memory can be read without loading it all, and <code>streaming=True</code> iterates over a dataset without downloading it first. For GPU data prep, NVIDIA’s <b>RAPIDS cuDF</b> offers pandas-style data frames on the GPU (module 5). The training-side rule: keep the GPUs fed. If the data loader is slow, expensive GPUs sit idle.</p>
+
+<div class="widget"><div class="wt">&#127919; Which parallelism?</div>
+<p class="sub" style="margin-top:0">Six situations, six strategies.</p>
+<div id="m3-p-card" style="font-weight:600;margin:8px 0"></div><div id="m3-p-opts" class="row"></div>
+<div id="m3-p-why" class="why"></div><div class="row" style="margin-top:8px;justify-content:space-between"><span id="m3-p-score" class="pill">0 / 0</span><button class="btn" id="m3-p-next" type="button">Next →</button></div></div>
+<script>(function(){
+var O=["Data parallel","Tensor parallel","Pipeline parallel","Expert parallel","Sharded data parallel (FSDP/ZeRO)","Sequence / context parallel"];
+var items=[
+ {t:"The model fits on one GPU, but one epoch takes days. You have eight GPUs and a big dataset.",a:O[0],why:"Replicate the model, split the data, average gradients with AllReduce."},
+ {t:"A single layer’s weight matrices are too large for one GPU. All GPUs sit in one server with fast NVLink.",a:O[1],why:"Tensor parallelism cuts each layer’s matrices across GPUs. It communicates every layer, so it wants the fastest links."},
+ {t:"A very deep model is split into consecutive groups of layers on different servers; micro-batches flow through the stages.",a:O[2],why:"That is pipeline parallelism. Splitting each batch into micro-batches shrinks the idle “bubble”."},
+ {t:"A mixture-of-experts model keeps different experts on different GPUs, and tokens are routed to the right one.",a:O[3],why:"Placing experts on separate GPUs is expert parallelism."},
+ {t:"Data-parallel replicas each hold a full copy of the optimiser state, and memory is the problem.",a:O[4],why:"Sharding (FSDP, ZeRO) gives each data-parallel GPU only a slice of the state and gathers it when needed."},
+ {t:"A very long input sequence makes the activations too big, so the tokens themselves are divided among GPUs.",a:O[5],why:"Splitting the sequence dimension is sequence or context parallelism."}];
+var i=-1,ok=0,n=0,done=false,card=document.getElementById("m3-p-card"),opts=document.getElementById("m3-p-opts"),why=document.getElementById("m3-p-why"),sc=document.getElementById("m3-p-score"),nx=document.getElementById("m3-p-next");
+function show(){i=(i+1)%items.length;done=false;var it=items[i];card.textContent=it.t;opts.innerHTML="";why.className="why";
+ O.forEach(function(o){var b=document.createElement("button");b.className="btn";b.type="button";b.textContent=o;b.onclick=function(){if(done)return;done=true;n++;if(o===it.a){ok++;b.classList.add("on");}else{b.style.borderColor="var(--red)";b.style.color="var(--red)";}
+ why.innerHTML="<b>"+it.a+".</b> "+it.why;why.className="why show";sc.textContent=ok+" / "+n;};opts.appendChild(b);});}
+nx.onclick=show;show();})();</script>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> <b>Data parallel</b> copies the model and splits the data. <b>Model parallel</b> (tensor, pipeline) splits the model itself. “Model fits, want speed” = data; “model too big” = model parallel.</p>
+<p><b>2.</b> <b>AllReduce</b> gives <i>every</i> GPU the result; <b>Reduce</b> gives only the root. NCCL is the library; <b>Megatron</b> and <b>NeMo</b> are the training frameworks that use it.</p>
+<p><b>3.</b> Tensor parallelism stays inside a node (high communication); pipeline parallelism is the one you spread across nodes.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"Eight GPUs each hold a complete copy of a small model and train on different slices of the data. Which collective synchronises their gradients?","opts":["Scatter","Broadcast","AllReduce","Gather"],"a":2,"why":"Every GPU needs the averaged gradient, and AllReduce delivers the combined result to all of them. Broadcast only copies one GPU’s data outward."},
+{"q":"What is the main advantage of ring AllReduce over having every GPU send its gradients to a single GPU?","opts":["It removes the need for a network","Per-GPU traffic stays roughly constant as GPUs are added","It uses fewer GPUs","It quantizes gradients automatically"],"a":1,"why":"Each GPU transfers about 2(N-1)K/N values, which stays under 2K for any N. The single-receiver scheme makes that receiver handle (N-1)K."},
+{"q":"A model is too deep to fit in one server, so consecutive layers are placed on different servers. What is this called?","opts":["Tensor parallelism","Data parallelism","Pipeline parallelism","Expert parallelism"],"a":2,"why":"Stages of consecutive layers on different devices is pipeline parallelism. Tensor parallelism instead slices each layer’s matrices."}]'></div>
+
+<!-- ============================ 6. CODE ============================ -->
+<h2 id="code" data-toc="Reading LLM app code"><span class="num">6</span>Building and reading LLM application code</h2>
+<p class="sub">Objectives 4.2, 4.3, 4.6, 4.7 · library documentation · NVIDIA course objectives</p>
+
+<p>The exam does not ask you to write long programs. It shows a <b>short snippet</b> and asks what it does, which library it needs, or what is missing. The right habit is recognition: for each library, know its one job.</p>
+
+<div class="tw"><table class="t"><tr><th>Library</th><th>One-line job</th><th>Recognise it by…</th></tr>
+<tr><td><b>NumPy</b></td><td>Fast arrays and vector maths (the base of the Python numeric stack)</td><td><code>np.array</code>, <code>np.dot</code>, <code>np.linalg.norm</code></td></tr>
+<tr><td><b>pandas</b></td><td>Tables (data frames): load, clean, group, join</td><td><code>pd.read_csv</code>, <code>df.groupby</code></td></tr>
+<tr><td><b>scikit-learn</b></td><td>Classic ML: regression, trees, clustering, TF-IDF, metrics, pipelines</td><td><code>.fit()</code>, <code>.predict()</code>, <code>train_test_split</code></td></tr>
+<tr><td><b>spaCy</b></td><td>Production NLP pipeline: tokens, lemmas, part-of-speech, <b>named entities</b>, parsing</td><td><code>spacy.load(...)</code>, <code>doc.ents</code></td></tr>
+<tr><td><b>NLTK</b></td><td>Classic NLP toolkit: stemmers, corpora; popular for teaching</td><td><code>nltk.stem.PorterStemmer</code></td></tr>
+<tr><td><b>Keras</b></td><td>High-level neural-network API (Keras 3 runs on TensorFlow, JAX or PyTorch)</td><td><code>Sequential</code>, <code>compile</code>, <code>fit</code></td></tr>
+<tr><td><b>PyTorch / TensorFlow</b></td><td>Deep-learning frameworks: tensors, autograd, GPU training</td><td><code>torch.nn</code>, <code>loss.backward()</code></td></tr>
+<tr><td><b>Hugging Face Transformers</b></td><td>Download and run pretrained transformer models and tokenizers</td><td><code>pipeline("...")</code>, <code>AutoTokenizer</code></td></tr>
+<tr><td><b>Vector DB client</b></td><td>Store embeddings, search nearest neighbours (FAISS, Chroma, Milvus, pgvector)</td><td><code>add(...)</code> then <code>query/search(...)</code></td></tr>
+<tr><td><b>LangChain / LangGraph</b></td><td>Orchestrate chains, retrieval and agents around LLM calls</td><td>chains, retrievers, graph nodes</td></tr>
+<tr><td><b>LLM API client</b></td><td>Send messages to a model endpoint, read the reply</td><td><code>chat.completions.create(...)</code></td></tr></table></div>
+
+<h3>Snippet reader: predict, then reveal</h3>
+<div class="widget"><div class="wt">&#128269; What does this code do?</div>
+<p class="sub" style="margin-top:0">Six snippets, the kind the exam shows. Decide first, then click.</p>
+<pre class="m3-code" id="m3-k-code"></pre>
+<div id="m3-k-q" style="font-weight:600;margin:6px 0"></div><div id="m3-k-opts" style="display:grid;gap:6px"></div>
+<div id="m3-k-why" class="why"></div><div class="row" style="margin-top:8px;justify-content:space-between"><span id="m3-k-score" class="pill">0 / 0</span><button class="btn" id="m3-k-next" type="button">Next snippet →</button></div></div>
+<script>(function(){
+var cards=[
+{code:'import spacy\nnlp = spacy.load("en_core_web_sm")\ndoc = nlp("NVIDIA released TensorRT-LLM in Santa Clara.")\nprint([(e.text, e.label_) for e in doc.ents])',
+ q:"What does doc.ents contain?",a:"The named entities the pipeline found, each with a type label such as organisation or place",o:["The lemma of every token in the sentence","A sentence embedding for the whole text","The dependency tree of the sentence"],pos:2,
+ why:"spaCy runs a pipeline (tokeniser, tagger, parser, NER). doc.ents are the named entities with labels. The exact entities found depend on the model you loaded."},
+{code:'import numpy as np\na = np.array([1.0, 2.0, 2.0])\nb = np.array([2.0, 4.0, 4.0])\nprint(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))',
+ q:"What does this print?",a:"1.0, because b points in exactly the same direction as a (cosine similarity)",o:["18.0, the dot product","0.0, because the vectors differ in length","3.0, the length of a"],pos:0,
+ why:"dot = 2+8+8 = 18, |a| = 3, |b| = 6, so 18 / (3 x 6) = 1.0. Cosine similarity ignores length and compares direction, which is why it suits embeddings."},
+{code:'model = keras.Sequential([\n    keras.layers.Dense(64, activation="relu"),\n    keras.layers.Dense(3, activation="softmax"),\n])\nmodel.compile(optimizer="adam",\n              loss="sparse_categorical_crossentropy")\nmodel.fit(X_train, y_train, epochs=5, validation_split=0.2)',
+ q:"What task is this network set up for?",a:"3-class classification with integer labels, holding out 20% of the training data to validate",o:["Regression predicting a single continuous value","Binary classification with a sigmoid output","Unsupervised clustering into 3 groups"],pos:1,
+ why:"Three softmax outputs and a categorical cross-entropy loss mean multi-class classification (sparse = labels are integers). validation_split=0.2 reserves 20% of the training data for validation each epoch."},
+{code:'collection.add(documents=chunks, ids=ids)\nhits = collection.query(\n    query_texts=["reset my password"], n_results=3)',
+ q:"What comes back in hits? (Chroma-style API; others differ in syntax, not purpose.)",a:"The 3 stored chunks whose embeddings are nearest to the query’s embedding",o:["The 3 chunks with the exact words “reset my password”","A generated answer written by the LLM","The 3 shortest chunks in the collection"],pos:3,
+ why:"A vector database embeds the query text and returns the nearest stored vectors, so matches are by meaning, not exact words. Generation is a separate step."},
+{code:'resp = client.chat.completions.create(\n    model="my-model", temperature=0.2, max_tokens=300,\n    messages=[{"role": "system", "content": "Answer only from the context."},\n              {"role": "user", "content": question}])\nprint(resp.choices[0].message.content)',
+ q:"What do temperature=0.2 and the system message do?",a:"Make output more deterministic, and set standing instructions for how the model behaves",o:["Limit the answer to 0.2 seconds and set the user’s name","Make output more random, and fetch documents","Cap the reply at 20 tokens and encrypt the prompt"],pos:1,
+ why:"Low temperature makes sampling more deterministic. The system message carries instructions that frame every answer. max_tokens=300 caps the reply length."},
+{code:'from sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nX = TfidfVectorizer().fit_transform(texts)\nclf = LogisticRegression().fit(X, labels)',
+ q:"What kind of model is this?",a:"A traditional ML text classifier: TF-IDF features feeding a linear model, no neural network needed",o:["A transformer fine-tuned with LoRA","A vector database index","An unsupervised topic model"],pos:2,
+ why:"TfidfVectorizer turns text into sparse weighted word counts and LogisticRegression learns labels from them. This is classic scikit-learn machine learning (objective 4.6), often a strong, cheap baseline."}];
+var i=-1,ok=0,n=0,done=false,$=function(x){return document.getElementById(x);};
+function show(){i=(i+1)%cards.length;done=false;var c=cards[i];$("m3-k-code").textContent=c.code;$("m3-k-q").textContent=c.q;$("m3-k-why").className="why";
+ var arr=c.o.slice();arr.splice(c.pos,0,c.a);var box=$("m3-k-opts");box.innerHTML="";
+ arr.forEach(function(t){var b=document.createElement("button");b.className="btn";b.type="button";b.style.textAlign="left";b.style.borderRadius="12px";b.textContent=t;
+  b.onclick=function(){if(done)return;done=true;n++;if(t===c.a){ok++;b.classList.add("on");}else{b.style.borderColor="var(--red)";b.style.color="var(--red)";}
+   $("m3-k-why").innerHTML="<b>"+c.a+".</b> "+c.why;$("m3-k-why").className="why show";$("m3-k-score").textContent=ok+" / "+n;};box.appendChild(b);});}
+$("m3-k-next").onclick=show;show();})();</script>
+
+<h3>The three LLM app patterns, as software</h3>
+<p><b>RAG</b> has two code paths. An <b>offline</b> indexing job (extract, clean, chunk, embed, store) that you re-run when documents change, and an <b>online</b> query path that must be fast:</p>
+<pre class="m3-code">q_vec  = embed(question)                    # same model that embedded the chunks
+chunks = vector_db.search(q_vec, k=4)       # nearest chunks
+prompt = f"Answer using only this context:\n{chunks}\n\nQ: {question}"
+answer = llm(prompt)                        # grounded generation</pre>
+<p>Software concerns hide in each line: what if <code>search</code> returns nothing, the context is too long, or <code>llm</code> times out?</p>
+<p><b>Chatbot</b>: the model has <b>no memory</b>. Your code stores the conversation and resends the relevant history with every call, which means it must fit inside the context window next to the reply. Drag the budget to see what survives:</p>
+
+<div class="widget"><div class="wt">&#128172; Chat history vs the context window</div>
+<div class="row"><label for="m3-h-b">Context window (tokens): <b id="m3-h-bv">600</b></label><input type="range" id="m3-h-b" min="300" max="1000" step="50" value="600" style="flex:1;min-width:160px"></div>
+<p class="sub" style="margin:.2em 0">Reserved for the reply: 150 tokens. Rule: always keep the system message, then keep the newest turns that fit.</p>
+<div id="m3-h-list"></div><div class="pill" id="m3-h-msg"></div></div>
+<script>(function(){
+var M=[["system","You are a support bot for Acme.",120],["user","How do I reset my password?",40],["assistant","Go to Settings, then Security…",180],["user","It says my email is unknown.",60],["assistant","Try the address you registered with…",220],["user","Found it, thanks. Also, billing?",35],["assistant","Billing lives under Account…",150],["user","And can I get an invoice?",50]];
+var RES=150,$=function(i){return document.getElementById(i);};
+function run(){
+ var B=+$("m3-h-b").value,room=B-RES;$("m3-h-bv").textContent=B;
+ var keep=new Array(M.length).fill(false),used=M[0][2];keep[0]=true;
+ for(var i=M.length-1;i>=1;i--){if(used+M[i][2]<=room){keep[i]=true;used+=M[i][2];}else break;}
+ var h="",drop=0;M.forEach(function(m,i){if(!keep[i])drop++;h+='<div class="m3-bar"><span class="m3-lab" style="min-width:78px">'+m[0]+'</span><i class="'+(keep[i]?"":"s")+'" style="width:'+(m[2]*0.55)+'px;opacity:'+(keep[i]?1:.45)+'"></i><span>'+m[2]+' tok '+(keep[i]?"kept":"DROPPED")+'</span></div>';});
+ $("m3-h-list").innerHTML=h;
+ $("m3-h-msg").textContent="Prompt uses "+used+" of "+room+" available tokens (window "+B+" minus "+RES+" reserved). "+(drop?drop+" older message(s) dropped, so the bot forgets them. Real apps often summarise dropped turns instead.":"Everything fits.");}
+$("m3-h-b").oninput=run;run();})();</script>
+
+<p><b>Summariser</b>: if the document fits in the context window, “stuff” it in one call. If not, <b>map-reduce</b>: summarise each chunk, then summarise the summaries.</p>
+<pre class="m3-code">chunks   = splitter.split_text(long_doc)
+partials = [llm("Summarise:\n" + c) for c in chunks]        # map (can run in parallel)
+final    = llm("Combine these summaries:\n" + "\n".join(partials))   # reduce</pre>
+<p><b>Tool calling</b> (agents): the model does not run anything. It returns a structured request (“call <code>get_weather</code> with city=Oslo”); <i>your code</i> runs the function and sends the result back. Frameworks such as LangChain and LangGraph organise that loop.</p>
+
+<h3>Writing code under supervision (objective 4.7)</h3>
+<p>The guide’s phrase “under the supervision of a senior team member” tells you what is expected: small, readable, reviewable work. Habits that the exam rewards: put <b>settings in config files or environment variables</b> (model name, endpoint, chunk size, thresholds), keep <b>secrets out of code</b>, write <b>small functions with tests</b>, pin <b>library versions</b>, log what you call and how long it took, and ask before changing shared infrastructure.</p>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> <b>spaCy</b> gives linguistic annotations (tokens, lemmas, entities). <b>scikit-learn</b> gives classic ML models and TF-IDF. <b>Keras</b> builds neural networks. <b>NumPy</b> is just arrays and maths.</p>
+<p><b>2.</b> An LLM API call is <b>stateless</b>: if the bot “remembers”, your code resent the history.</p>
+<p><b>3.</b> A vector search returns the <i>nearest</i> chunks, not the answer. Generation is a separate call.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"Which library would you pick to extract person and organisation names from text in a production pipeline?","opts":["NumPy","Keras","pandas","spaCy"],"a":3,"why":"spaCy’s pipeline includes a named-entity recogniser. NumPy handles arrays, Keras builds neural networks and pandas handles tables."},
+{"q":"A chatbot built on a stateless LLM API seems to “remember” earlier questions. How?","opts":["The model updates its weights after each message","The application stores the conversation and sends it with each call","The GPU keeps a permanent copy of the session","The vector database trains the model"],"a":1,"why":"Each API call is independent. The app resends relevant history, trimmed to fit the context window."},
+{"q":"A 400-page report does not fit in the context window. Which summarisation approach fits?","opts":["Stuff the whole report into one prompt","Map-reduce: summarise chunks, then combine the summaries","Lower the temperature to 0","Quantize the model to INT4"],"a":1,"why":"Map-reduce handles inputs longer than the window. Stuffing fails on length; temperature and quantization do not change the window."}]'></div>
+
+<!-- ============================ 7. RELIABILITY & MONITORING ============================ -->
+<h2 id="ops" data-toc="Reliability and monitoring"><span class="num">7</span>Reliability, monitoring and engineering practice</h2>
+<p class="sub">Objectives 4.5, 4.1, 4.7 · standard SRE practice · Triton metrics · Therac-25 case studies</p>
+
+<p>A demo works once. A service works on Monday at 9 a.m. when ten thousand people arrive, and still works after the provider has a bad hour. Reliability means <b>planning for the failure of every dependency</b>, and monitoring means <b>seeing it happen</b>. Here is the life of one request with the safeguards switched on:</p>
+
+<figure class="svgbox"><svg viewBox="0 0 760 178" role="img" aria-label="One request passing through validation and limits, cache, model call with timeout, retry with backoff, fallback, and logging">
+  <defs><marker id="m3-ar4" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <rect x="8" y="30" width="112" height="76" rx="12" class="sv-amber"/><text x="64" y="54" text-anchor="middle" class="md b">1 Validate</text><text x="64" y="72" text-anchor="middle" class="sm m">size · auth</text><text x="64" y="88" text-anchor="middle" class="sm m">rate limit</text>
+  <rect x="134" y="30" width="112" height="76" rx="12" class="sv-blue"/><text x="190" y="54" text-anchor="middle" class="md b">2 Cache</text><text x="190" y="72" text-anchor="middle" class="sm m">hit? answer</text><text x="190" y="88" text-anchor="middle" class="sm m">instantly</text>
+  <rect x="260" y="30" width="112" height="76" rx="12" class="sv-purple"/><text x="316" y="54" text-anchor="middle" class="md b">3 Call model</text><text x="316" y="72" text-anchor="middle" class="sm m">with a</text><text x="316" y="88" text-anchor="middle" class="sm m">timeout</text>
+  <rect x="386" y="30" width="112" height="76" rx="12" class="sv-purple"/><text x="442" y="54" text-anchor="middle" class="md b">4 Retry</text><text x="442" y="72" text-anchor="middle" class="sm m">backoff +</text><text x="442" y="88" text-anchor="middle" class="sm m">jitter, capped</text>
+  <rect x="512" y="30" width="112" height="76" rx="12" class="sv-green"/><text x="568" y="54" text-anchor="middle" class="md b">5 Fallback</text><text x="568" y="72" text-anchor="middle" class="sm m">smaller model</text><text x="568" y="88" text-anchor="middle" class="sm m">or safe reply</text>
+  <rect x="638" y="30" width="114" height="76" rx="12" class="sv-red" fill-opacity=".5"/><text x="695" y="54" text-anchor="middle" class="md b">6 Record</text><text x="695" y="72" text-anchor="middle" class="sm m">latency · tokens</text><text x="695" y="88" text-anchor="middle" class="sm m">errors · feedback</text>
+  <line class="ln" x1="120" y1="68" x2="132" y2="68" marker-end="url(#m3-ar4)"/><line class="ln" x1="246" y1="68" x2="258" y2="68" marker-end="url(#m3-ar4)"/><line class="ln" x1="372" y1="68" x2="384" y2="68" marker-end="url(#m3-ar4)"/><line class="ln" x1="498" y1="68" x2="510" y2="68" marker-end="url(#m3-ar4)"/><line class="ln" x1="624" y1="68" x2="636" y2="68" marker-end="url(#m3-ar4)"/>
+  <text x="8" y="136" class="sm m">Retry only transient failures (timeouts, 429, 5xx) and only if repeating is safe. Never retry in a tight loop: wait longer each time, add random jitter.</text>
+  <text x="8" y="156" class="sm m">Timeouts keep one slow dependency from holding every thread. A fallback turns “error page” into “degraded but useful”.</text>
+</svg><figcaption class="cap">Reliability patterns in the order a request meets them. Each box answers one failure: abuse, repetition, hang, blip, outage, blindness.</figcaption></figure>
+
+<div class="tw"><table class="t"><tr><th>Pattern</th><th>Failure it handles</th><th>Watch out for</th></tr>
+<tr><td><b>Timeout</b></td><td>A call that never returns</td><td>Too short kills long generations; stream so the first token arrives early</td></tr>
+<tr><td><b>Retry with exponential backoff + jitter</b></td><td>Short-lived errors, HTTP 429 (rate limited) or 5xx</td><td>Retry storms; cap attempts; do not retry bad requests (4xx other than 429)</td></tr>
+<tr><td><b>Rate limit / queue</b></td><td>Overload, one noisy user</td><td>Return 429 with a retry hint rather than falling over</td></tr>
+<tr><td><b>Cache</b></td><td>Repeated questions, cost, latency</td><td>Stale answers; do not cache personal data across users</td></tr>
+<tr><td><b>Fallback</b></td><td>Provider or GPU outage</td><td>Degraded quality must be visible in your metrics</td></tr>
+<tr><td><b>Health checks</b></td><td>A replica that is up but broken</td><td>Readiness (can it take traffic?) differs from liveness (is it alive?)</td></tr></table></div>
+
+<h3>What to monitor (objective 4.5)</h3>
+<p>The guide’s wording is “monitor the functioning of data collection, experiments and other software processes”. That covers three layers:</p>
+<ul>
+<li><b>The service</b>: request rate, <b>latency percentiles</b> (p50, p95, p99), time to first token, error rate by type, <b>token usage and cost</b>, queue depth, GPU utilisation and memory, cache hit rate.</li>
+<li><b>The data pipeline</b>: documents ingested per run, failures, <b>freshness</b> (when was the index last updated?), schema and null-rate checks. A silently broken ingestion job makes a RAG bot confidently quote old policy.</li>
+<li><b>Quality and drift</b>: user thumbs-up/down and complaints, retrieval hit rate, guardrail triggers, and <b>drift</b>, meaning the inputs or the world have changed since you evaluated. Experiments need <b>tracking</b>: parameters, data version, random seed and metrics saved per run (tools such as MLflow or Weights &amp; Biases do this).</li>
+</ul>
+<p>Why percentiles? Averages hide the unlucky users. Add slow requests and watch which number notices:</p>
+
+<div class="widget"><div class="wt">&#128337; Latency percentile lab</div>
+<p class="sub" style="margin-top:0">100 requests, normally 600 to 1,100 ms. Drag to make some of them take 5,000 ms (a slow replica, a cold cache, a retry).</p>
+<div class="row"><label for="m3-l-k">Slow requests out of 100: <b id="m3-l-kv">0</b></label><input type="range" id="m3-l-k" min="0" max="10" value="0" style="flex:1;min-width:160px"></div>
+<div class="out" id="m3-l-out"></div><div class="pill" id="m3-l-msg"></div></div>
+<script>(function(){
+var $=function(i){return document.getElementById(i);};
+function run(){
+ var k=+$("m3-l-k").value;$("m3-l-kv").textContent=k;
+ var v=[];for(var i=0;i<100;i++)v.push(600+((i*37)%500));
+ for(var j=0;j<k;j++)v[j]=5000;
+ var s=v.slice().sort(function(a,b){return a-b;}),mean=v.reduce(function(a,b){return a+b;},0)/100;
+ function p(q){return s[Math.ceil(q/100*100)-1];}
+ $("m3-l-out").innerHTML="mean <span class='hl'>"+mean.toFixed(0)+" ms</span> &nbsp; p50 "+p(50)+" ms &nbsp; p95 <span class='hl'>"+p(95)+" ms</span> &nbsp; p99 <span class='hl'>"+p(99)+" ms</span> &nbsp; max "+s[99]+" ms<br>(nearest-rank percentile: the value at position ceil(p/100 x 100) in the sorted list)";
+ $("m3-l-msg").textContent=k===0?"Healthy: all four numbers are close.":(p(99)>=5000?"The mean rose to "+mean.toFixed(0)+" ms, which looks tolerable, but p99 is "+p(99)+" ms: that is what the unluckiest users feel.":"One slow request in 100 is invisible even to p99 (the 99th value is still normal). Add one more.");}
+$("m3-l-k").oninput=run;run();})();</script>
+
+<h3>Software engineering for ML systems</h3>
+<ul>
+<li><b>Structure</b>: separate data code, model code, serving code, configs and tests. Keep prompts and settings in versioned files, not buried in functions.</li>
+<li><b>Version everything that changes behaviour</b>: code (Git), <b>data</b> and <b>models</b> (a model registry, or data-versioning tools), prompts and configs. A bug report must be reproducible: “which model, which prompt, which index version?”</li>
+<li><b>Test the pipeline</b>: unit tests for parsers and chunkers; a small <b>golden set</b> of questions with expected properties (cites a source, valid JSON, no banned content) run in <b>CI</b> on every change. Test structure and facts, not exact wording, since output varies.</li>
+<li><b>Release safely</b>: build once, deploy a new version beside the old, send a small slice of traffic (<b>canary</b>) or mirror it (<b>shadow</b>), watch the metrics, then promote. Keep the old version warm so <b>rollback</b> is a switch, not a rebuild.</li>
+<li><b>Control cost</b>: cap <code>max_tokens</code>, cache repeated work, route easy requests to a smaller model, trim prompts, set budgets and alerts on token spend.</li>
+</ul>
+
+<div class="callout story"><b>Story · Therac-25: when the only safeguard is software you cannot see</b>
+<p>The Therac-25 was a radiation-therapy machine sold in the early 1980s. Between 1985 and 1987 at least six patients received massive overdoses, and some died. Investigators found software race conditions. Worse, the design had moved safety interlocks that earlier models did in hardware into software checks. Operators saw cryptic messages such as “MALFUNCTION” plus a number that the manual did not explain, and could press a key to proceed. Reports from users were dismissed for too long.</p>
+<p><b>What it teaches:</b> do not make one layer your only safeguard (a prompt instruction is not a security control), make failures <b>visible and meaningful</b>, test the fully integrated system, and treat user reports as monitoring data. Those are exactly the habits in this section.</p></div>
+
+<div class="widget"><div class="wt">&#128678; Which fix first?</div>
+<p class="sub" style="margin-top:0">Six incidents; choose the best first response.</p>
+<div id="m3-f-card" style="font-weight:600;margin:8px 0"></div><div id="m3-f-opts" class="row"></div>
+<div id="m3-f-why" class="why"></div><div class="row" style="margin-top:8px;justify-content:space-between"><span id="m3-f-score" class="pill">0 / 0</span><button class="btn" id="m3-f-next" type="button">Next incident →</button></div></div>
+<script>(function(){
+var O=["Retry with backoff","Timeout and fallback","Cache","Version and regression-test","Drift monitoring","Pipeline freshness alert"];
+var items=[
+ {t:"The model provider returns HTTP 429 during every traffic peak.",a:O[0],why:"429 is a transient overload signal. Retry with exponential backoff and jitter (and respect any retry-after hint), plus a client-side rate limit."},
+ {t:"When a GPU node dies, requests hang for minutes and users see spinners.",a:O[1],why:"A timeout bounds the wait, and a fallback (another replica, a smaller model, a safe message) keeps the service useful."},
+ {t:"Your bill spikes, and logs show thousands of users asking the same ten FAQ questions.",a:O[2],why:"Repeated identical work is what caching removes, cutting both cost and latency."},
+ {t:"Answers got worse after last week’s prompt edit, and nobody can say exactly what changed.",a:O[3],why:"Versioned prompts and configs plus a golden-set regression test would show the change and let you roll back."},
+ {t:"Quality is sliding slowly over months as customers start asking about a product launched after your evaluation.",a:O[4],why:"The inputs have drifted away from what you tested. Drift monitoring flags it so you can re-evaluate and update."},
+ {t:"The assistant quotes a refund policy that was replaced three weeks ago; the nightly index job has been failing quietly.",a:O[5],why:"The data pipeline is the broken process. Monitor ingestion runs and index freshness, and alert on failure."}];
+var i=-1,ok=0,n=0,done=false,card=document.getElementById("m3-f-card"),opts=document.getElementById("m3-f-opts"),why=document.getElementById("m3-f-why"),sc=document.getElementById("m3-f-score"),nx=document.getElementById("m3-f-next");
+function show(){i=(i+1)%items.length;done=false;var it=items[i];card.textContent=it.t;opts.innerHTML="";why.className="why";
+ O.forEach(function(o){var b=document.createElement("button");b.className="btn";b.type="button";b.textContent=o;b.onclick=function(){if(done)return;done=true;n++;if(o===it.a){ok++;b.classList.add("on");}else{b.style.borderColor="var(--red)";b.style.color="var(--red)";}
+ why.innerHTML="<b>"+it.a+".</b> "+it.why;why.className="why show";sc.textContent=ok+" / "+n;};opts.appendChild(b);});}
+nx.onclick=show;show();})();</script>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> Watch <b>p95/p99</b>, not just the average. A healthy mean can hide a miserable tail.</p>
+<p><b>2.</b> Retry is for <i>transient</i> errors, with backoff and a cap. Retrying a malformed request, or hammering a struggling server, makes things worse.</p>
+<p><b>3.</b> “Monitoring” covers the <b>data pipeline and experiments</b> too, not only the model server: freshness, failures, drift and tracked runs.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"Average latency looks fine, yet users complain about occasional very long waits. Which metric reveals this best?","opts":["Mean latency","Model parameter count","p99 latency","GPU memory size"],"a":2,"why":"A high percentile shows the slowest few percent of requests, which the mean hides. Parameter count and memory size describe the model and hardware, not user-visible delays."},
+{"q":"An API returns HTTP 429 under load. What is the best client behaviour?","opts":["Retry immediately in a tight loop","Retry with exponential backoff and jitter, up to a cap","Switch to a larger model","Disable timeouts"],"a":1,"why":"429 means “slow down”. Backoff with jitter spreads retries out. A tight loop worsens the overload and removing timeouts creates hangs."},
+{"q":"Which practice lets you undo a bad model release quickly?","opts":["Overwriting the model file in place","Deploying new and old versions side by side and shifting traffic back","Raising the temperature","Increasing max_tokens"],"a":1,"why":"Keeping the previous version running makes rollback a traffic switch. Overwriting in place destroys the version you need to return to."}]'></div>
+
+<!-- ============================ 8. CHEAT SHEET ============================ -->
+<h2 id="cheat" data-toc="Cheat sheet"><span class="num">8</span>Module 3 cheat sheet</h2>
+<div class="tw"><table class="t"><tr><th>If you see…</th><th>Think…</th></tr>
+<tr><td>Weights memory estimate</td><td><b>parameters × bytes</b> (FP16 = 2, INT8 = 1, INT4 = 0.5); serving adds <b>KV cache</b>, training adds gradients + optimiser (~16 B/param)</td></tr>
+<tr><td>Fits or not? / how fast?</td><td>Memory <b>capacity</b> / memory <b>bandwidth</b> (decode is memory-bound)</td></tr>
+<tr><td>Fewer bits to save memory and speed up</td><td><b>Quantization</b>: PTQ (calibrate a trained model) or QAT (train with it)</td></tr>
+<tr><td>Reuse earlier tokens’ keys and values</td><td><b>KV cache</b> (grows with context × users); paged KV cache</td></tr>
+<tr><td>Refill a slot the moment a request finishes</td><td><b>Continuous / in-flight batching</b></td></tr>
+<tr><td>Group requests from different clients on the server</td><td><b>Dynamic batching</b> (Triton); bigger batch = more throughput, more latency</td></tr>
+<tr><td>Optimise a trained network into a fast engine</td><td><b>TensorRT</b> (LLMs: <b>TensorRT-LLM</b>)</td></tr>
+<tr><td>Framework-neutral model file</td><td><b>ONNX</b></td></tr>
+<tr><td>Serve many frameworks, model repository, metrics</td><td><b>Triton Inference Server</b></td></tr>
+<tr><td>Prebuilt optimised container with standard APIs</td><td><b>NIM</b></td></tr>
+<tr><td>Build, fine-tune, curate, guardrail models</td><td><b>NeMo</b> (Framework, Curator, Guardrails, Retriever…); Megatron for large-scale training</td></tr>
+<tr><td>Model fits, want faster training</td><td><b>Data parallel</b> + AllReduce of gradients</td></tr>
+<tr><td>Model too big for one GPU</td><td><b>Tensor</b> (inside a node) / <b>pipeline</b> (across nodes) parallelism; sharding (FSDP/ZeRO)</td></tr>
+<tr><td>GPU-to-GPU communication library</td><td><b>NCCL</b>: AllReduce, Broadcast, Reduce, AllGather, ReduceScatter</td></tr>
+<tr><td>Kernels for deep learning / matrix maths</td><td><b>cuDNN</b> / <b>cuBLAS</b> on top of <b>CUDA</b></td></tr>
+<tr><td>Named entities, lemmas from text</td><td><b>spaCy</b>; classic ML = <b>scikit-learn</b>; neural nets = <b>Keras</b>/PyTorch; arrays = <b>NumPy</b></td></tr>
+<tr><td>Bot “remembers”</td><td>Your code <b>resends history</b> (API is stateless) within the context window</td></tr>
+<tr><td>Transient error, HTTP 429</td><td>Retry with <b>exponential backoff + jitter</b>; set timeouts; add a fallback</td></tr>
+<tr><td>Averages look fine, users unhappy</td><td>Look at <b>p95/p99</b> latency</td></tr>
+<tr><td>Quality slides over months</td><td><b>Drift</b> monitoring, re-evaluate</td></tr>
+<tr><td>Safe release</td><td><b>Canary/shadow</b>, versioned model+data+prompt, <b>rollback</b></td></tr></table></div>
+
+<div class="callout mnemonic"><b>Mnemonic · what fills GPU memory</b><p><b>W</b>eights, <b>K</b>V cache, <b>A</b>ctivations: <b>“We Keep Adding”</b> memory. For training add <b>G</b>radients and <b>O</b>ptimiser state (<b>“Go Off”</b> the 80 GB limit).</p></div>
+<div class="callout mnemonic"><b>Mnemonic · NVIDIA serving ladder</b><p><b>TensorRT</b> makes one model fast, <b>Triton</b> serves many, <b>NIM</b> ships it ready-made. <b>Make, Serve, Ship.</b> And <b>NCCL</b> is the GPUs’ phone line, <b>NeMo</b> is the workshop.</p></div>
+
+<div class="callout say"><b>Say it simply</b><p>Turn needs into components, then do the memory sums: weights are parameters times bytes, serving adds a KV cache that grows with users and context, and training needs about sixteen bytes per parameter. Quantization, batching and the KV cache make inference cheaper and faster, at the price of accuracy or per-user latency. TensorRT optimises, Triton serves many models, NIM is the ready-made container. When one GPU is not enough, copy the model and split the data, or split the model itself, and let NCCL’s AllReduce keep them in step. Then keep it alive: timeouts, backoff, caching, fallbacks, version everything, and watch the tail latency, the data pipeline and drift.</p></div>
+<section class="quiz" id="quiz"></section><nav class="daynav"><a href="module-2.html"><small>&larr; Previous</small><b>Module 2 · Prompting, Embeddings and LLM Applications</b></a><a class="r" href="module-4.html"><small>Next &rarr;</small><b>Module 4 · Experimentation and Evaluation</b></a></nav></main><aside class="toc"></aside></div><script id="quiz-data" type="application/json">{"title": "Module 3 · Software Development for LLM Systems", "note": "Objectives 4.1-4.7. All items are original.", "questions": [{"tag": "4.1", "q": "A chat service peaks at 25% GPU utilisation. Its p95 latency is 300 ms against a 1.5 s budget, but cost per token is too high. What is the best first change?", "opts": ["Raise the batch size (enable or tune dynamic or continuous batching)", "Replace the model with a larger one", "Cap the maximum batch size at 1", "Switch the weights from FP16 to FP32"], "ans": [0], "why": "Spare latency budget and idle GPU capacity mean you can trade a little latency for throughput by batching more requests per step. FP32 and a larger model raise cost, and a batch of 1 is the opposite of the fix.", "src": "Original item (objective 4.1)", "id": "m3q01"}, {"tag": "4.1", "q": "Which extra input does post-training quantization (PTQ) need that a plain FP16 deployment does not?", "opts": ["A complete re-run of pre-training", "A small calibration dataset used to choose scaling ranges", "A larger teacher model to imitate", "One extra GPU for every replica"], "ans": [1], "why": "PTQ converts an already trained model and uses a small calibration set to pick scales. Re-running pre-training or training a student are different, far more expensive techniques.", "src": "Original item (objective 4.1)", "id": "m3q02"}, {"tag": "4.1", "q": "A team quantizes the weights of a 70-billion-parameter model from FP16 to INT4. About how much memory do the weights need afterwards?", "opts": ["About 140 GB", "About 17.5 GB", "About 70 GB", "About 35 GB"], "ans": [3], "why": "INT4 is 0.5 bytes per parameter, so 70 billion × 0.5 B is about 35 GB. 140 GB is the FP16 size, 70 GB would be INT8, and 17.5 GB would need 2-bit weights.", "src": "Original item (objective 4.1)", "id": "m3q03"}, {"tag": "4.1", "q": "A Triton model was configured with max_queue_delay_microseconds set to 50000. Throughput is more than sufficient but p99 latency now exceeds the budget by about 40 ms. What should you adjust first?", "opts": ["Add a preferred batch size of 64", "Increase the queue delay so batches grow larger", "Reduce the queue delay so requests wait less for company", "Switch the model to FP32"], "ans": [2], "why": "50,000 microseconds is 50 ms of deliberate waiting. With throughput to spare, cutting the delay gives latency back. A longer delay or bigger preferred batch makes the tail worse.", "src": "Original item (objective 4.1)", "id": "m3q04"}, {"tag": "4.1", "q": "Which TWO statements about the KV cache in LLM inference are correct? (Select TWO.)", "opts": ["It is used only while training and is discarded at serving time", "It stores the keys and values of earlier tokens so they are not recomputed for every new token", "Its memory use grows with context length and with the number of concurrent requests", "It stays the same size however long the conversation becomes", "It replaces the model weights in GPU memory"], "ans": [1, 2], "why": "The cache exists to avoid recomputation during generation, and it is per request and per token, so it grows with context and concurrency. It is an inference structure, not a training one, and it never replaces the weights.", "src": "Original item (objective 4.1)", "id": "m3q05"}, {"tag": "4.1", "q": "A 13-billion-parameter model is served in FP16 for a single user. Which hardware specification most directly limits tokens per second during decoding?", "opts": ["Network bandwidth between data centres", "Number of CPU cores", "GPU memory capacity", "GPU memory bandwidth"], "ans": [3], "why": "Each decoded token streams all weights from memory, so bandwidth sets the speed ceiling. Capacity decides only whether the model fits, which is a different question.", "src": "Original item (objective 4.1)", "id": "m3q06"}, {"tag": "4.1", "q": "A server groups requests into static batches of eight. Short answers finish early, yet their slots sit idle until the longest answer in the batch ends. Which technique removes this waste?", "opts": ["Quantization-aware training", "Continuous (in-flight) batching", "Tensor parallelism", "A larger embedding model"], "ans": [1], "why": "Continuous batching refills a slot at every generation step as soon as a request finishes. The other options address accuracy, model splitting or retrieval, not slot idling.", "src": "Original item (objective 4.1)", "id": "m3q07"}, {"tag": "4.1", "q": "A nightly job calls a hosted LLM and receives HTTP 429 responses at peak hours. Which handling is best?", "opts": ["Remove the client timeout", "Retry immediately in an unlimited loop", "Retry with exponential backoff, jitter and a retry cap", "Re-send the same request to the same endpoint in parallel"], "ans": [2], "why": "429 signals temporary overload, so spacing out a limited number of retries lets it recover. Tight loops and parallel duplicates add load, and removing timeouts creates hangs.", "src": "Original item (objective 4.1)", "id": "m3q08"}, {"tag": "4.1", "q": "Users say a chatbot feels slow, although the full answer takes about 6 seconds and nothing appears until it is complete. What improves the perceived wait most?", "opts": ["Stream tokens to the user as they are generated", "Switch to a larger batch size", "Hold the reply and compress it before sending", "Increase max_tokens"], "ans": [0], "why": "Streaming shows the first words after the time to first token, so the wait feels shorter without changing total time. The other options leave the blank screen, or lengthen the wait.", "src": "Original item (objective 4.1)", "id": "m3q09"}, {"tag": "4.2", "q": "A support chatbot built on a stateless chat API answers well for five turns, then ignores what was said at the start. What is the most likely cause?", "opts": ["The vector database index became stale", "The model’s weights drifted during the conversation", "The temperature was set too low", "The resent history grew past the context window and the oldest turns were cut"], "ans": [3], "why": "The API remembers nothing; the application resends history, and once it exceeds the window something must be dropped. Weights do not change at inference, and temperature does not delete context.", "src": "Original item (objective 4.2)", "id": "m3q10"}, {"tag": "4.2", "q": "A 300-page contract must be summarised by a model with an 8,000-token context window. Which design fits?", "opts": ["Quantize the model to INT4 so more text fits", "Set the temperature to 0 to save context", "Split it into chunks, summarise each, then summarise the summaries", "Send the whole text in one prompt and let the server truncate it"], "ans": [2], "why": "Map-reduce summarisation handles input longer than the window. Truncation loses content, and neither temperature nor quantization changes the context limit.", "src": "Original item (objective 4.2)", "id": "m3q11"}, {"tag": "4.2", "q": "A RAG team embedded new documents with a newer embedding model but kept the old vectors for existing documents in the same index. Retrieval of the old documents became poor. Why?", "opts": ["Vectors from different models live in different spaces, so distances between them are meaningless", "The generator’s temperature was too high", "Vector databases can store only one document language", "The context window was too small for the new documents"], "ans": [0], "why": "Similarity only makes sense inside one embedding space. Re-embed everything with a single model. The other options affect generation or language support, not mixed vector spaces.", "src": "Original item (objective 4.2)", "id": "m3q12"}, {"tag": "4.2", "q": "Which RAG step belongs in the offline indexing job rather than in the online request path?", "opts": ["Assembling the final prompt", "Splitting documents into chunks and embedding them", "Embedding the user’s question", "Generating the answer"], "ans": [1], "why": "Chunking and embedding documents is batch work that is rerun when sources change. The question, prompt and generation steps happen per request.", "src": "Original item (objective 4.2)", "id": "m3q13"}, {"tag": "4.2", "q": "An LLM application lets the model request a function called get_order_status. Who actually executes that function?", "opts": ["The application code, which then returns the result to the model", "The model itself, inside its weights", "The GPU’s CUDA runtime", "The vector database"], "ans": [0], "why": "With tool calling, the model emits a structured request only. Your code runs the function and feeds the result back. The model cannot execute code on its own.", "src": "Original item (objective 4.2)", "id": "m3q14"}, {"tag": "4.2", "q": "A RAG endpoint re-embeds all 20,000 documents on every user request before searching, taking about 40 seconds. What is the best fix?", "opts": ["Lower the temperature of the generator", "Increase the chunk overlap", "Embed documents once offline into a vector database and embed only the query at request time", "Buy a larger GPU for the embedding step"], "ans": [2], "why": "Document embeddings do not change between requests, so precompute and store them. Faster hardware keeps the wasted work, and temperature or overlap do not remove it.", "src": "Original item (objective 4.2)", "id": "m3q15"}, {"tag": "4.3", "q": "Which Python library provides a trained pipeline whose doc.ents attribute lists named entities such as organisations and places?", "opts": ["Keras", "spaCy", "NumPy", "FAISS"], "ans": [1], "why": "spaCy’s pipeline includes a named-entity recogniser exposed as doc.ents. NumPy handles arrays, Keras builds neural networks and FAISS does vector search.", "src": "Original item (objective 4.3)", "id": "m3q16"}, {"tag": "4.3", "q": "A team wants approximate nearest-neighbour search over millions of embeddings inside their Python process, with no separate database server. Which fits best?", "opts": ["NLTK", "pandas", "spaCy", "FAISS"], "ans": [3], "why": "FAISS is a library for efficient similarity search over dense vectors. spaCy and NLTK process language and pandas handles tables.", "src": "Original item (objective 4.3)", "id": "m3q17"}, {"tag": "4.3", "q": "What can a vector database do that a relational database’s LIKE ‘%word%’ search cannot?", "opts": ["Compress the LLM weights", "Guarantee that every returned row contains the exact keyword", "Train the embedding model on its own contents", "Rank passages by semantic similarity, finding matches that share meaning but not words"], "ans": [3], "why": "Vector search compares embeddings, so a query about “refund” can retrieve text about “money back”. LIKE matches characters only, and a vector database does not train or compress models.", "src": "Original item (objective 4.3)", "id": "m3q18"}, {"tag": "4.3", "q": "What does this print?  a = np.array([3.0, 0.0]);  b = np.array([0.0, 5.0]);  print(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))", "opts": ["0.6", "0.0", "15.0", "1.0"], "ans": [1], "why": "The dot product is 3×0 + 0×5 = 0, so the cosine similarity is 0.0: the vectors are perpendicular. 15.0 would be a dot product of different vectors, and 1.0 needs the same direction.", "src": "Original item (objective 4.3)", "id": "m3q19"}, {"tag": "4.4", "q": "A hospital must keep patient notes on its own servers and wants a ready-to-run, GPU-optimised LLM service with a standard API. Which NVIDIA offering fits best?", "opts": ["RAPIDS cuGraph", "NCCL", "A NIM container deployed on its own GPUs", "NeMo Curator"], "ans": [2], "why": "NIM packages a model, an optimised engine and serving APIs into a container that can run on-premises. Curator prepares data, NCCL connects GPUs and cuGraph analyses graphs.", "src": "Original item (objective 4.4)", "id": "m3q20"}, {"tag": "4.4", "q": "A team wants to serve a 34-billion-parameter model in FP16 on 80 GB GPUs and estimates 15 GB for KV cache and runtime overhead. What is the minimum number of GPUs needed to hold everything?", "opts": ["2", "4", "3", "1"], "ans": [0], "why": "Weights are 34 × 2 = 68 GB, plus 15 GB makes 83 GB, which is just over one 80 GB GPU. Two GPUs hold it. One is the tempting but wrong answer, and three or four are more than needed.", "src": "Original item (objective 4.4)", "id": "m3q21"}, {"tag": "4.4", "q": "A team plans a full fine-tune of a 7-billion-parameter model with Adam in mixed precision on a single 80 GB GPU. What is the best assessment?", "opts": ["It fits if the batch size is lowered to 1", "It will not fit: training state is roughly 16 bytes per parameter, about 112 GB", "It fits if the learning rate is reduced", "It fits, because the FP16 weights are only 14 GB"], "ans": [1], "why": "Weights, gradients and optimiser state together take about 16 B per parameter before activations, so about 112 GB. The weights alone are not the budget, and batch size and learning rate do not remove the state.", "src": "Original item (objective 4.4)", "id": "m3q22"}, {"tag": "4.4", "q": "A pipeline must run a Python pre-processing step, a TensorRT model and a post-processing step as one request flow on one server, with dynamic batching and metrics. Which NVIDIA feature fits?", "opts": ["cuDNN kernels", "NeMo Curator", "NCCL collectives", "Triton Inference Server with an ensemble"], "ans": [3], "why": "Triton can chain models and steps into an ensemble and provides dynamic batching and metrics. NCCL, cuDNN and Curator solve communication, kernels and data cleaning.", "src": "Original item (objective 4.4)", "id": "m3q23"}, {"tag": "4.4", "q": "In data-parallel training on 16 GPUs, which NCCL collective gives every GPU the same averaged gradients?", "opts": ["AllReduce", "Reduce", "AllGather", "Broadcast"], "ans": [0], "why": "AllReduce combines values from all GPUs and delivers the result to all of them. Reduce leaves it only on a root GPU, Broadcast copies one GPU’s data outward and AllGather concatenates pieces.", "src": "Original item (objective 4.4)", "id": "m3q24"}, {"tag": "4.4", "q": "A 96-layer model needs about four servers’ memory, and the servers are connected by an ordinary network. Which parallelism maps most naturally?", "opts": ["Plain data parallelism with a full copy on every GPU", "Tensor parallelism across all four servers", "Pipeline parallelism: consecutive layer groups on each server", "Expert parallelism"], "ans": [2], "why": "Pipeline parallelism needs modest traffic between stages, which suits slower links between servers. Tensor parallelism communicates every layer and wants NVLink-class speed, and plain data parallelism needs the whole model on each GPU.", "src": "Original item (objective 4.4)", "id": "m3q25"}, {"tag": "4.4", "q": "A model was trained in PyTorch, but the deployment target uses a different runtime. Which approach gives a framework-neutral model file?", "opts": ["Copy its KV cache to the target", "Retrain it in a different framework from scratch", "Export the model to ONNX", "Convert it with NCCL"], "ans": [2], "why": "ONNX is an open interchange format that several runtimes, including TensorRT and ONNX Runtime, can load. NCCL is for GPU communication and the KV cache is runtime state.", "src": "Original item (objective 4.4)", "id": "m3q26"}, {"tag": "4.4", "q": "Which NVIDIA open-source library focuses on LLM inference and lists in-flight batching, a paged KV cache and FP8/FP4 quantization among its features?", "opts": ["TensorRT-LLM", "NeMo Curator", "RAPIDS cuDF", "cuDNN"], "ans": [0], "why": "TensorRT-LLM is the LLM-specific inference library. cuDNN supplies general deep-learning kernels, Curator prepares data and cuDF accelerates data frames.", "src": "Original item (objective 4.4)", "id": "m3q27"}, {"tag": "4.4", "q": "Which TWO inputs are enough to estimate the memory needed for a model’s weights? (Select TWO.)", "opts": ["The number of concurrent users", "The number of bytes per parameter (numeric precision)", "The context length", "The parameter count", "The learning rate"], "ans": [1, 3], "why": "Weights memory is parameters multiplied by bytes per parameter. Users and context length affect the KV cache, and the learning rate affects neither.", "src": "Original item (objective 4.4)", "id": "m3q28"}, {"tag": "4.5", "q": "Support reports random 10-second stalls, but the dashboard shows average latency steady at 1.1 s. Which metric will expose the problem?", "opts": ["GPU memory size", "Mean tokens per prompt", "Parameter count", "p99 latency"], "ans": [3], "why": "A high percentile shows the slowest few percent of requests, which the average hides. The other options describe the model or the prompt, not tail latency.", "src": "Original item (objective 4.5)", "id": "m3q29"}, {"tag": "4.5", "q": "An intent classifier’s accuracy slowly falls over months after a new product line launches, with no code changes. Which concept explains this?", "opts": ["Quantization error", "Data drift: the inputs no longer resemble what was evaluated", "Vanishing gradients", "Dynamic batching delay"], "ans": [1], "why": "Inputs changed after evaluation, which is drift, found by monitoring and fixed by re-evaluating and updating. Vanishing gradients and quantization are training and deployment issues, and batching affects latency.", "src": "Original item (objective 4.5)", "id": "m3q30"}, {"tag": "4.5", "q": "A RAG assistant quotes a policy that was replaced weeks ago. Logs show the nightly indexing job has been failing silently. Which monitoring would have caught this?", "opts": ["A lower generator temperature", "A bigger GPU for serving", "A longer context window", "Alerts on ingestion-job failures and index freshness"], "ans": [3], "why": "The broken process is data collection, so monitor the pipeline itself: run success, documents ingested and index age. The other options change generation or capacity.", "src": "Original item (objective 4.5)", "id": "m3q31"}, {"tag": "4.5", "q": "Two engineers cannot reproduce a result from last month’s experiment. Which practice would have helped most?", "opts": ["Training for more epochs", "Tracking parameters, data version, random seed and code commit for every run", "Using a larger GPU", "Rounding the metrics"], "ans": [1], "why": "Experiment tracking records everything needed to rerun a result. Training longer, bigger hardware and rounding do not make a run reproducible.", "src": "Original item (objective 4.5)", "id": "m3q32"}, {"tag": "4.5", "q": "Which TWO items belong on an LLM service dashboard? (Select TWO.)", "opts": ["Size of the original training corpus", "Token usage and cost per endpoint", "Pre-training learning-rate schedule", "Error rate and p95 latency", "Number of attention heads in the model"], "ans": [1, 3], "why": "Runtime health and spend are what operators watch: tokens and cost, errors and tail latency. Architecture and pre-training details are fixed facts about the model, not live signals.", "src": "Original item (objective 4.5)", "id": "m3q33"}, {"tag": "4.6", "q": "A team needs a cheap CPU-only baseline that classifies support tickets from TF-IDF features. Which library provides both the vectoriser and the classifier?", "opts": ["scikit-learn", "NumPy", "Keras", "spaCy"], "ans": [0], "why": "scikit-learn provides TfidfVectorizer and models such as LogisticRegression. spaCy annotates text, Keras builds neural networks and NumPy only supplies arrays.", "src": "Original item (objective 4.6)", "id": "m3q34"}, {"tag": "4.6", "q": "A Keras model ends with Dense(1, activation=“sigmoid”) and is compiled with loss=“binary_crossentropy”. Which task is it set up for?", "opts": ["Three-class classification", "Clustering without labels", "Binary classification", "Regression on an unbounded value"], "ans": [2], "why": "One sigmoid output gives a probability for a yes/no label, paired with binary cross-entropy. Three classes would use three softmax outputs, and regression uses a linear output with a loss such as MSE.", "src": "Original item (objective 4.6)", "id": "m3q35"}, {"tag": "4.6", "q": "Before training a scikit-learn model, features are standardised with StandardScaler. On which data should scaler.fit be called to avoid leakage?", "opts": ["Each split separately with its own scaler", "The test split only", "The training split only, then transform the test data with it", "The full dataset before splitting"], "ans": [2], "why": "Statistics must come from training data alone; the same fitted scaler then transforms validation and test data. Fitting on all data leaks test information, and per-split scalers change the feature scale between splits.", "src": "Original item (objective 4.6)", "id": "m3q36"}, {"tag": "4.7", "q": "A script that calls an LLM API has the key written in the source file and committed to the repository. What is the best correction?", "opts": ["Delete the file from the latest commit only", "Base64-encode the key in the file", "Rename the variable so it looks less obvious", "Move the key to an environment variable or secret store and rotate the exposed key"], "ans": [3], "why": "Secrets belong outside code, and a leaked key must be rotated because history keeps it. Renaming and encoding hide nothing, and deleting from the latest commit leaves it in history.", "src": "Original item (objective 4.7)", "id": "m3q37"}, {"tag": "4.7", "q": "The chunk size and model name are hard-coded in twelve files, so each experiment means editing all of them. What should you do?", "opts": ["Move them into a single config file or environment settings", "Add comments next to each value", "Turn them into global variables in a random module", "Copy the project for each experiment"], "ans": [0], "why": "Externalised configuration makes changes small, reviewable and repeatable. Copies and comments multiply the problem, and scattered globals are no better than hard-coding.", "src": "Original item (objective 4.7)", "id": "m3q38"}, {"tag": "4.7", "q": "You are asked to add logging to a data-ingestion script under the supervision of a senior engineer. What is the best step before it reaches production?", "opts": ["Merge directly to the main branch to save time", "Open a pull request, run the tests and get a review", "Deploy it first and read the logs afterwards", "Skip tests because logging cannot break anything"], "ans": [1], "why": "Review and tests are the supervision mechanism, and even logging changes can break code or leak data. Merging and deploying first skips the safety net.", "src": "Original item (objective 4.7)", "id": "m3q39"}, {"tag": "4.7", "q": "Downstream code that parses the model’s JSON output keeps breaking whenever someone edits the prompt. Which practice helps most?", "opts": ["Removing the parser and trusting the text", "Asking reviewers to read prompts more carefully", "A golden-set regression test in CI that validates output structure", "Raising the temperature to add variety"], "ans": [2], "why": "Automated checks on a fixed set of inputs catch structural regressions before release. Higher temperature adds randomness, and relying on human reading or no parser does not scale.", "src": "Original item (objective 4.7)", "id": "m3q40"}, {"tag": "4.7", "q": "A pipeline works on a developer’s laptop but fails in production after an upstream library released a new version. What prevents this?", "opts": ["Disable the production logs", "Tell the team never to update the laptop", "Switch to FP16", "Pin dependency versions and build a container image"], "ans": [3], "why": "Pinned versions in a container image make environments identical and upgrades deliberate. Avoiding updates is not reproducible, and precision or logging settings are unrelated.", "src": "Original item (objective 4.7)", "id": "m3q41"}, {"tag": "4.7", "q": "A data-loading script wraps its main loop in try/except and uses pass in the handler, so failed files vanish silently. What is the better practice?", "opts": ["Log the error with context and fail or alert instead of hiding it", "Delete the files that fail", "Keep the pass, since the script finishes", "Retry each failed file forever"], "ans": [0], "why": "Silent failures become invisible data gaps. Logging with context and surfacing the failure lets someone fix it. Endless retries or deleting data hide or worsen the problem.", "src": "Original item (objective 4.7)", "id": "m3q42"}]}</script><p class="foot">Unofficial study aid, not affiliated with or endorsed by NVIDIA. Structure follows NVIDIA's public NCA-GENL exam study guide and exam blueprint. All explanations and quiz items are original; they are practice material, not real exam questions. Product names belong to their owners.</p><script src="assets/sy.js"></script></body></html>

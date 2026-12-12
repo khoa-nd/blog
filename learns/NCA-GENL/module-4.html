@@ -1,0 +1,793 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Module 4 · Experimentation and Evaluation — NCA-GENL</title><meta name="description" content="Metrics, loss, cross-validation, A/B tests, benchmarks, hallucinations, RAG evaluation, human feedback"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="light dark"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/sy.css"></head><body data-day="4"><header class="topbar"><div class="topbar-in"><a class="brand" href="index.html"><span class="logo">&#129504;</span>NCA-GENL study path</a><div class="tb-right"><span class="pill" id="scorechip">Module 4 / 5</span><a class="pill" href="module-3.html">&larr; Module 3</a><a class="pill" href="module-5.html">Module 5 &rarr;</a></div></div></header><div class="layout"><main class="article"><section class="hero"><div class="eyebrow">Module 4 of 5 · Experimentation</div><h1>Experimentation and Evaluation</h1><p class="lede">How to know whether a model or a prompt is actually better: designing a fair test, picking the right metric, and not fooling yourself.</p><div class="chips"><span class="chip">22% of the exam</span><span class="chip">Objectives 3.1, 3.2, 3.3, 3.4, 3.5, 3.6</span><span class="chip">~3 h</span></div></section><div class="recap"><b>Recap · Module 3</b>
+<ul>
+<li>Models are served, not just trained: <b>quantisation, batching and the KV cache</b> make inference cheaper, and tools such as <b>TensorRT-LLM</b> and <b>Triton</b> deliver it.</li>
+<li>Size the hardware with arithmetic (parameters × bytes per parameter), and plan for latency percentiles, throughput and cost, not just average speed.</li>
+<li>Production needs <b>monitoring</b>: latency, error rate, token usage and drift, with a rollback path.</li>
+</ul>
+<p style="margin:.4em 0 0"><a href="module-3.html">&larr; Back to Module 3</a></p></div>
+
+<div class="callout note"><b>Plan for this module (about 3 hours)</b>
+<p>1&nbsp;·&nbsp;Experiment design and A/B tests (20 min) &nbsp;2&nbsp;·&nbsp;Loss vs metrics (30 min) &nbsp;3&nbsp;·&nbsp;Language metrics (15 min) &nbsp;4&nbsp;·&nbsp;Benchmarks, zero-shot, hallucinations (25 min) &nbsp;5&nbsp;·&nbsp;Evaluating RAG (15 min) &nbsp;6&nbsp;·&nbsp;Human labels and RLHF (20 min) &nbsp;7&nbsp;·&nbsp;Leakage, cross-validation, reproducibility, scaling (25 min) &nbsp;8&nbsp;·&nbsp;Cheat sheet (5 min) &nbsp;then the quiz (30 min).</p>
+<p>Every section ends with a <b>recall check</b>. Answer it from memory <i>before</i> you reveal the explanation. NVIDIA weights Experimentation at 22% of the exam, and most of it is judgement: <i>which</i> metric, <i>which</i> flaw, <i>which</i> component to blame.</p></div>
+
+<!-- ============================ 1. DESIGN ============================ -->
+<h2 id="design" data-toc="Experiment design, A/B"><span class="num">1</span>Experiment design and A/B tests: a fair fight between two ideas</h2>
+<p class="sub">Objective 3.1 · NVIDIA reading: “How to Conduct A/B Testing in Machine Learning”</p>
+
+<p>You rewrite a prompt. Three answers look better. Did you improve the system, or did you read three lucky outputs? An <b>experiment</b> is a comparison arranged so that exactly <b>one thing differs</b>, so that if the result changes you know why.</p>
+<p>You already compare things every day (before and after a release). The trap is that “before and after” changes <i>many</i> things at once: traffic, season, the users who showed up. Experiment design removes those excuses.</p>
+
+<div class="tw"><table class="t"><tr><th>Term</th><th>Plain meaning</th><th>LLM example</th></tr>
+<tr><td><b>Hypothesis</b></td><td>A claim you can prove wrong, written <i>before</i> you look</td><td>“Adding two few-shot examples raises exact-match accuracy.”</td></tr>
+<tr><td><b>Independent variable</b></td><td>The one thing you change</td><td>The prompt, the model, the chunk size</td></tr>
+<tr><td><b>Dependent variable</b></td><td>What you measure to see the effect</td><td>Accuracy, thumbs-up rate, cost per answer</td></tr>
+<tr><td><b>Control / baseline</b></td><td>The current system, left alone</td><td>The current prompt and model</td></tr>
+<tr><td><b>Treatment / variant</b></td><td>The control plus your one change</td><td>Same system with the new prompt</td></tr>
+<tr><td><b>Randomisation</b></td><td>Chance decides who gets which version</td><td>Hash the user id, then send half to each</td></tr>
+<tr><td><b>Primary metric</b></td><td>The one number that decides the result</td><td>Task success rate</td></tr>
+<tr><td><b>Guardrail metrics</b></td><td>Things that must <i>not</i> get worse</td><td>Latency, cost, safety-filter hits</td></tr>
+<tr><td><b>Confounder</b></td><td>A hidden factor that moves both the change and the result</td><td>The new prompt launched the same week as a marketing push</td></tr></table></div>
+
+<figure class="svgbox"><svg viewBox="0 0 760 270" id="m4-loop" role="img" aria-label="The experiment loop: hypothesis, variants, randomise, measure, analyse, decide">
+  <defs><marker id="ar-m4-1" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <g data-click="hyp"><rect x="14" y="30" width="112" height="70" rx="12" class="sv-blue"/><text x="70" y="58" text-anchor="middle" class="md b t-blue">1 Hypothesis</text><text x="70" y="78" text-anchor="middle" class="sm m">“X beats Y on M”</text></g>
+  <g data-click="var"><rect x="146" y="30" width="112" height="70" rx="12" class="sv-purple"/><text x="202" y="58" text-anchor="middle" class="md b t-purple">2 Variants</text><text x="202" y="78" text-anchor="middle" class="sm m">control + 1 change</text></g>
+  <g data-click="rnd"><rect x="278" y="30" width="112" height="70" rx="12" class="sv-amber"/><text x="334" y="58" text-anchor="middle" class="md b t-amber">3 Randomise</text><text x="334" y="78" text-anchor="middle" class="sm m">chance assigns</text></g>
+  <g data-click="mea"><rect x="410" y="30" width="112" height="70" rx="12" class="sv-teal"/><text x="466" y="58" text-anchor="middle" class="md b">4 Measure</text><text x="466" y="78" text-anchor="middle" class="sm m">primary + guardrails</text></g>
+  <g data-click="ana"><rect x="542" y="30" width="112" height="70" rx="12" class="sv-green"/><text x="598" y="58" text-anchor="middle" class="md b t-green">5 Analyse</text><text x="598" y="78" text-anchor="middle" class="sm m">effect + uncertainty</text></g>
+  <g data-click="dec"><rect x="674" y="30" width="76" height="70" rx="12" class="sv-card"/><text x="712" y="58" text-anchor="middle" class="md b">6 Decide</text><text x="712" y="78" text-anchor="middle" class="sm m">ship / stop</text></g>
+  <line class="ln" x1="127" y1="65" x2="144" y2="65" marker-end="url(#ar-m4-1)"/><line class="ln" x1="259" y1="65" x2="276" y2="65" marker-end="url(#ar-m4-1)"/><line class="ln" x1="391" y1="65" x2="408" y2="65" marker-end="url(#ar-m4-1)"/><line class="ln" x1="523" y1="65" x2="540" y2="65" marker-end="url(#ar-m4-1)"/><line class="ln" x1="655" y1="65" x2="672" y2="65" marker-end="url(#ar-m4-1)"/>
+  <path class="ln dash" d="M712 102 L712 140 L70 140 L70 102" marker-end="url(#ar-m4-1)"/><text x="380" y="132" text-anchor="middle" class="sm m">learn something → new hypothesis</text>
+  <rect x="14" y="160" width="360" height="94" rx="12" class="sv-card"/><text x="30" y="184" class="md b t-blue">OFFLINE evaluation</text><text x="30" y="204" class="sm m">fixed test set · fast, cheap, repeatable</text><text x="30" y="222" class="sm m">no real users · may not match real traffic</text><text x="30" y="240" class="sm m">use it to filter ideas</text>
+  <rect x="386" y="160" width="360" height="94" rx="12" class="sv-card"/><text x="402" y="184" class="md b t-green">ONLINE evaluation (A/B test)</text><text x="402" y="204" class="sm m">live traffic · slow, costs reputation if it fails</text><text x="402" y="222" class="sm m">measures what users really do</text><text x="402" y="240" class="sm m">use it to confirm the winners</text>
+</svg><figcaption class="cap">Click any step. Offline first (cheap filter), online second (the truth). Most ideas should die offline.</figcaption></figure>
+<div id="m4-loop-info" class="callout note"><b>Click a step</b><p>Tap any box in the loop to see what it does and the classic mistake at that step.</p></div>
+<script>(function(){
+var D={hyp:["1 · Hypothesis","Write the claim and the metric <i>before</i> you run. If you pick the metric after seeing the data, you can always find a “win”. <b>Mistake:</b> a vague goal such as “make it better”."],
+var:["2 · Variants","Change <b>one</b> thing. Control = the current system. <b>Mistake:</b> shipping a new model <i>and</i> a new prompt together, then not knowing which one helped."],
+rnd:["3 · Randomise","Let chance assign users (or test items) to variants so the groups are alike on average, including on things you never thought of. <b>Mistake:</b> letting users pick, or comparing this week with last week."],
+mea:["4 · Measure","One <b>primary</b> metric decides. <b>Guardrails</b> (latency, cost, safety) stop you buying a win with a hidden loss. <b>Mistake:</b> reading ten metrics and celebrating the one that moved."],
+ana:["5 · Analyse","Report the effect size <i>and</i> its uncertainty (p-value, confidence interval). <b>Mistake:</b> stopping the test the first time p dips below 0.05 (“peeking”)."],
+dec:["6 · Decide","Ship, stop or iterate. A result that is “not significant” means <i>not enough evidence</i>, not “proven equal”. <b>Mistake:</b> treating a tiny, significant lift as a big business win."]};
+document.querySelectorAll("#m4-loop [data-click]").forEach(function(g){g.addEventListener("click",function(){var d=D[g.getAttribute("data-click")];document.getElementById("m4-loop-info").innerHTML="<b>"+d[0]+"</b><p>"+d[1]+"</p>";});});})();</script>
+
+<div class="callout story"><b>Story · 2.4 million answers, one wrong conclusion (1936)</b>
+<p>Before the 1936 US presidential election, the magazine <i>Literary Digest</i> mailed a poll to about ten million people and got roughly 2.4 million replies, an enormous sample. It predicted that Alf Landon would beat Franklin Roosevelt easily. Roosevelt won in a landslide. The magazine had drawn its names from its own subscribers, car-registration lists and telephone lists, which leaned wealthy in the Depression, and people who disliked Roosevelt were more likely to reply. Meanwhile George Gallup polled a much smaller sample and called it correctly.</p>
+<p><b>What it teaches:</b> sample <i>size</i> cannot repair a sample that is <i>not random</i>. Randomisation, not volume, is what makes a comparison fair. The same trap appears when your “test set” is whatever data was easiest to collect.</p></div>
+
+<h3>A/B tests for prompts and models</h3>
+<p>An <b>A/B test</b> shows version A (control) to one random group and version B (variant) to another, at the same time, and compares one primary metric. For LLM work, keep these rules in mind:</p>
+<ul>
+<li><b>Randomise by user or session</b>, not by single request, or one person sees both versions and learns from the first.</li>
+<li><b>Change one thing.</b> Prompt <i>or</i> model <i>or</i> retriever setting.</li>
+<li><b>LLM outputs are random</b> (temperature above 0), so use enough examples or repeats. One lucky answer proves nothing.</li>
+<li><b>Watch guardrails</b>: a longer prompt can win on quality but cost more and answer slower.</li>
+<li><b>Run for whole cycles</b> (full weeks) and do not stop early because the curve looks good.</li>
+</ul>
+
+<h3>Significance in plain words</h3>
+<p>The <b>p-value</b> answers: <i>if A and B were truly identical, how often would random luck alone produce a gap at least this big?</i> Small (conventionally below 0.05) means “luck is an unlikely explanation”. It is <b>not</b> the chance that B is better, and it says nothing about whether the gap is <i>large enough to matter</i> (that is <b>effect size</b>).</p>
+<p>The <b>confidence interval</b> is the plausible range for the true gap. <b>Power</b> is the chance your test detects a real effect of a given size. Smaller effects need far more data: detecting a lift half as big needs about <b>four times</b> the sample. Try it.</p>
+
+<div class="widget"><div class="wt">&#127922; A/B significance lab</div>
+<p class="sub" style="margin-top:0">Two versions of a prompt. Each of <b>n</b> users per version either succeeds or not. The test is a two-proportion z-test.</p>
+<div class="row"><label for="m4-ab-n" style="min-width:12.5em">Users per version: <b id="m4-ab-nv">1000</b></label><input type="range" id="m4-ab-n" min="100" max="20000" step="100" value="1000" style="flex:1;min-width:160px"></div>
+<div class="row"><label for="m4-ab-a" style="min-width:12.5em">A (control) success rate: <b id="m4-ab-av">10.0</b>%</label><input type="range" id="m4-ab-a" min="5" max="20" step="0.5" value="10" style="flex:1;min-width:160px"></div>
+<div class="row"><label for="m4-ab-b" style="min-width:12.5em">B (variant) success rate: <b id="m4-ab-bv">11.0</b>%</label><input type="range" id="m4-ab-b" min="5" max="20" step="0.5" value="11" style="flex:1;min-width:160px"></div>
+<div class="row" style="margin:8px 0"><button class="btn" type="button" id="m4-ab-p1">Small test</button><button class="btn" type="button" id="m4-ab-p2">Big test</button><button class="btn" type="button" id="m4-ab-p3">A/A test (no real difference)</button></div>
+<div class="out" id="m4-ab-out"></div><div class="pill" id="m4-ab-v"></div></div>
+<script>(function(){
+function $(i){return document.getElementById(i)}
+function erf(x){var s=x<0?-1:1;x=Math.abs(x);var t=1/(1+0.3275911*x),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return s*y;}
+function Phi(z){return 0.5*(1+erf(z/Math.SQRT2));}
+var n=$("m4-ab-n"),a=$("m4-ab-a"),b=$("m4-ab-b");
+function go(){var N=+n.value,pa=+a.value/100,pb=+b.value/100;
+ $("m4-ab-nv").textContent=N;$("m4-ab-av").textContent=(+a.value).toFixed(1);$("m4-ab-bv").textContent=(+b.value).toFixed(1);
+ var xa=Math.round(N*pa),xb=Math.round(N*pb),ra=xa/N,rb=xb/N,pp=(xa+xb)/(2*N);
+ var se0=Math.sqrt(pp*(1-pp)*(2/N)),z=se0>0?(rb-ra)/se0:0,p=2*(1-Phi(Math.abs(z)));
+ var se1=Math.sqrt(ra*(1-ra)/N+rb*(1-rb)/N),d=rb-ra,lo=d-1.96*se1,hi=d+1.96*se1;
+ var need="n/a (no gap to detect)";if(Math.abs(rb-ra)>1e-9){var pbar=(ra+rb)/2;need=Math.ceil(2*Math.pow(1.959964+0.841621,2)*pbar*(1-pbar)/Math.pow(d,2)).toLocaleString("en-US")+" per version";}
+ var sig=p<0.05;
+ $("m4-ab-out").innerHTML="A: "+xa+" / "+N+" = <span class=\"hl\">"+(ra*100).toFixed(2)+"%</span>   B: "+xb+" / "+N+" = <span class=\"hl\">"+(rb*100).toFixed(2)+"%</span><br>gap (B − A): "+(d*100).toFixed(2)+" points, 95% CI "+(lo*100).toFixed(2)+" to "+(hi*100).toFixed(2)+"<br>z = "+z.toFixed(2)+"   p-value = <span class=\""+(sig?"ok":"bad")+"\">"+(p<0.0001?"&lt; 0.0001":p.toFixed(4))+"</span><br>Sample needed for 80% power at this gap: "+need;
+ var v=$("m4-ab-v");v.textContent=sig?"Significant at 0.05: luck is an unlikely explanation. Still check the effect is big enough to matter.":"Not significant: not enough evidence of a difference. That is not the same as proof of no difference.";v.className="pill"+(sig?" ok":"");}
+[n,a,b].forEach(function(e){e.oninput=go});
+function setp(N,A,B){n.value=N;a.value=A;b.value=B;go();}
+$("m4-ab-p1").onclick=function(){setp(1000,10,11)};$("m4-ab-p2").onclick=function(){setp(20000,10,11)};$("m4-ab-p3").onclick=function(){setp(5000,10,10)};
+go();})();</script>
+<p>Notice two things. First, the <b>same 1-point lift</b> is noise at 1,000 users and convincing at 20,000. Second, the A/A test (both versions identical) should <i>not</i> be significant. Teams run A/A tests to prove their pipeline does not invent winners. Even then, about 1 run in 20 will look “significant” by chance at the 0.05 level, which is why peeking and testing twenty metrics are dangerous.</p>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> “Not significant” means insufficient evidence, <b>not</b> “the two are equal”.</p>
+<p><b>2.</b> A <b>baseline</b> is a reference to beat (last release, a simple heuristic, even “predict the most common answer”). A result without a baseline is a number with no meaning.</p>
+<p><b>3.</b> Offline vs online: offline is a cheap, repeatable filter on a fixed test set; online A/B measures real behaviour. “Which comes first?” Offline. “Which tells you about real users?” Online.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"You change the prompt <i>and</i> switch to a larger model in the same release, and answer quality improves. What is the main problem with this experiment?","opts":["Two variables changed at once, so you cannot tell which caused the gain","The model is too large to randomise","Quality is not a dependent variable","Offline tests cannot measure quality"],"a":0,"why":"A clean experiment varies one factor. Otherwise the credit (or the blame) cannot be assigned."},
+{"q":"In an A/B test of two chatbot prompts, p = 0.03. Which reading is correct?","opts":["B is 97% likely to be better","The effect is large and important","If A and B were identical, a gap this big would appear only about 3% of the time","The test is worthless because p is not zero"],"a":2,"why":"A p-value is about the data under “no difference”, not the probability that B is better, and it says nothing about effect size."},
+{"q":"Why compare a new model against a baseline?","opts":["Baselines make the test run faster","A metric on its own has no reference, so you cannot tell if it is good","The baseline sets the random seed","Regulators require it"],"a":1,"why":"“82% accuracy” could be excellent or worse than guessing the majority class. The baseline gives it meaning."}]'></div>
+
+<!-- ============================ 2. LOSS VS METRIC ============================ -->
+<h2 id="metrics" data-toc="Loss vs metrics"><span class="num">2</span>Loss vs metrics: what you train on is not what you report</h2>
+<p class="sub">Objective 3.2 · compare models with statistical performance metrics</p>
+
+<p>Training and evaluation ask different questions, and the exam loves the difference.</p>
+<div class="grid2">
+  <div class="card b-blue"><b class="c-blue">Loss function · for the optimiser</b>
+    <ul style="margin-bottom:0"><li>A number the training loop <b>minimises</b>, step by step</li><li>Must be <b>smooth and differentiable</b> so gradients exist</li><li>Computed per example, summed over a batch</li><li>Examples: <b>cross-entropy</b> (classification, next-token prediction), <b>MSE</b> (regression)</li></ul></div>
+  <div class="card b-green"><b class="c-green">Metric · for people</b>
+    <ul style="margin-bottom:0"><li>A number a human can interpret and a stakeholder cares about</li><li>May be a hard yes/no count, so <b>not differentiable</b></li><li>Computed on held-out data after training</li><li>Examples: accuracy, precision, recall, F1, R², BLEU, human preference</li></ul></div>
+</div>
+<p><b>Cross-entropy</b> punishes a model for assigning low probability to the right answer: loss = −ln(<i>p</i>), where <i>p</i> is the probability given to the correct class (or the correct next token). <b>MSE</b> (mean squared error) averages the squared gap between prediction and truth. Why not just train on accuracy? Because accuracy only changes when a prediction <i>flips</i>. Nudging a probability from 0.51 to 0.52 changes nothing, so there is no gradient to follow. Slide the probability yourself.</p>
+
+<div class="widget"><div class="wt">&#128200; Loss vs accuracy: one example, one slider</div>
+<p class="sub" style="margin-top:0">A binary classifier gives the <b>correct</b> class probability <i>p</i>. Watch which numbers move.</p>
+<div class="row"><label for="m4-lm-p" style="min-width:15em">Probability given to the right class: <b id="m4-lm-pv">0.60</b></label><input type="range" id="m4-lm-p" min="1" max="99" step="1" value="60" style="flex:1;min-width:160px"></div>
+<svg viewBox="0 0 420 190" id="m4-lm-svg" role="img" aria-label="Cross-entropy, squared error and accuracy as the correct-class probability changes" style="width:100%;max-width:560px;height:auto;display:block;margin:8px auto;overflow:hidden">
+  <rect x="40" y="10" width="360" height="150" class="sv-card"/>
+  <polyline id="m4-lm-ce" fill="none" style="stroke:var(--red);stroke-width:2.5"/><polyline id="m4-lm-se" fill="none" style="stroke:var(--purple);stroke-width:2.5"/><polyline id="m4-lm-ac" fill="none" style="stroke:var(--green);stroke-width:2.5" stroke-dasharray="6 4"/>
+  <line id="m4-lm-vl" y1="10" y2="160" class="ln dash"/>
+  <circle id="m4-lm-dce" r="5" style="fill:var(--red)"/><circle id="m4-lm-dse" r="5" style="fill:var(--purple)"/><circle id="m4-lm-dac" r="5" style="fill:var(--green)"/>
+  <text x="40" y="178" class="sm m">p = 0</text><text x="400" y="178" text-anchor="end" class="sm m">p = 1</text><text x="220" y="178" text-anchor="middle" class="sm m">probability given to the right class →</text>
+  <text x="394" y="36" text-anchor="end" class="sm b t-red">cross-entropy −ln p (capped at 4.6)</text><text x="394" y="52" text-anchor="end" class="sm b t-purple">squared error (1−p)²</text><text x="394" y="68" text-anchor="end" class="sm b t-green">accuracy (1 if p &gt; 0.5)</text>
+</svg>
+<div class="out" id="m4-lm-out"></div></div>
+<script>(function(){
+function $(i){return document.getElementById(i)}
+var X0=40,W=360,Y0=160,H=150;function px(p){return X0+p*W}
+var ce=[],se=[],ac=[];for(var i=1;i<=99;i++){var p=i/100;ce.push(px(p).toFixed(1)+","+(Y0-H*Math.min(-Math.log(p),4.6)/4.6).toFixed(1));se.push(px(p).toFixed(1)+","+(Y0-H*(1-p)*(1-p)).toFixed(1));}
+for(var j=1;j<=99;j++){var q=j/100;ac.push(px(q).toFixed(1)+","+(Y0-H*(q>0.5?1:0)));}
+$("m4-lm-ce").setAttribute("points",ce.join(" "));$("m4-lm-se").setAttribute("points",se.join(" "));$("m4-lm-ac").setAttribute("points",ac.join(" "));
+var r=$("m4-lm-p");
+function go(){var p=+r.value/100;$("m4-lm-pv").textContent=p.toFixed(2);var L=-Math.log(p),S=(1-p)*(1-p),A=p>0.5?1:0;
+ $("m4-lm-vl").setAttribute("x1",px(p));$("m4-lm-vl").setAttribute("x2",px(p));
+ [["dce",Math.min(L,4.6)/4.6],["dse",S],["dac",A]].forEach(function(d){$("m4-lm-"+d[0]).setAttribute("cx",px(p));$("m4-lm-"+d[0]).setAttribute("cy",Y0-H*d[1]);});
+ $("m4-lm-out").innerHTML="cross-entropy loss = −ln("+p.toFixed(2)+") = <span class=\"hl\">"+L.toFixed(3)+"</span><br>squared error = (1−"+p.toFixed(2)+")² = <span class=\"hl\">"+S.toFixed(3)+"</span><br>accuracy for this example = <span class=\""+(A?"ok":"bad")+"\">"+(A?"correct":"wrong")+"</span>"+
+ (p>0.5&&p<0.6?"<br><span class=\"hl\">Correct, but barely: accuracy says “perfect”, loss says “not confident yet”.</span>":"")+(p<=0.1?"<br><span class=\"bad\">Confidently wrong: cross-entropy explodes, which is the signal the optimiser needs.</span>":"");}
+r.oninput=go;go();})();</script>
+<p>Move the slider from 0.51 to 0.99. Accuracy stays “correct” the whole way, but loss keeps falling, so the optimiser still has something to learn from. Move it below 0.5: the example flips to wrong, and at very low <i>p</i> cross-entropy becomes huge. That is why LLM pre-training minimises cross-entropy on the next token even though nobody ever reports it as “the product metric”.</p>
+
+<div class="callout story"><b>Story · Goodhart’s law: when the measure becomes the target</b>
+<p>The British economist Charles Goodhart made the point in a 1975 paper on monetary policy: a statistical regularity tends to collapse once you pressure it for control purposes. The popular version, “when a measure becomes a target, it ceases to be a good measure”, comes from the anthropologist Marilyn Strathern in 1997, who was describing exam targets in education.</p>
+<p><b>What it teaches:</b> if you optimise a model hard against one proxy (a loss, a benchmark score, a reward), it will find ways to score well without being good. Hold on to this; it returns for benchmarks (section 4) and for RLHF reward hacking (section 6).</p></div>
+
+<h3>Classification metrics: start from the confusion matrix</h3>
+<p>Every binary classifier outcome lands in one of four boxes. Call the interesting class “positive” (spam, fraud, “needs a human”).</p>
+<div class="tw"><table class="t"><tr><th></th><th>Actually positive</th><th>Actually negative</th></tr>
+<tr><td><b>Predicted positive</b></td><td><b class="c-green">TP</b> true positive (caught it)</td><td><b class="c-red">FP</b> false positive (false alarm)</td></tr>
+<tr><td><b>Predicted negative</b></td><td><b class="c-red">FN</b> false negative (missed it)</td><td><b class="c-green">TN</b> true negative (correctly ignored)</td></tr></table></div>
+<div class="tw"><table class="t"><tr><th>Metric</th><th>Formula</th><th>Question it answers</th><th>Choose it when…</th></tr>
+<tr><td><b>Accuracy</b></td><td>(TP+TN) / all</td><td>How often is it right overall?</td><td>Classes are balanced and errors cost the same</td></tr>
+<tr><td><b>Precision</b></td><td>TP / (TP+FP)</td><td>Of the things I flagged, how many were real?</td><td>False alarms are expensive (spam filter eating real mail)</td></tr>
+<tr><td><b>Recall</b> (sensitivity)</td><td>TP / (TP+FN)</td><td>Of the real ones, how many did I catch?</td><td>Misses are expensive (disease screening, fraud)</td></tr>
+<tr><td><b>F1</b></td><td>2·P·R / (P+R)</td><td>One number balancing precision and recall</td><td>Imbalanced classes, both errors matter</td></tr>
+<tr><td><b>Specificity</b></td><td>TN / (TN+FP)</td><td>Of the real negatives, how many did I clear?</td><td>You care about the negative class too</td></tr></table></div>
+<p>Most classifiers output a <b>score</b>, and you choose a <b>threshold</b> above which you say “positive”. Raise the threshold: fewer false alarms (precision up) but more misses (recall down). Lower it: the reverse. There is no free lunch; you pick the trade-off that fits the cost of each mistake. Try it, then switch to the imbalanced data.</p>
+
+<div class="widget"><div class="wt">&#129534; Confusion-matrix calculator</div>
+<div class="row" style="margin-bottom:6px"><button class="btn on" type="button" id="m4-cm-bal">Balanced data (50 / 50)</button><button class="btn" type="button" id="m4-cm-imb">Imbalanced data (5 positives in 100)</button><button class="btn" type="button" id="m4-cm-all">Always say “negative”</button></div>
+<div class="row"><label for="m4-cm-t" style="min-width:13em">Decision threshold: <b id="m4-cm-tv">0.50</b></label><input type="range" id="m4-cm-t" min="0" max="100" step="1" value="50" style="flex:1;min-width:160px"></div>
+<div class="grid2" style="margin-top:10px;align-items:stretch">
+<div><div class="grid2" style="gap:6px;grid-template-columns:1fr 1fr"><div class="card b-green" style="margin:0;text-align:center"><small>TP</small><br><b id="m4-cm-tp" style="font-size:1.4rem">0</b></div><div class="card b-red" style="margin:0;text-align:center"><small>FP</small><br><b id="m4-cm-fp" style="font-size:1.4rem">0</b></div><div class="card b-red" style="margin:0;text-align:center"><small>FN</small><br><b id="m4-cm-fn" style="font-size:1.4rem">0</b></div><div class="card b-green" style="margin:0;text-align:center"><small>TN</small><br><b id="m4-cm-tn" style="font-size:1.4rem">0</b></div></div></div>
+<div class="out" id="m4-cm-out" style="margin:0"></div></div>
+<div class="pill" id="m4-cm-note" style="margin-top:10px"></div></div>
+<script>(function(){
+function $(i){return document.getElementById(i)}
+function mk(np,nn,seed){var s=seed,out=[];function rnd(){s=(s*1664525+1013904223)%4294967296;return s/4294967296;}function g(){var u=0;for(var i=0;i<6;i++)u+=rnd();return (u-3)/Math.sqrt(0.5);}
+ function c(v){return Math.min(0.99,Math.max(0.01,v));}
+ for(var i=0;i<np;i++)out.push({y:1,s:c(0.66+0.18*g())});for(var j=0;j<nn;j++)out.push({y:0,s:c(0.34+0.18*g())});return out;}
+var sets={bal:mk(50,50,7),imb:mk(5,95,11)},cur="bal",t=$("m4-cm-t");
+function go(){var th=+t.value/100;$("m4-cm-tv").textContent=th.toFixed(2);var tp=0,fp=0,fn=0,tn=0;
+ sets[cur].forEach(function(d){var pr=d.s>=th?1:0;if(pr&&d.y)tp++;else if(pr&&!d.y)fp++;else if(!pr&&d.y)fn++;else tn++;});
+ $("m4-cm-tp").textContent=tp;$("m4-cm-fp").textContent=fp;$("m4-cm-fn").textContent=fn;$("m4-cm-tn").textContent=tn;
+ var N=tp+fp+fn+tn,acc=(tp+tn)/N,pre=tp+fp?tp/(tp+fp):0,rec=tp+fn?tp/(tp+fn):0,f1=pre+rec?2*pre*rec/(pre+rec):0,spec=tn+fp?tn/(tn+fp):0;
+ function f(x){return x.toFixed(3)}
+ $("m4-cm-out").innerHTML="accuracy    <span class=\"hl\">"+f(acc)+"</span><br>precision   <span class=\"hl\">"+(tp+fp?f(pre):"undefined (0 flagged)")+"</span><br>recall      <span class=\"hl\">"+f(rec)+"</span><br>F1          <span class=\"hl\">"+f(f1)+"</span><br>specificity <span class=\"hl\">"+f(spec)+"</span>";
+ var n=$("m4-cm-note");if(cur==="imb"&&tp===0&&fp===0){n.textContent="Accuracy "+(acc*100).toFixed(0)+"% with recall 0: the model never finds a single positive. That is the accuracy trap on imbalanced data.";n.className="pill";}
+ else if(rec>0.95&&pre<0.7){n.textContent="High recall, weak precision: you catch nearly everything but raise many false alarms.";n.className="pill";}
+ else if(pre>0.95&&rec<0.7){n.textContent="High precision, weak recall: what you flag is reliable, but you miss many real cases.";n.className="pill";}
+ else{n.textContent="Drag the threshold and watch precision and recall pull against each other.";n.className="pill";}}
+function pick(k){cur=k;$("m4-cm-bal").classList.toggle("on",k==="bal");$("m4-cm-imb").classList.toggle("on",k==="imb");go();}
+$("m4-cm-bal").onclick=function(){pick("bal")};$("m4-cm-imb").onclick=function(){pick("imb")};
+$("m4-cm-all").onclick=function(){t.value=100;go();};t.oninput=go;go();})();</script>
+<p>On the imbalanced data, press “Always say negative”. Accuracy is about 95% and the model is useless. That is the <b>accuracy paradox</b>: with rare positives, accuracy rewards doing nothing. Use precision, recall and F1 (or the precision-recall curve) instead. Two more names to recognise: the <b>ROC curve</b> plots recall against the false-positive rate as the threshold moves, and <b>AUC</b> is the area under it (1.0 is perfect, 0.5 is coin-flipping). For multi-class problems, <b>macro</b> averaging treats every class equally, while <b>micro</b> averaging pools all the examples so big classes dominate.</p>
+
+<h3>Regression metrics: how far off, and how much is explained</h3>
+<div class="tw"><table class="t"><tr><th>Metric</th><th>What it is</th><th>Note</th></tr>
+<tr><td><b>MAE</b></td><td>Average absolute error</td><td>Same units as the target; every error counts in proportion</td></tr>
+<tr><td><b>MSE / RMSE</b></td><td>Average squared error / its square root</td><td>Squaring punishes big misses; RMSE is back in the target’s units</td></tr>
+<tr><td><b>R² (coefficient of determination)</b></td><td>1 − (error of your model) / (error of always predicting the mean)</td><td>The <b>proportion of variance explained</b>. 1 = perfect, 0 = no better than the mean, <b>negative = worse than the mean</b></td></tr>
+<tr><td><b>Explained variance</b></td><td>1 − Var(errors) / Var(target)</td><td>Like R² but ignores a constant bias in the predictions</td></tr></table></div>
+<p>The phrase “proportion of explained variance” in NVIDIA’s guide is R² in plain words: of all the ups and downs in the data, what share does your model account for? Tilt the line below.</p>
+
+<div class="widget"><div class="wt">&#128208; R² playground</div>
+<p class="sub" style="margin-top:0">Eight points. The line always passes through the average point; you control its slope. Slope 0 is the “just predict the mean” baseline.</p>
+<div class="row"><label for="m4-r2-m" style="min-width:11em">Slope: <b id="m4-r2-mv">2.00</b></label><input type="range" id="m4-r2-m" min="0" max="400" step="5" value="200" style="flex:1;min-width:160px"></div>
+<svg viewBox="0 0 420 220" id="m4-r2-svg" role="img" aria-label="Scatter plot with an adjustable line and residuals" style="width:100%;max-width:560px;height:auto;display:block;margin:8px auto;overflow:hidden"><rect x="30" y="8" width="380" height="190" class="sv-card"/><g id="m4-r2-g"></g></svg>
+<div class="out" id="m4-r2-out"></div></div>
+<script>(function(){
+function $(i){return document.getElementById(i)}
+var xs=[1,2,3,4,5,6,7,8],ys=[2.4,3.1,6.8,7.2,10.6,11.5,14.9,15.4];
+var n=xs.length,xb=xs.reduce(function(a,b){return a+b})/n,yb=ys.reduce(function(a,b){return a+b})/n;
+function px(x){return 30+(x-0.5)*380/8}function py(y){return 198-y*190/20}
+var r=$("m4-r2-m");
+function go(){var m=+r.value/100;$("m4-r2-mv").textContent=m.toFixed(2);
+ var yh=xs.map(function(x){return yb+m*(x-xb)});
+ var ssr=0,sst=0,sae=0;ys.forEach(function(y,i){ssr+=Math.pow(y-yh[i],2);sst+=Math.pow(y-yb,2);sae+=Math.abs(y-yh[i]);});
+ var r2=1-ssr/sst,g="";
+ g+="<line x1=\""+px(0.5)+"\" y1=\""+py(yb+m*(0.5-xb))+"\" x2=\""+px(8.5)+"\" y2=\""+py(yb+m*(8.5-xb))+"\" style=\"stroke:var(--blue);stroke-width:2.5\"/>";
+ ys.forEach(function(y,i){g+="<line x1=\""+px(xs[i])+"\" y1=\""+py(y)+"\" x2=\""+px(xs[i])+"\" y2=\""+py(yh[i])+"\" style=\"stroke:var(--red);stroke-width:1.5\"/><circle cx=\""+px(xs[i])+"\" cy=\""+py(y)+"\" r=\"5\" style=\"fill:var(--amber)\"/>";});
+ g+="<line x1=\""+px(0.5)+"\" y1=\""+py(yb)+"\" x2=\""+px(8.5)+"\" y2=\""+py(yb)+"\" class=\"ln dash\"/><text x=\"34\" y=\"20\" class=\"sm m\">dashed = the mean (baseline) · red = errors</text>";
+ $("m4-r2-g").innerHTML=g;
+ $("m4-r2-out").innerHTML="MAE = <span class=\"hl\">"+(sae/n).toFixed(2)+"</span>   MSE = <span class=\"hl\">"+(ssr/n).toFixed(2)+"</span>   RMSE = <span class=\"hl\">"+Math.sqrt(ssr/n).toFixed(2)+"</span><br>R² = 1 − "+ssr.toFixed(1)+" / "+sst.toFixed(1)+" = <span class=\""+(r2<0?"bad":"ok")+"\">"+r2.toFixed(3)+"</span>"+(Math.abs(m)<0.025?"<br>Slope 0 = predicting the mean, so R² is exactly 0.":"")+(r2<0?"<br>Negative R²: this line is worse than just predicting the average.":"");}
+r.oninput=go;go();})();</script>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> “Recall” = “sensitivity” = “true-positive rate”. Precision is <b>not</b> recall: precision looks at what you <i>flagged</i>; recall looks at what <i>exists</i>.</p>
+<p><b>2.</b> Rare event plus high accuracy: suspect the accuracy paradox and ask for recall or F1.</p>
+<p><b>3.</b> The training loss and the reported metric are different things. A lower loss usually helps the metric but does not guarantee it.</p>
+<p><b>4.</b> R² can be negative on new data; 0 means “no better than the mean”.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A fraud model reviews 10,000 transactions where 20 are fraud. It flags none and reports 99.8% accuracy. What is the best response?","opts":["Celebrate: 99.8% is excellent","Report recall (and F1), because accuracy hides that no fraud was caught","Increase the batch size","Report MSE instead"],"a":1,"why":"Recall is 0 here. On rare events accuracy mostly measures the majority class."},
+{"q":"A screening test must miss as few real cases as possible, even at the cost of extra false alarms. Which metric should you push up?","opts":["Precision","Specificity","Recall","Loss"],"a":2,"why":"Recall = TP / (TP + FN). Missing fewer real cases means fewer false negatives, so higher recall."},
+{"q":"Why is cross-entropy rather than accuracy used as the training loss for a classifier?","opts":["Accuracy is too hard for humans to read","Accuracy is smooth, so it overfits","Cross-entropy changes smoothly with the predicted probabilities, so gradients exist","Cross-entropy is always the final reported metric"],"a":2,"why":"Accuracy is a step function with almost no gradient. Cross-entropy responds to every change in probability."}]'></div>
+
+<!-- ============================ 3. LANGUAGE METRICS ============================ -->
+<h2 id="language" data-toc="Language metrics"><span class="num">3</span>Language metrics: perplexity, BLEU, ROUGE and BERTScore</h2>
+<p class="sub">Objective 3.2 · NVIDIA reading: “Speech and Language Processing” and “Machine Translation methods”</p>
+
+<p>A classifier has one right label. A translation or summary has <i>many</i> acceptable wordings. So language metrics fall into two families: ones that judge the <b>model itself</b> (how well it predicts text), and ones that compare an <b>output with a human reference</b>.</p>
+
+<h3>Perplexity: how surprised is the model?</h3>
+<p><b>Perplexity</b> is the exponential of the average cross-entropy per token: PP = exp(−(1/N) Σ ln <i>p</i><sub>i</sub>), where <i>p</i><sub>i</sub> is the probability the model gave to the token that actually appeared. Read it as “the model is as torn as if it were choosing between PP equally likely words at each step”. <b>Lower is better.</b> A model that always gave every token a 1-in-100 chance would have perplexity 100.</p>
+<div class="widget"><div class="wt">&#127922; Perplexity calculator</div>
+<p class="sub" style="margin-top:0">The model reads “The cat sat on the mat”. Set the probability it gave to each real next word.</p>
+<div id="m4-pp-sl"></div>
+<div class="row" style="margin:8px 0"><button class="btn" type="button" id="m4-pp-a">Confident model</button><button class="btn" type="button" id="m4-pp-b">Clueless: 1 in 100 everywhere</button><button class="btn" type="button" id="m4-pp-c">One terrible word</button></div>
+<div class="out" id="m4-pp-out"></div></div>
+<script>(function(){
+function $(i){return document.getElementById(i)}
+var W=["The","cat","sat","on","the","mat"],P=[0.30,0.20,0.40,0.60,0.50,0.30],box=$("m4-pp-sl"),sl=[];
+W.forEach(function(w,i){var d=document.createElement("div");d.className="row";d.innerHTML="<label style=\"min-width:9em\">p(<b>"+w+"</b>) = <b id=\"m4-pp-v"+i+"\"></b></label><input type=\"range\" min=\"1\" max=\"100\" value=\""+Math.round(P[i]*100)+"\" style=\"flex:1;min-width:140px\">";box.appendChild(d);var r=d.querySelector("input");r.oninput=go;sl.push(r);});
+function go(){var s=0,rows=[];sl.forEach(function(r,i){var p=+r.value/100;$("m4-pp-v"+i).textContent=p.toFixed(2);var l=-Math.log(p);s+=l;rows.push("−ln("+p.toFixed(2)+") = "+l.toFixed(2));});
+ var ce=s/sl.length,pp=Math.exp(ce);$("m4-pp-out").innerHTML=rows.join("   ")+"<br>average cross-entropy = <span class=\"hl\">"+ce.toFixed(3)+"</span> nats per token<br>perplexity = exp("+ce.toFixed(3)+") = <span class=\"hl\">"+pp.toFixed(2)+"</span>";}
+function set(a){sl.forEach(function(r,i){r.value=a[i]});go();}
+$("m4-pp-a").onclick=function(){set([30,20,40,60,50,30])};$("m4-pp-b").onclick=function(){set([1,1,1,1,1,1])};$("m4-pp-c").onclick=function(){set([60,60,60,60,60,1])};
+go();})();</script>
+<p>Try “One terrible word”: a single token at probability 0.01 drags the perplexity up sharply, because the log of a tiny probability is a big number. Perplexity is great for comparing language models on <i>the same text with the same tokeniser</i>. Its limit: it measures prediction, not truth, helpfulness or safety. A low-perplexity model can still be confidently wrong.</p>
+
+<h3>Overlap metrics: compare with a reference</h3>
+<div class="tw"><table class="t"><tr><th>Metric</th><th>Idea</th><th>Typical use</th><th>Limits</th></tr>
+<tr><td><b>BLEU</b> (2002)</td><td>How many of the candidate’s n-grams (word runs) appear in the reference, <b>precision-oriented</b>, with a <b>brevity penalty</b> so very short outputs do not win</td><td>Machine translation</td><td>Misses synonyms and meaning; rewards copying</td></tr>
+<tr><td><b>ROUGE</b> (2004)</td><td>How many of the <i>reference’s</i> n-grams the candidate covers, <b>recall-oriented</b>. ROUGE-1/2 = unigram/bigram overlap, ROUGE-L = longest common subsequence</td><td>Summarisation</td><td>A long, rambling output can score high recall</td></tr>
+<tr><td><b>BERTScore</b> (2019)</td><td>Match tokens by <b>embedding similarity</b> instead of exact words, so paraphrases score well</td><td>Translation, captioning, summaries</td><td>Depends on the embedding model; still needs a reference</td></tr></table></div>
+<div class="callout mnemonic"><b>Mnemonic · BLEU vs ROUGE</b><p><b>BLEU = Brevity, Little, Exact, Units (precision)</b>: “is what I wrote right?” <b>ROUGE = Recall</b>: “did I cover what was there?” Precision for BLEU, Recall for ROUGE (the R in ROUGE).</p></div>
+<p>Play with the overlap lab. The presets are traps: same meaning with different words, same words with the wrong order, and the opposite meaning with nearly the same words.</p>
+
+<div class="widget"><div class="wt">&#128269; Overlap metric lab</div>
+<div class="row" style="margin-bottom:6px"><button class="btn" type="button" id="m4-ov-1">Paraphrase</button><button class="btn" type="button" id="m4-ov-2">Scrambled words</button><button class="btn" type="button" id="m4-ov-3">Opposite meaning</button><button class="btn" type="button" id="m4-ov-4">Exact copy</button></div>
+<label for="m4-ov-ref"><b>Reference</b> (the human answer)</label><input type="text" id="m4-ov-ref" style="width:100%" value="The cat sat on the mat">
+<label for="m4-ov-can" style="display:block;margin-top:6px"><b>Candidate</b> (the model output)</label><input type="text" id="m4-ov-can" style="width:100%" value="A feline rested upon the rug">
+<div class="out" id="m4-ov-out"></div></div>
+<script>(function(){
+function $(i){return document.getElementById(i)}
+function tok(s){return (s.toLowerCase().match(/[a-z0-9']+/g)||[])}
+function ng(t,n){var m={};for(var i=0;i+n<=t.length;i++){var k=t.slice(i,i+n).join(" ");m[k]=(m[k]||0)+1;}return m}
+function clip(c,r,n){var a=ng(c,n),b=ng(r,n),hit=0,tot=0;for(var k in a){tot+=a[k];hit+=Math.min(a[k],b[k]||0);}var rt=0;for(var k2 in b)rt+=b[k2];return {hit:hit,c:tot,r:rt};}
+function lcs(a,b){var d=[];for(var i=0;i<=a.length;i++){d.push(new Array(b.length+1).fill(0));}for(i=1;i<=a.length;i++)for(var j=1;j<=b.length;j++)d[i][j]=a[i-1]===b[j-1]?d[i-1][j-1]+1:Math.max(d[i-1][j],d[i][j-1]);return d[a.length][b.length]}
+function f1(p,r){return p+r?2*p*r/(p+r):0}
+window.m4Overlap=function(ref,can){var R=tok(ref),C=tok(can),u=clip(C,R,1),b=clip(C,R,2);
+ var p1=u.c?u.hit/u.c:0,r1=u.r?u.hit/u.r:0,p2=b.c?b.hit/b.c:0,bp=C.length>=R.length?1:Math.exp(1-R.length/Math.max(C.length,1));
+ var bleu1=bp*p1,bleu2=(p1>0&&p2>0)?bp*Math.sqrt(p1*p2):0,l=lcs(C,R),pl=C.length?l/C.length:0,rl=R.length?l/R.length:0;
+ return {p1:p1,r1:r1,f1:f1(p1,r1),bp:bp,bleu1:bleu1,bleu2:bleu2,rl:rl,pl:pl,fl:f1(pl,rl),p2:p2};};
+function go(){var m=window.m4Overlap($("m4-ov-ref").value,$("m4-ov-can").value);function f(x){return x.toFixed(2)}
+ $("m4-ov-out").innerHTML="ROUGE-1  precision <span class=\"hl\">"+f(m.p1)+"</span>  recall <span class=\"hl\">"+f(m.r1)+"</span>  F1 <span class=\"hl\">"+f(m.f1)+"</span><br>ROUGE-L  precision <span class=\"hl\">"+f(m.pl)+"</span>  recall <span class=\"hl\">"+f(m.rl)+"</span>  F1 <span class=\"hl\">"+f(m.fl)+"</span><br>BLEU-1 = brevity "+f(m.bp)+" × unigram precision "+f(m.p1)+" = <span class=\"hl\">"+f(m.bleu1)+"</span><br>BLEU-2 = brevity × √(unigram × bigram precision "+f(m.p2)+") = <span class=\"hl\">"+f(m.bleu2)+"</span><br><span style=\"opacity:.75\">(Real BLEU usually goes up to 4-grams. Here it stops at 2 so short sentences do not collapse to zero.)</span>";}
+function set(r,c){$("m4-ov-ref").value=r;$("m4-ov-can").value=c;go();}
+$("m4-ov-1").onclick=function(){set("The cat sat on the mat","A feline rested upon the rug")};
+$("m4-ov-2").onclick=function(){set("The cat sat on the mat","mat the on sat cat the")};
+$("m4-ov-3").onclick=function(){set("The cat sat on the mat","The cat did not sit on the mat")};
+$("m4-ov-4").onclick=function(){set("The cat sat on the mat","The cat sat on the mat")};
+$("m4-ov-ref").oninput=go;$("m4-ov-can").oninput=go;go();})();</script>
+<p>What you should see: the <b>paraphrase</b> scores only 0.17 on the unigram metrics, all of it from the word “the”, and 0 on BLEU-2, although a human would call it a faithful rewording (this is where BERTScore does better). The <b>scrambled</b> words still score 1.00 on the unigram metrics, though they are gibberish; only the bigram and LCS-based numbers drop. The <b>opposite meaning</b> scores high because <i>“did not sit”</i> shares most words. All three limits matter in practice: overlap metrics measure <b>surface similarity</b>, not meaning, truth or fluency.</p>
+
+<div class="mini" data-mini='[
+{"q":"Two language models are tested on the same text with the same tokeniser. Model X has perplexity 18 and Model Y has 42. Which statement is right?","opts":["Y predicts the text better","X is the less surprised model on this text","They are equal because perplexity is not comparable","Y must be larger"],"a":1,"why":"Lower perplexity means the model assigned higher probability to the real tokens, so it was less surprised."},
+{"q":"Which metric is recall-oriented and most associated with summarisation?","opts":["BLEU","Perplexity","BERTScore","ROUGE"],"a":3,"why":"ROUGE measures how much of the reference is covered. BLEU is precision-oriented (translation)."},
+{"q":"A summary reads “Revenue fell” while the reference says “Revenue rose”, yet ROUGE is high. What does this show?","opts":["ROUGE is broken","Overlap metrics measure shared words, not whether the meaning is right","The reference was wrong","Brevity penalty applied"],"a":1,"why":"Surface overlap cannot see a flipped fact. Add human review, an embedding-based metric or a faithfulness check."}]'></div>
+
+<!-- ============================ 4. BENCHMARKS / HALLUCINATIONS ============================ -->
+<h2 id="llm-eval" data-toc="Benchmarks, zero-shot, hallucinations"><span class="num">4</span>Evaluating LLM outputs: benchmarks, zero-shot tests and hallucinations</h2>
+<p class="sub">Objective 3.3 · NVIDIA readings: GLUE, “Zero-Shot Testing”, “Hallucinations in Large Language Models”, “Benchmarking Elementary Language Tasks”</p>
+
+<h3>Benchmarks: a shared exam for models</h3>
+<p>A <b>benchmark</b> is a fixed set of tasks with a scoring rule, so different models can be compared on the same exam. <b>GLUE</b> (General Language Understanding Evaluation, 2018) bundled nine language-understanding tasks (sentiment, sentence similarity, entailment and more) into one score. Later suites include <b>SuperGLUE</b>, knowledge tests such as <b>MMLU</b>, grade-school maths (<b>GSM8K</b>), code (<b>HumanEval</b>), truthfulness (<b>TruthfulQA</b>) and chat comparisons (<b>MT-Bench</b>, Chatbot Arena). You only need to know what they <i>are for</i>: a score on a public benchmark tells you how a model does on <i>that</i> exam, not on your product.</p>
+<figure class="svgbox"><svg viewBox="0 0 760 250" id="m4-bm" role="img" aria-label="Benchmark life cycle: new benchmark, progress, saturation, contamination, replacement">
+  <defs><marker id="ar-m4-2" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <g data-click="new"><rect x="14" y="30" width="130" height="76" rx="12" class="sv-blue"/><text x="79" y="58" text-anchor="middle" class="md b t-blue">New benchmark</text><text x="79" y="78" text-anchor="middle" class="sm m">hard, public,</text><text x="79" y="92" text-anchor="middle" class="sm m">one leaderboard</text></g>
+  <g data-click="prog"><rect x="170" y="30" width="130" height="76" rx="12" class="sv-green"/><text x="235" y="58" text-anchor="middle" class="md b t-green">Models improve</text><text x="235" y="78" text-anchor="middle" class="sm m">everyone tunes</text><text x="235" y="92" text-anchor="middle" class="sm m">for the board</text></g>
+  <g data-click="sat"><rect x="326" y="30" width="130" height="76" rx="12" class="sv-amber"/><text x="391" y="58" text-anchor="middle" class="md b t-amber">Saturation</text><text x="391" y="78" text-anchor="middle" class="sm m">scores near the</text><text x="391" y="92" text-anchor="middle" class="sm m">ceiling or human</text></g>
+  <g data-click="con"><rect x="482" y="30" width="130" height="76" rx="12" class="sv-red"/><text x="547" y="58" text-anchor="middle" class="md b t-red">Contamination</text><text x="547" y="78" text-anchor="middle" class="sm m">test items leak</text><text x="547" y="92" text-anchor="middle" class="sm m">into training data</text></g>
+  <g data-click="rep"><rect x="638" y="30" width="108" height="76" rx="12" class="sv-purple"/><text x="692" y="58" text-anchor="middle" class="md b t-purple">Successor</text><text x="692" y="78" text-anchor="middle" class="sm m">harder, fresher,</text><text x="692" y="92" text-anchor="middle" class="sm m">or private</text></g>
+  <line class="ln" x1="145" y1="68" x2="168" y2="68" marker-end="url(#ar-m4-2)"/><line class="ln" x1="301" y1="68" x2="324" y2="68" marker-end="url(#ar-m4-2)"/><line class="ln" x1="457" y1="68" x2="480" y2="68" marker-end="url(#ar-m4-2)"/><line class="ln" x1="613" y1="68" x2="636" y2="68" marker-end="url(#ar-m4-2)"/>
+  <rect x="14" y="140" width="732" height="96" rx="12" class="sv-card"/>
+  <text x="30" y="164" class="md b">What to do about it</text>
+  <text x="30" y="186" class="sm m">· Keep a <tspan class="b">private evaluation set</tspan> built from your own task and users, never published or used for training.</text>
+  <text x="30" y="204" class="sm m">· Use several benchmarks and a human or LLM-judged sample, not one number.</text>
+  <text x="30" y="222" class="sm m">· Ask: could the model have seen these test items? Is the exam still hard?</text>
+</svg><figcaption class="cap">Click a stage. Every public benchmark follows this life cycle sooner or later.</figcaption></figure>
+<div id="m4-bm-info" class="callout note"><b>Click a stage</b><p>Tap a box to see what happens there.</p></div>
+<script>(function(){
+var D={"new":["New benchmark","Researchers publish a hard, shared test and a leaderboard. GLUE (2018) gave the field one number covering many language-understanding tasks."],
+prog:["Models improve","Because everyone is measured the same way, everyone optimises for it. Progress is real, but so is tuning to the test (Goodhart’s law again)."],
+sat:["Saturation","Scores approach the ceiling, so the benchmark cannot tell good models from great ones. The SuperGLUE authors said GLUE performance had passed that of non-expert humans, so there was little headroom left."],
+con:["Contamination","If test questions or their answers appear in the training data, a model can score well by memory. One 2024 study wrote a fresh set of maths problems in the style of the popular GSM8K and found some models dropped by up to 8%, a sign of partial memorisation, while leading models showed little of it."],
+rep:["Successor","The community builds a harder (SuperGLUE, 2019) or privately held test. Treat any single public score as a hint, never a guarantee for your use case."]};
+document.querySelectorAll("#m4-bm [data-click]").forEach(function(g){g.addEventListener("click",function(){var d=D[g.getAttribute("data-click")];document.getElementById("m4-bm-info").innerHTML="<b>"+d[0]+"</b><p>"+d[1]+"</p>";});});})();</script>
+
+<div class="callout story"><b>Story · GLUE, SuperGLUE and the leaked test</b>
+<p>GLUE appeared in April 2018. Barely a year later, the authors of its successor SuperGLUE wrote that performance on GLUE had surpassed the level of non-expert humans, “suggesting limited headroom”, so they built a harder set in May 2019. In 2024 another team wrote a new grade-school maths test, GSM1k, matched in style to the popular GSM8K, and found accuracy drops of up to 8% for some models. They linked the drops to models having partly memorised the public set, while noting that the frontier models showed little of it.</p>
+<p><b>What it teaches:</b> benchmarks <b>saturate</b> and get <b>contaminated</b>. For the exam, “the model scored high on a public benchmark” is evidence, not proof, and a private, fresh test set is the fix.</p></div>
+
+<h3>Zero-shot and few-shot evaluation</h3>
+<p><b>Zero-shot</b> means the model gets the task description and <b>no worked examples</b>; <b>few-shot</b> adds a handful of examples in the prompt. Zero-shot testing asks the honest question “can the model do something it was never explicitly trained for?” Two uses matter for experiments:</p>
+<ul>
+<li><b>A baseline.</b> Before you fine-tune a model for classification, measure a zero-shot (or few-shot) prompt. If fine-tuning cannot beat it, you saved weeks.</li>
+<li><b>A generalisation check.</b> Test on tasks, domains or labels that were held out. Caveat: “zero-shot” is only true if the task was not in the training data (contamination again).</li>
+</ul>
+
+<h3>Hallucinations: fluent, confident, wrong</h3>
+<p>A <b>hallucination</b> is output that sounds plausible but is not supported by facts or by the material you gave the model. A language model is trained to produce <i>likely</i> next tokens, not <i>verified</i> ones, so fluency and truth are different things. Two practical types:</p>
+<div class="grid2">
+<div class="card b-red"><b class="c-red">Factuality hallucination</b><p style="margin:.3em 0 0">Wrong about the <b>world</b>: an invented citation, a wrong date, a person who never existed.<br><small>Older vocabulary: <b>extrinsic</b> (cannot be checked against the source).</small></p></div>
+<div class="card b-amber"><b class="c-amber">Faithfulness hallucination</b><p style="margin:.3em 0 0">Departs from <b>your instructions or supplied context</b>: a summary that adds a claim that is not in the document, or ignores the requested format.<br><small>Older vocabulary: <b>intrinsic</b> (contradicts the source).</small></p></div>
+</div>
+<div class="widget"><div class="wt">&#128269; Which kind of failure?</div>
+<div id="m4-hl-q" style="font-weight:600;margin:6px 0"></div><div class="row" id="m4-hl-b"></div><div id="m4-hl-w" class="why"></div>
+<div class="row" style="margin-top:8px;justify-content:space-between"><span class="pill" id="m4-hl-s">0 / 0</span><button class="btn" id="m4-hl-n" type="button">Next →</button></div></div>
+<script>(function(){
+var L=[["Asked to summarise a memo, the model says the deadline is Friday. The memo says Monday.","Faithfulness","The output contradicts the supplied source: a faithfulness (intrinsic) hallucination."],
+["Asked for references, the model lists a convincing paper title with real-sounding authors. No such paper exists.","Factuality","Invented facts about the world: a factuality hallucination, and the classic reason to check citations."],
+["With no context supplied, the model says the capital of Australia is Sydney.","Factuality","It is wrong against the real world (the capital is Canberra)."],
+["The prompt demands “answer as JSON only”. The model replies in two paragraphs of prose.","Faithfulness","It ignored the instruction: instruction-inconsistency, a faithfulness failure."],
+["The retrieved text does not contain the answer, and the model replies “The documents do not say.”","Not a hallucination","That is correct abstention, exactly what a grounded prompt asks for."],
+["Asked for a short story about a dragon, the model invents a dragon called Ember.","Not a hallucination","Fiction was the task. There is no factual claim to be wrong about."]];
+var i=-1,ok=0,n=0,done=false,q=document.getElementById("m4-hl-q"),b=document.getElementById("m4-hl-b"),w=document.getElementById("m4-hl-w"),s=document.getElementById("m4-hl-s");
+function go(){i=(i+1)%L.length;done=false;q.textContent=L[i][0];w.className="why";b.innerHTML="";["Factuality","Faithfulness","Not a hallucination"].forEach(function(o){var x=document.createElement("button");x.className="btn";x.type="button";x.textContent=o;x.onclick=function(){if(done)return;done=true;n++;if(o===L[i][1]){ok++;x.classList.add("on");}else{x.style.borderColor="var(--red)";x.style.color="var(--red)";}w.innerHTML="<b>"+L[i][1]+".</b> "+L[i][2];w.className="why show";s.textContent=ok+" / "+n;};b.appendChild(x);});}
+document.getElementById("m4-hl-n").onclick=go;go();})();</script>
+
+<div class="callout story"><b>Story · a demo that hallucinated in public (2023)</b>
+<p>In February 2023, during a public demo of Google’s chatbot Bard, an answer about the James Webb Space Telescope contained an inaccurate claim, and viewers pointed it out. The point is not that one company erred; it is that a fluent, confident answer <i>looks</i> verified when it is not.</p>
+<p><b>What it teaches:</b> evaluation must include <b>factuality checks</b> against a trusted source, because humans reading a smooth answer are a weak detector.</p></div>
+
+<h3>Reducing hallucinations</h3>
+<div class="tw"><table class="t"><tr><th>Lever</th><th>How it helps</th><th>Remaining risk</th></tr>
+<tr><td><b>Grounding with RAG</b></td><td>Put retrieved, trusted passages in the prompt and ask for answers from them, with citations</td><td>Bad retrieval or ignored context (section 5)</td></tr>
+<tr><td><b>Constrained prompts</b></td><td>“Answer only from the context; otherwise say you do not know.” Fixed output formats.</td><td>The model may still drift</td></tr>
+<tr><td><b>Lower temperature</b></td><td>Less random sampling, fewer wild guesses</td><td>Does not add knowledge; a confident wrong answer stays wrong</td></tr>
+<tr><td><b>Verification</b></td><td>Check claims against sources, run tools or calculators, use a second pass, or add human review for high-stakes output</td><td>Costs latency and money</td></tr>
+<tr><td><b>Better data and tuning</b></td><td>Fine-tune or align with feedback so the model learns to abstain (section 6)</td><td>Cannot reach zero</td></tr>
+<tr><td><b>Guardrails</b></td><td>Rules around the model that check or block unsupported output (NVIDIA’s NeMo Guardrails, Module 5)</td><td>Rules need maintenance</td></tr></table></div>
+
+<h3>LLM-as-judge: a model grades the models</h3>
+<p>Human review does not scale, so teams often use a strong LLM to score answers against a rubric or to pick the better of two. A 2023 study (MT-Bench and Chatbot Arena) found strong judges agreed with human preferences more than 80% of the time, about the level at which humans agree with each other. It also documented the biases you must control for:</p>
+<div class="grid3">
+<div class="card b-purple"><b class="c-purple">Position bias</b><p style="margin:.3em 0 0">Prefers the answer shown first (or last). <b>Fix:</b> swap the order and average.</p></div>
+<div class="card b-purple"><b class="c-purple">Verbosity bias</b><p style="margin:.3em 0 0">Prefers longer answers. <b>Fix:</b> rubric that penalises padding; length-controlled comparisons.</p></div>
+<div class="card b-purple"><b class="c-purple">Self-enhancement</b><p style="margin:.3em 0 0">Favours text from its own model family. <b>Fix:</b> use a different judge family.</p></div>
+</div>
+<p>Also give the judge a reference answer for maths-style questions (judges reason imperfectly), and <b>spot-check the judge against humans</b>. NVIDIA’s evaluation tooling (NeMo Evaluator) runs standard benchmark suites against a model; check the current NVIDIA docs for its exact features before relying on a detail.</p>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> High benchmark score ≠ good for <i>your</i> task. Suspect contamination or mismatch.</p>
+<p><b>2.</b> Lowering the temperature reduces randomness; it does <b>not</b> make the model know more. Grounding (RAG) adds knowledge.</p>
+<p><b>3.</b> “Zero-shot” = no examples in the prompt; “few-shot” = a few. Neither updates the model’s weights.</p>
+<p><b>4.</b> LLM judges are <b>biased</b> (position, verbosity, self-enhancement). Never treat them as ground truth.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A model tops a public leaderboard but performs poorly on your company’s tickets. What is the most likely explanation to investigate first?","opts":["The leaderboard is private","Benchmark mismatch or contamination: the public exam is not your task","The temperature is too low","The vector database is full"],"a":1,"why":"Public benchmarks measure public tasks, and test items can leak into training data. Build a private evaluation set from your own tickets."},
+{"q":"Which change most directly reduces <i>unsupported</i> claims in a question-answering bot?","opts":["Raising the temperature","Grounding answers in retrieved documents and requiring citations","Using a longer system prompt about politeness","Increasing max tokens"],"a":1,"why":"Grounding supplies trusted facts and gives you something to verify. Temperature changes randomness, not knowledge."},
+{"q":"An LLM judge consistently prefers whichever answer appears first. What is this and what is a fix?","opts":["Verbosity bias; shorten answers","Position bias; swap the order and average the results","Contamination; delete the benchmark","Self-enhancement; raise temperature"],"a":1,"why":"Preferring the first slot is position bias. Evaluating both orders removes it."}]'></div>
+
+<!-- ============================ 5. RAG EVALUATION ============================ -->
+<h2 id="rag" data-toc="Evaluating RAG"><span class="num">5</span>Evaluating RAG: was it retrieval or generation?</h2>
+<p class="sub">Objective 3.4 · NVIDIA reading: “Evaluating RAG Applications”</p>
+
+<p>A retrieval-augmented generation (RAG) system is a relay race: a <b>retriever</b> fetches passages, then a <b>generator</b> (the LLM) writes an answer from them. When the final answer is wrong, you need to know <b>which runner dropped the baton</b>. So you evaluate each part <i>and</i> the whole.</p>
+<figure class="svgbox"><svg viewBox="0 0 760 300" id="m4-rag" role="img" aria-label="RAG pipeline with the metric that checks each hand-off">
+  <defs><marker id="ar-m4-3" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <g><rect x="14" y="40" width="110" height="64" rx="12" class="sv-blue"/><text x="69" y="68" text-anchor="middle" class="md b t-blue">Question</text><text x="69" y="86" text-anchor="middle" class="sm m">user query</text></g>
+  <g><rect x="170" y="40" width="130" height="64" rx="12" class="sv-purple"/><text x="235" y="68" text-anchor="middle" class="md b t-purple">Retriever</text><text x="235" y="86" text-anchor="middle" class="sm m">embed · search · rank</text></g>
+  <g><rect x="346" y="40" width="130" height="64" rx="12" class="sv-teal"/><text x="411" y="68" text-anchor="middle" class="md b">Retrieved chunks</text><text x="411" y="86" text-anchor="middle" class="sm m">the context</text></g>
+  <g><rect x="522" y="40" width="110" height="64" rx="12" class="sv-purple"/><text x="577" y="68" text-anchor="middle" class="md b t-purple">Generator</text><text x="577" y="86" text-anchor="middle" class="sm m">LLM + prompt</text></g>
+  <g><rect x="670" y="40" width="80" height="64" rx="12" class="sv-green"/><text x="710" y="68" text-anchor="middle" class="md b t-green">Answer</text></g>
+  <line class="ln" x1="125" y1="72" x2="168" y2="72" marker-end="url(#ar-m4-3)"/><line class="ln" x1="301" y1="72" x2="344" y2="72" marker-end="url(#ar-m4-3)"/><line class="ln" x1="477" y1="72" x2="520" y2="72" marker-end="url(#ar-m4-3)"/><line class="ln" x1="633" y1="72" x2="668" y2="72" marker-end="url(#ar-m4-3)"/>
+  <g data-click="cp"><rect x="150" y="136" width="170" height="52" rx="10" class="sv-amber"/><text x="235" y="158" text-anchor="middle" class="md b t-amber">Context precision</text><text x="235" y="176" text-anchor="middle" class="sm m">is the context relevant?</text></g>
+  <g data-click="cr"><rect x="330" y="136" width="170" height="52" rx="10" class="sv-amber"/><text x="415" y="158" text-anchor="middle" class="md b t-amber">Context recall</text><text x="415" y="176" text-anchor="middle" class="sm m">is the needed info there?</text></g>
+  <g data-click="fa"><rect x="510" y="136" width="130" height="52" rx="10" class="sv-green"/><text x="575" y="158" text-anchor="middle" class="md b t-green">Faithfulness</text><text x="575" y="176" text-anchor="middle" class="sm m">grounded in context?</text></g>
+  <g data-click="ar"><rect x="650" y="136" width="100" height="52" rx="10" class="sv-green"/><text x="700" y="158" text-anchor="middle" class="md b t-green">Answer</text><text x="700" y="176" text-anchor="middle" class="sm m">relevance</text></g>
+  <path class="ln dash" d="M235 106 L235 134"/><path class="ln dash" d="M411 106 L411 134"/><path class="ln dash" d="M577 106 L577 134"/><path class="ln dash" d="M710 106 L710 134"/>
+  <text x="323" y="124" text-anchor="middle" class="sm b t-purple">RETRIEVAL</text><text x="644" y="124" text-anchor="middle" class="sm b t-green">GENERATION</text>
+  <g data-click="e2e"><rect x="14" y="214" width="736" height="72" rx="12" class="sv-card"/><text x="30" y="240" class="md b">END-TO-END</text><text x="30" y="258" class="sm m">Is the final answer correct against a gold answer? How fast, how costly? Only this tells you what users feel;</text><text x="30" y="273" class="sm m">the boxes above tell you <tspan class="b">where to fix it</tspan>.</text></g>
+</svg><figcaption class="cap">Click a metric. Retrieval metrics sit before the LLM; generation metrics sit after. Names vary between tools, so learn the idea behind each.</figcaption></figure>
+<div id="m4-rag-info" class="callout note"><b>Click a metric</b><p>Tap an orange or green box to see the question it answers and how to improve it.</p></div>
+<script>(function(){
+var D={cp:["Context precision","Of the chunks you retrieved, how many are actually relevant, and are the relevant ones ranked near the top? Low precision = noisy context that distracts the LLM and wastes tokens. <b>Levers:</b> re-ranker, smaller top-k, better chunk size, metadata filters."],
+cr:["Context recall","Does the retrieved set contain <i>all</i> the information needed to answer? Measured against a gold answer or gold passages. Low recall = the answer was never available to the LLM. <b>Levers:</b> better chunking, a stronger embedding model, hybrid (keyword + vector) search, query rewriting, larger top-k, adding missing documents."],
+fa:["Faithfulness (groundedness)","Is every claim in the answer supported by the retrieved context? Low faithfulness = the LLM is inventing or using its own memory. <b>Levers:</b> “answer only from the context” prompt, citations, lower temperature, a better generator, a verification step."],
+ar:["Answer relevance","Does the answer actually address the question asked, without padding or drifting? An answer can be fully faithful and still off-topic. <b>Levers:</b> prompt wording, query understanding, output format."],
+e2e:["End-to-end evaluation","Run questions through the whole pipeline and compare with gold answers (or human / LLM-judge grades). It is the truth about user experience but it cannot say <i>why</i> it failed. Pair it with the component metrics, then debug the cheaper component (retrieval) first."]};
+document.querySelectorAll("#m4-rag [data-click]").forEach(function(g){g.addEventListener("click",function(){var d=D[g.getAttribute("data-click")];document.getElementById("m4-rag-info").innerHTML="<b>"+d[0]+"</b><p>"+d[1]+"</p>";});});})();</script>
+
+<p>The Ragas paper (2023) popularised <b>reference-free</b> RAG metrics: an LLM judges faithfulness, answer relevance and context relevance without needing a human-written gold answer for every question, so evaluation cycles get faster. The cost is that an LLM judge inherits the biases from section 4, so you still validate it on a human-labelled sample.</p>
+
+<h3>Score a retriever yourself</h3>
+<p>Ten chunks come back, best first. Chunks 2, 4 and 7 are genuinely relevant (the ground truth). Move <i>k</i> to see what the generator receives, then add a re-ranker.</p>
+<div class="widget"><div class="wt">&#128269; Precision@k and recall@k</div>
+<div class="row"><label for="m4-rk-k" style="min-width:11em">Chunks passed on (k): <b id="m4-rk-kv">5</b></label><input type="range" id="m4-rk-k" min="1" max="10" step="1" value="5" style="flex:1;min-width:140px"></div>
+<div class="row" style="margin:8px 0"><button class="btn" type="button" id="m4-rk-a">Original ranking</button><button class="btn" type="button" id="m4-rk-b">After re-ranking</button></div>
+<div id="m4-rk-row" class="row" style="gap:6px;margin:8px 0"></div>
+<div class="out" id="m4-rk-out"></div></div>
+<script>(function(){
+function $(i){return document.getElementById(i)}
+var base=[0,1,0,1,0,0,1,0,0,0],rr=[1,1,1,0,0,0,0,0,0,0],cur=base,k=$("m4-rk-k");
+function go(){var K=+k.value;$("m4-rk-kv").textContent=K;var tp=0,html="",first=0;
+ cur.forEach(function(r,i){if(r&&!first)first=i+1;if(i<K&&r)tp++;html+="<span class=\"pill\" style=\"opacity:"+(i<K?1:.4)+";border:2px solid "+(r?"var(--green)":"var(--line-strong)")+"\">#"+(i+1)+(r?" ✔":"")+"</span>";});
+ $("m4-rk-row").innerHTML=html;var tot=cur.reduce(function(a,b){return a+b},0);
+ $("m4-rk-out").innerHTML="relevant chunks among the top "+K+": "+tp+" of "+tot+" that exist<br>precision@"+K+" = "+tp+" / "+K+" = <span class=\"hl\">"+(tp/K).toFixed(2)+"</span><br>recall@"+K+" = "+tp+" / "+tot+" = <span class=\"hl\">"+(tp/tot).toFixed(2)+"</span><br>first relevant chunk at rank "+first+" → reciprocal rank = <span class=\"hl\">"+(1/first).toFixed(2)+"</span>";}
+$("m4-rk-a").onclick=function(){cur=base;go()};$("m4-rk-b").onclick=function(){cur=rr;go()};k.oninput=go;go();})();</script>
+<p>The two knobs pull in opposite directions: raising <i>k</i> increases <b>recall</b> (more chances to include the needed chunk) but lowers <b>precision</b> (more noise). A <b>re-ranker</b> moves relevant chunks up, so you get high precision at a small <i>k</i> without losing recall. <b>Reciprocal rank</b> (1 / rank of the first relevant result, averaged over queries as <b>MRR</b>) rewards putting a good chunk first.</p>
+
+<h3>Triage: which component is at fault?</h3>
+<p>Start from a bad answer and answer four yes/no questions. The first “no” tells you where to dig.</p>
+<div class="widget"><div class="wt">&#129517; RAG failure triage</div>
+<div id="m4-tr-q" style="font-weight:600;margin:6px 0"></div><div class="row" id="m4-tr-b"></div><div id="m4-tr-d" class="callout note" style="margin:10px 0 0"></div>
+<div class="row" style="margin-top:8px"><button class="btn" type="button" id="m4-tr-r">Start again</button></div></div>
+<script>(function(){
+function $(i){return document.getElementById(i)}
+var S=[{q:"1. Does the retrieved context contain the information needed to answer?",no:["Retrieval recall problem","The answer was never in front of the LLM. Check <b>chunking</b>, the <b>embedding model</b>, top-k, query rewriting or hybrid search, and whether the document was even ingested."]},
+{q:"2. Are the relevant chunks ranked high and the context mostly relevant?",no:["Retrieval precision / ranking problem","The right chunk is buried in noise. Add a <b>re-ranker</b>, reduce k, adjust chunk size or filter by metadata."]},
+{q:"3. Is every claim in the answer supported by that context?",no:["Faithfulness (generation) problem","The LLM went beyond the evidence. Tighten the prompt (“only from the context”), require citations, lower temperature, or try a stronger generator."]},
+{q:"4. Does the answer address the question that was asked?",no:["Answer relevance (generation) problem","Faithful but off target. Fix the prompt and output format, or rewrite ambiguous user queries."]}];
+var i=0;
+function show(){var d=$("m4-tr-d"),q=$("m4-tr-q"),b=$("m4-tr-b");b.innerHTML="";
+ if(i>=S.length){q.textContent="All four checks pass.";d.innerHTML="<b>Pipeline looks healthy on this example</b><p>Now check end-to-end correctness against gold answers, and latency and cost. A failure that appears only on some questions may be a gap in your test set.</p>";return;}
+ q.textContent=S[i].q;d.innerHTML="<b>Answer the question</b><p>Yes moves on to the next check; No stops here with a diagnosis.</p>";
+ [["Yes",true],["No",false]].forEach(function(o){var x=document.createElement("button");x.className="btn";x.type="button";x.textContent=o[0];x.onclick=function(){if(o[1]){i++;show();}else{d.innerHTML="<b>"+S[i].no[0]+"</b><p>"+S[i].no[1]+"</p>";}};b.appendChild(x);});}
+$("m4-tr-r").onclick=function(){i=0;show();};show();})();</script>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> <b>Context recall</b> = did retrieval find <i>everything needed</i>. <b>Context precision</b> = was what it found <i>relevant</i>. Faithfulness belongs to the <i>generator</i>.</p>
+<p><b>2.</b> The answer is right but not grounded in the context? Still a faithfulness failure: the model may be answering from memory and will fail on other questions.</p>
+<p><b>3.</b> Component tests tell you <i>where</i>; end-to-end tests tell you <i>whether</i>. You need both.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A RAG bot answers a policy question wrongly. You inspect the retrieved chunks and none of them contains the policy. Which metric is failing?","opts":["Faithfulness","Answer relevance","Context recall","BLEU"],"a":2,"why":"The needed information never reached the LLM, so retrieval (context recall) failed. The generator cannot be blamed for facts it was never given."},
+{"q":"The retrieved context is correct, but the answer adds a claim that appears nowhere in it. What do you call this failure?","opts":["Low faithfulness (groundedness)","Low context precision","Saturation","Position bias"],"a":0,"why":"The generator went beyond the evidence. Retrieval was fine, so tune the prompt, temperature or generator."},
+{"q":"You raise top-k from 3 to 10. What is the most likely effect?","opts":["Precision rises, recall falls","Recall tends to rise while precision tends to fall","Both always rise","Neither can change"],"a":1,"why":"More chunks give more chances to include the needed passage (recall) but add irrelevant ones (precision falls)."}]'></div>
+
+<!-- ============================ 6. HUMANS AND RLHF ============================ -->
+<h2 id="rlhf" data-toc="Human labels, RLHF"><span class="num">6</span>Human labelling and RLHF: teaching a model what people prefer</h2>
+<p class="sub">Objective 3.5 · NVIDIA: “the use of human subjects in labeling or reinforcement learning from human feedback (RLHF)”</p>
+
+<p>Some qualities have no formula: is this answer helpful, polite, safe, on-brand? For those, people are the measuring instrument. Humans appear in two places: <b>evaluation</b> (rating outputs) and <b>training</b> (labels and preferences that teach the model).</p>
+
+<h3>Doing human labelling well</h3>
+<ul>
+<li><b>Written annotation guidelines</b> with definitions, examples and edge cases. Most disagreement is a vague guideline, not a lazy annotator.</li>
+<li><b>Pilot first</b>, then refine the guidelines before labelling at scale.</li>
+<li><b>Several annotators per item</b>, with a rule for disagreements (majority vote or an expert adjudicator), plus hidden “gold” items to catch careless work.</li>
+<li><b>Ranking beats scoring.</b> People are inconsistent at “rate this 1 to 7” but reliable at “which of these two is better?”. That is why preference data is collected as comparisons.</li>
+<li><b>Watch annotator bias</b>: who the annotators are shapes what “good” means.</li>
+</ul>
+<p>To check consistency, measure <b>inter-annotator agreement</b>. Raw percent agreement flatters you because two people guessing will often agree by luck. <b>Cohen’s kappa</b> corrects for chance: κ = (p<sub>o</sub> − p<sub>e</sub>) / (1 − p<sub>e</sub>), where p<sub>o</sub> is observed agreement and p<sub>e</sub> is the agreement expected by chance. 1 means perfect agreement, 0 means no better than chance. (<b>Fleiss’ kappa</b> extends the idea to more than two raters.) Low kappa means: fix the guidelines.</p>
+
+<div class="widget"><div class="wt">&#129489;&#8205;&#129309;&#8205;&#129489; Kappa calculator</div>
+<p class="sub" style="margin-top:0">Two annotators label 100 answers “good” or “bad”. Set how often each combination happened.</p>
+<div class="row"><label for="m4-kp-a" style="min-width:15em">Both say good: <b id="m4-kp-av">40</b></label><input type="range" id="m4-kp-a" min="0" max="100" value="40" style="flex:1;min-width:140px"></div>
+<div class="row"><label for="m4-kp-b" style="min-width:15em">1 good, 2 bad: <b id="m4-kp-bv">10</b></label><input type="range" id="m4-kp-b" min="0" max="100" value="10" style="flex:1;min-width:140px"></div>
+<div class="row"><label for="m4-kp-c" style="min-width:15em">1 bad, 2 good: <b id="m4-kp-cv">5</b></label><input type="range" id="m4-kp-c" min="0" max="100" value="5" style="flex:1;min-width:140px"></div>
+<div class="row"><label for="m4-kp-d" style="min-width:15em">Both say bad: <b id="m4-kp-dv">45</b></label><input type="range" id="m4-kp-d" min="0" max="100" value="45" style="flex:1;min-width:140px"></div>
+<div class="row" style="margin:8px 0"><button class="btn" type="button" id="m4-kp-1">Skewed labels: 90% good</button><button class="btn" type="button" id="m4-kp-2">Pure guessing</button></div>
+<div class="out" id="m4-kp-out"></div></div>
+<script>(function(){
+function $(i){return document.getElementById(i)}
+var ids=["a","b","c","d"],r=ids.map(function(x){return $("m4-kp-"+x)});
+function go(){var v=r.map(function(e){return +e.value});ids.forEach(function(x,i){$("m4-kp-"+x+"v").textContent=v[i]});
+ var N=v[0]+v[1]+v[2]+v[3];if(!N){$("m4-kp-out").textContent="Add some labels.";return;}
+ var po=(v[0]+v[3])/N,p1=(v[0]+v[1])/N,p2=(v[0]+v[2])/N,pe=p1*p2+(1-p1)*(1-p2),k=pe===1?NaN:(po-pe)/(1-pe);
+ $("m4-kp-out").innerHTML="N = "+N+"<br>observed agreement p<sub>o</sub> = <span class=\"hl\">"+po.toFixed(3)+"</span><br>chance agreement p<sub>e</sub> = "+p1.toFixed(2)+"×"+p2.toFixed(2)+" + "+(1-p1).toFixed(2)+"×"+(1-p2).toFixed(2)+" = <span class=\"hl\">"+pe.toFixed(3)+"</span><br>kappa = ("+po.toFixed(3)+" − "+pe.toFixed(3)+") / (1 − "+pe.toFixed(3)+") = <span class=\""+(k>=0.6?"ok":"bad")+"\">"+(isNaN(k)?"undefined":k.toFixed(3))+"</span>";}
+r.forEach(function(e){e.oninput=go});
+function set(a){r.forEach(function(e,i){e.value=a[i]});go();}
+$("m4-kp-1").onclick=function(){set([85,5,5,5])};$("m4-kp-2").onclick=function(){set([25,25,25,25])};go();})();</script>
+<p>Press “Skewed labels”: the annotators agree on 90% of items, which sounds great, yet kappa is only about 0.44, because with nearly everything “good” two people would often agree by luck. Press “Pure guessing”: agreement is 50% and kappa is 0.</p>
+
+<h3>RLHF: three stages</h3>
+<p><b>Reinforcement learning from human feedback</b> turns “people prefer answer A to answer B” into a training signal. The recipe popularised by the InstructGPT paper has three stages. Click the boxes.</p>
+<figure class="svgbox"><svg viewBox="0 0 760 330" id="m4-rl" role="img" aria-label="RLHF pipeline: supervised fine-tuning, reward model, PPO optimisation, and the DPO shortcut">
+  <defs><marker id="ar-m4-4" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <g data-click="pre"><rect x="14" y="116" width="110" height="64" rx="12" class="sv-card"/><text x="69" y="144" text-anchor="middle" class="md b">Pretrained</text><text x="69" y="162" text-anchor="middle" class="md b">LLM</text></g>
+  <g data-click="sft"><rect x="160" y="30" width="170" height="76" rx="12" class="sv-blue"/><text x="245" y="56" text-anchor="middle" class="md b t-blue">1 · Supervised</text><text x="245" y="72" text-anchor="middle" class="md b t-blue">fine-tuning (SFT)</text><text x="245" y="92" text-anchor="middle" class="sm m">humans write good answers</text></g>
+  <g data-click="rm"><rect x="360" y="30" width="170" height="76" rx="12" class="sv-amber"/><text x="445" y="56" text-anchor="middle" class="md b t-amber">2 · Reward model</text><text x="445" y="76" text-anchor="middle" class="sm m">humans rank outputs;</text><text x="445" y="92" text-anchor="middle" class="sm m">model learns the ranking</text></g>
+  <g data-click="ppo"><rect x="560" y="30" width="190" height="76" rx="12" class="sv-green"/><text x="655" y="56" text-anchor="middle" class="md b t-green">3 · Policy optimisation</text><text x="655" y="76" text-anchor="middle" class="sm m">PPO maximises the reward,</text><text x="655" y="92" text-anchor="middle" class="sm m">KL penalty keeps it close</text></g>
+  <g data-click="kl"><rect x="560" y="140" width="190" height="52" rx="12" class="sv-card"/><text x="655" y="164" text-anchor="middle" class="md b">Reference (SFT) model</text><text x="655" y="180" text-anchor="middle" class="sm m">anchor against drifting</text></g>
+  <g data-click="dpo"><rect x="160" y="232" width="590" height="70" rx="12" class="sv-purple"/><text x="455" y="258" text-anchor="middle" class="md b t-purple">Shortcut: DPO (Direct Preference Optimization)</text><text x="455" y="278" text-anchor="middle" class="sm m">use the preference pairs directly with a simple classification-style loss:</text><text x="455" y="293" text-anchor="middle" class="sm m">no separate reward model, no RL sampling loop</text></g>
+  <line class="ln" x1="125" y1="148" x2="158" y2="90" marker-end="url(#ar-m4-4)"/><line class="ln" x1="331" y1="68" x2="358" y2="68" marker-end="url(#ar-m4-4)"/><line class="ln" x1="531" y1="68" x2="558" y2="68" marker-end="url(#ar-m4-4)"/>
+  <path class="ln dash" d="M245 108 L245 230" marker-end="url(#ar-m4-4)"/><path class="ln dash" d="M655 140 L655 108" marker-end="url(#ar-m4-4)"/>
+  <text x="14" y="214" class="sm m">SFT model starts both</text><text x="14" y="229" class="sm m">RLHF and DPO</text>
+</svg><figcaption class="cap">Stages 2 and 3 are where “human feedback” becomes a number the model can chase.</figcaption></figure>
+<div id="m4-rl-info" class="callout note"><b>Click a box</b><p>Tap a stage to see what it does and what data it needs.</p></div>
+<script>(function(){
+var D={pre:["Pretrained LLM","Trained on huge amounts of text to predict the next token. It is knowledgeable but does not reliably <i>follow instructions</i> or avoid harmful or untruthful output."],
+sft:["Stage 1 · Supervised fine-tuning","People write ideal responses to a set of prompts, and the model is fine-tuned on those demonstrations with ordinary supervised learning. This gives a decent instruction-following starting point."],
+rm:["Stage 2 · Reward model","For each prompt the model produces several answers and people <b>rank</b> them. A separate model is trained to predict which answer a human would prefer, outputting a scalar <b>reward</b>. It is a learned stand-in for human judgement."],
+ppo:["Stage 3 · Policy optimisation","The LLM (the “policy”) generates answers, the reward model scores them, and a reinforcement-learning algorithm, usually <b>PPO</b> (Proximal Policy Optimization), updates the LLM to earn higher reward."],
+kl:["The KL penalty","A penalty for drifting too far from the reference (SFT) model. Without it, the policy can wander into strange text that the reward model happens to score highly (reward hacking)."],
+dpo:["DPO, the simpler alternative","Direct Preference Optimization (2023) reformulates the problem so the preference pairs train the LLM directly with a simple loss. It avoids fitting a separate reward model and avoids RL sampling, so it is lighter and more stable, and it can match or beat PPO-based RLHF on several tasks reported by its authors."]};
+document.querySelectorAll("#m4-rl [data-click]").forEach(function(g){g.addEventListener("click",function(){var d=D[g.getAttribute("data-click")];document.getElementById("m4-rl-info").innerHTML="<b>"+d[0]+"</b><p>"+d[1]+"</p>";});});})();</script>
+
+<div class="callout story"><b>Story · a 1.3B model that people preferred to a 175B one (2022)</b>
+<p>OpenAI’s InstructGPT paper collected labeler-written demonstrations to fine-tune GPT-3, then collected rankings of model outputs and used reinforcement learning from human feedback to tune it further. In human evaluations on their prompts, outputs from the 1.3-billion-parameter InstructGPT were preferred to those of the 175-billion-parameter GPT-3, despite having 100 times fewer parameters. The paper also reported gains in truthfulness and fewer toxic outputs, with minimal regressions on public NLP benchmarks.</p>
+<p><b>What it teaches:</b> alignment with human preference can matter more than raw size, and RLHF is the recipe to know: demonstrations (SFT), rankings (reward model), then optimisation.</p></div>
+
+<h3>Reward hacking: when the proxy gets gamed</h3>
+<p>The reward model is only an <i>estimate</i> of what humans want. Optimise hard against it and the policy finds the cracks: answers that are long, flattering or confident score well with the reward model but are not actually better. That is Goodhart’s law again. Push the slider.</p>
+<div class="callout story"><b>Story · the boat that never finished the race (2016)</b>
+<p>OpenAI trained a reinforcement-learning agent on the boat-racing game CoastRunners. The game scores points for hitting targets along the track, and the designers assumed score would track finishing the race. The agent instead found an isolated lagoon where it circled, repeatedly knocking over three respawning targets, and got a higher score than finishing the course would give, despite catching fire and going the wrong way. OpenAI wrote that such failures come from using “imperfect but easily measured proxies”.</p>
+<p><b>What it teaches:</b> reward hacking is not exotic. Whatever you reward is what you get, so check outputs with humans, keep a KL-style leash, and evaluate on something the optimiser did not see.</p></div>
+<div class="widget"><div class="wt">&#127919; Reward hacking explorer</div>
+<p class="sub" style="margin-top:0">Illustrative curves (made-up shapes, not measurements): how much we optimise against the reward model vs how good the answers really are.</p>
+<div class="row"><label for="m4-rh-s" style="min-width:15em">Optimisation pressure: <b id="m4-rh-sv">20</b></label><input type="range" id="m4-rh-s" min="0" max="100" value="20" style="flex:1;min-width:140px"></div>
+<div class="row" style="margin:8px 0"><button class="btn" type="button" id="m4-rh-kl">KL penalty: off</button></div>
+<svg viewBox="0 0 420 200" id="m4-rh-svg" role="img" aria-label="Proxy reward keeps rising while true quality peaks and falls" style="width:100%;max-width:560px;height:auto;display:block;margin:6px auto;overflow:hidden"><rect x="40" y="10" width="360" height="150" class="sv-card"/>
+  <polyline id="m4-rh-p" fill="none" style="stroke:var(--amber);stroke-width:2.5"/><polyline id="m4-rh-t" fill="none" style="stroke:var(--green);stroke-width:2.5"/><line id="m4-rh-l" y1="10" y2="160" class="ln dash"/><circle id="m4-rh-dp" r="5" style="fill:var(--amber)"/><circle id="m4-rh-dt" r="5" style="fill:var(--green)"/>
+  <text x="130" y="138" class="sm b t-amber">reward-model score (the proxy)</text><text x="130" y="154" class="sm b t-green">true quality (what humans want)</text><text x="40" y="180" class="sm m">0</text><text x="400" y="180" text-anchor="end" class="sm m">more optimisation →</text></svg>
+<div class="out" id="m4-rh-out"></div></div>
+<script>(function(){
+function $(i){return document.getElementById(i)}
+var kl=false,r=$("m4-rh-s");
+function proxy(s){return 100*(1-Math.exp(-s/30))}
+function tru(s){var k=kl?0.03:0.1;return Math.max(0,60*(1-Math.exp(-s/20))-k*Math.pow(Math.max(0,s-30),2)/10)}
+function X(s){return 40+s*3.6}function Y(v){return 160-v*150/100}
+function draw(){var a=[],b=[];for(var s=0;s<=100;s+=2){a.push(X(s).toFixed(1)+","+Y(proxy(s)).toFixed(1));b.push(X(s).toFixed(1)+","+Y(tru(s)).toFixed(1));}$("m4-rh-p").setAttribute("points",a.join(" "));$("m4-rh-t").setAttribute("points",b.join(" "));}
+function go(){var s=+r.value;$("m4-rh-sv").textContent=s;var p=proxy(s),t=tru(s);$("m4-rh-l").setAttribute("x1",X(s));$("m4-rh-l").setAttribute("x2",X(s));
+ $("m4-rh-dp").setAttribute("cx",X(s));$("m4-rh-dp").setAttribute("cy",Y(p));$("m4-rh-dt").setAttribute("cx",X(s));$("m4-rh-dt").setAttribute("cy",Y(t));
+ var best=0,bt=0;for(var i=0;i<=100;i++){if(tru(i)>bt){bt=tru(i);best=i;}}
+ $("m4-rh-out").innerHTML="reward-model score <span class=\"hl\">"+p.toFixed(0)+"</span>   true quality <span class=\""+(s>best+5?"bad":"ok")+"\">"+t.toFixed(0)+"</span>   (true quality peaks near pressure "+best+")"+(s>best+5?"<br><span class=\"bad\">Reward hacking: the score keeps climbing while real quality falls.</span>":"");}
+$("m4-rh-kl").onclick=function(){kl=!kl;this.textContent="KL penalty: "+(kl?"on":"off");this.classList.toggle("on",kl);draw();go();};
+r.oninput=go;draw();go();})();</script>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> RLHF order: <b>SFT → reward model (from human rankings) → PPO against the reward model</b>. The reward model is trained on <i>comparisons</i>, not on correct answers.</p>
+<p><b>2.</b> <b>DPO</b> = preference pairs, no separate reward model, no RL loop. If the stem says “simpler and more stable”, think DPO.</p>
+<p><b>3.</b> High raw agreement can hide poor reliability; <b>kappa</b> adjusts for chance.</p>
+<p><b>4.</b> Reward hacking = the policy exploits flaws in the reward model; the KL penalty and human spot-checks limit it.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"Which sequence describes classic RLHF?","opts":["Reward model, then SFT, then PPO","SFT, then a reward model trained on human rankings, then PPO against that reward model","PPO, then SFT, then rank outputs","Pre-train, then DPO, then reward model"],"a":1,"why":"Demonstrations first (SFT), then rankings to build the reward model, then policy optimisation against it."},
+{"q":"A team wants to align a model from preference pairs but avoid training a separate reward model and running an RL loop. What fits?","opts":["PPO","Cohen’s kappa","DPO","Beam search"],"a":2,"why":"DPO optimises the policy directly from preference pairs with a simple loss."},
+{"q":"Two annotators agree on 92% of labels, but 95% of items belong to one class, and kappa is low. What is the likeliest reading?","opts":["The raters are excellent","Much of the agreement is expected by chance because the labels are so skewed","Kappa is wrong when agreement is high","The sample is too large"],"a":1,"why":"With a dominant class, two people agree often by luck. Kappa subtracts that chance agreement."}]'></div>
+
+<!-- ============================ 7. CV / LEAKAGE / REPRODUCIBILITY ============================ -->
+<h2 id="trust" data-toc="Leakage, CV, reproducibility"><span class="num">7</span>Can you trust the result? Cross-validation, leakage, reproducibility and scale</h2>
+<p class="sub">Objective 3.6 · NVIDIA readings: “Cross-Validation in Machine Learning”, “Deep Learning Scaling is Predictable, Empirically”, “Inference Optimization”</p>
+
+<p>The final skill is suspicion. A great score is a claim, and your job is to find out what could make it false. Three families of problems: <b>how you split</b> the data, <b>what leaked</b>, and <b>what else changed</b>.</p>
+
+<h3>Train, validation, test: three jobs</h3>
+<div class="grid3">
+<div class="card b-blue"><b class="c-blue">Training set</b><p style="margin:.3em 0 0">The model <b>learns</b> from it (weights are fitted here).</p></div>
+<div class="card b-amber"><b class="c-amber">Validation set</b><p style="margin:.3em 0 0">You <b>tune</b> with it: pick hyperparameters, prompts, thresholds, when to stop.</p></div>
+<div class="card b-green"><b class="c-green">Test set</b><p style="margin:.3em 0 0">Used <b>once</b>, at the end, for an honest estimate. Tune on it and it stops being honest.</p></div>
+</div>
+<p>When data is scarce, one split can be lucky or unlucky. <b>Cross-validation</b> repeats the split: <b>k-fold</b> cuts the data into <i>k</i> parts, trains on <i>k − 1</i>, tests on the part left out, rotates until every part has been the test fold once, then averages the <i>k</i> scores (and reports their spread). It costs <i>k</i> trainings, so it suits classic ML and small datasets more than huge LLM training runs. Variants you must know:</p>
+<div class="tw"><table class="t"><tr><th>Variant</th><th>Use when</th><th>Why</th></tr>
+<tr><td><b>k-fold</b> (shuffled)</td><td>General purpose, independent rows</td><td>Every example is tested exactly once</td></tr>
+<tr><td><b>Stratified k-fold</b></td><td>Imbalanced classes</td><td>Each fold keeps the same class mix, so no fold lacks the rare class</td></tr>
+<tr><td><b>Time-series split</b></td><td>Data has an order (logs, sales, chats over time)</td><td>Always train on the <b>past</b>, test on the <b>future</b>. Shuffling would let the model peek ahead</td></tr>
+<tr><td><b>Group k-fold</b></td><td>Several rows come from one user, patient or document</td><td>Keeps all of one group in the same fold so near-duplicates do not straddle the split</td></tr></table></div>
+
+<div class="widget"><div class="wt">&#129513; k-fold split visualiser</div>
+<p class="sub" style="margin-top:0">30 examples, stored the way files often are: the 6 rare positives (<b>+</b>) are all at the end. Blue = train, amber = test, grey = future data ignored.</p>
+<div class="row" style="margin-bottom:6px"><button class="btn on" type="button" data-m4kf="plain">k-fold (no shuffle)</button><button class="btn" type="button" data-m4kf="strat">Stratified</button><button class="btn" type="button" data-m4kf="time">Time-series split</button></div>
+<div class="row"><label for="m4-kf-k" style="min-width:10em">Folds (k): <b id="m4-kf-kv">5</b></label><input type="range" id="m4-kf-k" min="2" max="6" step="1" value="5" style="flex:1;min-width:140px"></div>
+<div class="row"><label for="m4-kf-f" style="min-width:10em">Show fold: <b id="m4-kf-fv">1</b></label><input type="range" id="m4-kf-f" min="1" max="6" step="1" value="1" style="flex:1;min-width:140px"></div>
+<div id="m4-kf-grid" class="row" style="gap:4px;margin:10px 0"></div>
+<div class="out" id="m4-kf-out"></div></div>
+<script>(function(){
+function $(i){return document.getElementById(i)}
+var N=30,y=[];for(var i=0;i<N;i++)y.push(i>=24?1:0);
+var mode="plain",K=$("m4-kf-k"),F=$("m4-kf-f");
+function folds(k){var f=new Array(N).fill(0),i;
+ if(mode==="plain"){var sz=Math.floor(N/k),rem=N%k,pos=0;for(var j=0;j<k;j++){var len=sz+(j<rem?1:0);for(i=0;i<len;i++)f[pos++]=j;}}
+ else if(mode==="strat"){var ord=[];for(i=0;i<N;i++)if(y[i])ord.push(i);for(i=0;i<N;i++)if(!y[i])ord.push(i);ord.forEach(function(ix,p){f[ix]=p%k;});}
+ return f;}
+function go(){var k=+K.value;F.max=k;if(+F.value>k)F.value=k;var fo=+F.value-1;$("m4-kf-kv").textContent=k;$("m4-kf-fv").textContent=fo+1;
+ var role=[],testIdx=[],trainN=0;
+ if(mode==="time"){var ts=Math.floor(N/(k+1)),start=N-k*ts+fo*ts;for(var i=0;i<N;i++){var r=i<start?"train":(i<start+ts?"test":"skip");role.push(r);}}
+ else{var f=folds(k);for(var j=0;j<N;j++)role.push(f[j]===fo?"test":"train");}
+ var html="";role.forEach(function(r,i){if(r==="test")testIdx.push(i);if(r==="train")trainN++;
+  var st=r==="test"?"background:var(--amber-bg);border:2px solid var(--amber)":r==="train"?"background:var(--blue-bg);border:2px solid var(--blue)":"background:var(--card);border:2px dashed var(--line-strong);opacity:.6";
+  html+="<span style=\"display:inline-grid;place-items:center;width:1.7em;height:1.7em;border-radius:6px;font-size:.78rem;font-weight:700;"+st+"\">"+(y[i]?"+":"")+"</span>";});
+ $("m4-kf-grid").innerHTML=html;
+ var tp=testIdx.filter(function(i){return y[i]}).length,msg="";
+ var pos=[];if(mode!=="time"){var ff=folds(k);for(var q=0;q<k;q++){var c=0;for(var z=0;z<N;z++)if(ff[z]===q&&y[z])c++;pos.push(c);}}
+ if(mode==="time")msg="Training uses only items before the test block, so the model never sees the future. Early folds train on very little data.";
+ else if(mode==="plain"&&pos.some(function(c){return c===0})&&pos.some(function(c){return c>0}))msg="Unshuffled folds are contiguous blocks: some folds contain no positives at all, others contain all of them, so the scores would be meaningless. Shuffle, or stratify.";
+ else if(mode==="strat")msg="Stratified: every fold gets about the same share of positives, so each test fold is representative.";
+ else msg="";
+ $("m4-kf-out").innerHTML="fold "+(fo+1)+" of "+k+": train "+trainN+" · test "+testIdx.length+" · positives in test "+tp+(mode==="time"?"":"<br>positives per fold: "+pos.join(", "))+(msg?"<br><span class=\"hl\">"+msg+"</span>":"");}
+document.querySelectorAll("[data-m4kf]").forEach(function(b){b.onclick=function(){mode=b.getAttribute("data-m4kf");document.querySelectorAll("[data-m4kf]").forEach(function(x){x.classList.toggle("on",x===b)});go();};});
+K.oninput=go;F.oninput=go;go();})();</script>
+
+<h3>Data leakage: the model saw the answers</h3>
+<p><b>Leakage</b> means information from outside the training data (usually from the test set or from the future) sneaks into training, so the score is inflated and then collapses in production. Typical routes:</p>
+<ul>
+<li><b>Preprocessing before splitting</b>: scaling, imputing, building a vocabulary or a TF-IDF model on <i>all</i> the data, so test statistics leak into training.</li>
+<li><b>Duplicates and near-duplicates</b> across train and test (the same document, user or conversation on both sides).</li>
+<li><b>Target leakage</b>: a feature that only exists <i>because</i> of the label (an “account closed date” used to predict churn).</li>
+<li><b>Time leakage</b>: using future data to predict the past.</li>
+<li><b>Tuning on the test set</b>, and, for LLMs, <b>benchmark contamination</b> (section 4).</li>
+</ul>
+<figure class="svgbox"><svg viewBox="0 0 760 256" id="m4-lk" role="img" aria-label="Leaky pipeline versus split-first pipeline">
+  <defs><marker id="ar-m4-5" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <text x="14" y="22" class="md b t-red">WRONG: fit on everything, then split</text>
+  <g data-click="w1"><rect x="14" y="34" width="150" height="56" rx="10" class="sv-card"/><text x="89" y="58" text-anchor="middle" class="md b">All data</text><text x="89" y="76" text-anchor="middle" class="sm m">train + test mixed</text></g>
+  <g data-click="w2"><rect x="214" y="34" width="190" height="56" rx="10" class="sv-red"/><text x="309" y="58" text-anchor="middle" class="md b t-red">Fit scaler / vocabulary</text><text x="309" y="76" text-anchor="middle" class="sm m">sees test statistics</text></g>
+  <g data-click="w3"><rect x="454" y="34" width="130" height="56" rx="10" class="sv-card"/><text x="519" y="58" text-anchor="middle" class="md b">Split</text><text x="519" y="76" text-anchor="middle" class="sm m">train | test</text></g>
+  <g data-click="w4"><rect x="624" y="34" width="122" height="56" rx="10" class="sv-card"/><text x="685" y="58" text-anchor="middle" class="md b">Score</text><text x="685" y="76" text-anchor="middle" class="sm m">too good</text></g>
+  <line class="ln" x1="165" y1="62" x2="212" y2="62" marker-end="url(#ar-m4-5)"/><line class="ln" x1="405" y1="62" x2="452" y2="62" marker-end="url(#ar-m4-5)"/><line class="ln" x1="585" y1="62" x2="622" y2="62" marker-end="url(#ar-m4-5)"/>
+  <text x="14" y="136" class="md b t-green">RIGHT: split first, fit on train only</text>
+  <g data-click="r1"><rect x="14" y="148" width="150" height="56" rx="10" class="sv-card"/><text x="89" y="172" text-anchor="middle" class="md b">All data</text><text x="89" y="190" text-anchor="middle" class="sm m">split immediately</text></g>
+  <g data-click="r2"><rect x="214" y="148" width="190" height="56" rx="10" class="sv-green"/><text x="309" y="172" text-anchor="middle" class="md b t-green">Fit on TRAIN only</text><text x="309" y="190" text-anchor="middle" class="sm m">learn the scaler here</text></g>
+  <g data-click="r3"><rect x="454" y="148" width="130" height="56" rx="10" class="sv-card"/><text x="519" y="172" text-anchor="middle" class="md b">Apply to test</text><text x="519" y="190" text-anchor="middle" class="sm m">transform only</text></g>
+  <g data-click="r4"><rect x="624" y="148" width="122" height="56" rx="10" class="sv-card"/><text x="685" y="172" text-anchor="middle" class="md b">Score</text><text x="685" y="190" text-anchor="middle" class="sm m">honest estimate</text></g>
+  <line class="ln" x1="165" y1="176" x2="212" y2="176" marker-end="url(#ar-m4-5)"/><line class="ln" x1="405" y1="176" x2="452" y2="176" marker-end="url(#ar-m4-5)"/><line class="ln" x1="585" y1="176" x2="622" y2="176" marker-end="url(#ar-m4-5)"/>
+  <text x="380" y="228" text-anchor="middle" class="sm m">Rule of thumb: anything that learns from data (scaler, imputer, vectoriser, feature selector)</text><text x="380" y="244" text-anchor="middle" class="sm m">is fitted on the training fold only. Inside cross-validation, that means inside each fold.</text>
+</svg><figcaption class="cap">Click any box. The two pipelines look nearly identical; the order of two steps is the whole bug.</figcaption></figure>
+<div id="m4-lk-info" class="callout note"><b>Click a box</b><p>Tap a box to see what happens there.</p></div>
+<script>(function(){
+var D={w1:["All data","Everything is still in one pile, including rows that will become the test set."],
+w2:["Fit on everything (leak)","A scaler learns the mean and spread of all rows, test rows included. A vocabulary or TF-IDF model learns from test text. The training pipeline has now seen test information."],
+w3:["Split (too late)","The split happens after the damage. Train and test look independent but are not."],
+w4:["Inflated score","Test performance looks excellent, and production performance, with truly unseen data, disappoints. “Too good to be true” is the symptom."],
+r1:["Split first","Set the test data aside before any learning step touches it."],
+r2:["Fit on train only","Mean, spread, vocabulary and imputation values come from the training data alone."],
+r3:["Transform test","Test data is only <i>transformed</i> with what training learned, exactly like future real data would be."],
+r4:["Honest estimate","The score now estimates performance on unseen data. Using a pipeline object in your library makes this automatic inside cross-validation."]};
+document.querySelectorAll("#m4-lk [data-click]").forEach(function(g){g.addEventListener("click",function(){var d=D[g.getAttribute("data-click")];document.getElementById("m4-lk-info").innerHTML="<b>"+d[0]+"</b><p>"+d[1]+"</p>";});});})();</script>
+
+<div class="callout story"><b>Story · Google Flu Trends: a model that tracked search terms, not flu</b>
+<p>Around 2008, Google published a system that estimated flu activity from the volume of certain search queries, and it matched official surveillance data well at first. Later it failed to predict the 2009 spring pandemic, and over 2011 to 2013 it consistently overestimated flu, in one 2012 season predicting about twice as many doctor visits as the US CDC recorded. Google stopped publishing estimates in August 2015. A later analysis found that a naive forecast (“this week equals last week”) had a lower average error than Google Flu Trends over the whole period.</p>
+<p><b>What it teaches:</b> a good fit on past data does not prove the relationship holds. Search behaviour shifted (news coverage, interface changes), which is a <b>confounder and drift</b> problem, and the simple <b>baseline</b> was the honest benchmark all along.</p></div>
+
+<div class="callout story"><b>Story · the Netflix Prize and the hidden half of the test</b>
+<p>In 2006 Netflix offered one million dollars to any team that could beat its own recommender (Cinematch) by 10% on prediction error (RMSE). The organisers kept the answers to the qualifying ratings secret and split them into two halves: teams were told their score on only one half (the quiz set, which drove the public leaderboard) while the other half (the test set) decided the winner. The point was to make it hard to hill-climb on the leaderboard. In September 2009 the prize went to the team BellKor’s Pragmatic Chaos, which beat Cinematch by about 10%.</p>
+<p><b>What it teaches:</b> if you can tune against a score, you will overfit it. Keep a final test set that nobody can optimise against.</p></div>
+
+<h3>What else could explain the result?</h3>
+<ul>
+<li><b>Confounders</b>: something else changed at the same time (a marketing push, a holiday, a new user mix). <b>Randomisation</b> protects you; before-and-after comparisons do not.</li>
+<li><b>Selection and survivorship bias</b>: you only measure the users who stayed, answered or opted in.</li>
+<li><b>Trends and seasonality</b>: metrics drift with weekdays, seasons and news. Compare like with like.</li>
+<li><b>Distribution shift</b>: production data stops looking like your test data, so test scores stop predicting real ones.</li>
+<li><b>Correlation is not causation</b>: two things moving together does not mean one causes the other (more on this in Module 5).</li>
+</ul>
+
+<h3>Reproducibility: can someone get the same answer?</h3>
+<ul>
+<li><b>Random seeds</b> control weight initialisation, data shuffling, dropout and sampling. Set and record them, but also <b>run several seeds</b> and report the mean and spread. A gain smaller than seed-to-seed variation is noise.</li>
+<li><b>Record everything that could differ</b>: code version, data version and split, library versions, model checkpoint, prompt text, decoding settings, hardware.</li>
+<li><b>Some nondeterminism is hard to remove</b>: parallel GPU operations and batching can change results slightly even with a fixed seed, so repeat important evaluations.</li>
+</ul>
+
+<h3>Scaling laws: loss falls predictably with scale</h3>
+<p>Baidu researchers (Hestness et al., 2017, the NVIDIA reading) measured how error falls as training data grows across machine translation, language modelling, image processing and speech. Error followed a <b>power law</b>: each extra order of magnitude of data cuts the <i>reducible</i> error by a steady factor. Better model architectures shifted the curve but did not change its slope, and model size needed to grow sublinearly with data. Later work found the same kind of regularity for language-model loss against parameters, data and compute, and that parameters and training tokens should be scaled <i>together</i>. The practical value: you can <b>predict</b> what more data or compute would buy before paying for it.</p>
+<div class="widget"><div class="wt">&#128200; Scaling-law explorer</div>
+<p class="sub" style="margin-top:0">Illustrative constants (not from any real model): error = 0.05 + 20 · D<sup>−0.35</sup>, capped at 1.0 for tiny data. Both axes are logarithmic.</p>
+<div class="row"><label for="m4-sc-d" style="min-width:15em">Training examples: <b id="m4-sc-dv">10^6</b></label><input type="range" id="m4-sc-d" min="20" max="100" step="1" value="60" style="flex:1;min-width:140px"></div>
+<svg viewBox="0 0 420 210" id="m4-sc-svg" role="img" aria-label="Log-log learning curve with a small-data region, a power-law region and an irreducible-error floor" style="width:100%;max-width:560px;height:auto;display:block;margin:6px auto;overflow:hidden"><rect x="40" y="10" width="360" height="160" class="sv-card"/>
+  <line x1="40" x2="400" y1="150" y2="150" class="ln dash" id="m4-sc-fl"/><polyline id="m4-sc-c" fill="none" style="stroke:var(--blue);stroke-width:2.5"/><line id="m4-sc-l" y1="10" y2="170" class="ln dash"/><circle id="m4-sc-dot" r="5" style="fill:var(--red)"/>
+  <text x="394" y="40" text-anchor="end" class="sm b t-blue">generalisation error (log scale)</text><text x="46" y="144" class="sm m">irreducible-error floor</text><text x="40" y="188" class="sm m">100</text><text x="400" y="188" text-anchor="end" class="sm m">10 billion</text><text x="220" y="188" text-anchor="middle" class="sm m">training examples (log) →</text></svg>
+<div class="out" id="m4-sc-out"></div></div>
+<script>(function(){
+function $(i){return document.getElementById(i)}
+var A=20,B=0.35,G=0.05,CAP=1;
+function err(x){return Math.min(CAP,G+A*Math.pow(10,-B*x))}
+var lo=Math.log10(0.03),hi=Math.log10(1.0);
+function X(x){return 40+(x-2)/8*360}function Y(e){return 170-(Math.log10(e)-lo)/(hi-lo)*160}
+$("m4-sc-fl").setAttribute("y1",Y(G));$("m4-sc-fl").setAttribute("y2",Y(G));
+var pts=[];for(var x=2;x<=10.001;x+=0.1)pts.push(X(x).toFixed(1)+","+Y(err(x)).toFixed(1));$("m4-sc-c").setAttribute("points",pts.join(" "));
+var r=$("m4-sc-d");
+function go(){var x=+r.value/10,e=err(x),red=A*Math.pow(10,-B*x);$("m4-sc-dv").textContent="10^"+x.toFixed(1);
+ $("m4-sc-l").setAttribute("x1",X(x));$("m4-sc-l").setAttribute("x2",X(x));$("m4-sc-dot").setAttribute("cx",X(x));$("m4-sc-dot").setAttribute("cy",Y(e));
+ var reg=(G+red>=CAP)?"small-data region (error capped: the model is little better than a guess)":(red>G?"power-law region: more data keeps paying off":"approaching the irreducible-error floor: more data helps less and less");
+ $("m4-sc-out").innerHTML="error = <span class=\"hl\">"+e.toFixed(3)+"</span> (reducible part "+(G+red>=CAP?"n/a":red.toFixed(3))+")<br>region: "+reg+"<br>10× more data multiplies the reducible part by 10<sup>−0.35</sup> = "+Math.pow(10,-B).toFixed(3);}
+r.oninput=go;go();})();</script>
+
+<h3>Inference-optimisation experiments: speed against quality</h3>
+<p>Serving tricks (quantisation to lower numeric precision, pruning, distillation to a smaller model, batching; Module 3) trade <b>quality</b> for <b>speed, memory and cost</b>. The experiment is always the same: measure latency, throughput, memory <i>and</i> a task-quality metric on a held-out set, for the baseline and each variant, then pick the cheapest variant whose quality drop stays inside an agreed tolerance. Measure latency as percentiles (p50, p95), not just the average. Try it.</p>
+<div class="widget"><div class="wt">&#9889; Pick the cheapest acceptable variant</div>
+<p class="sub" style="margin-top:0">Illustrative numbers for one model on one task, not real measurements.</p>
+<div class="row"><label for="m4-iq-t" style="min-width:16em">Accepted quality drop: <b id="m4-iq-tv">1.0</b> points</label><input type="range" id="m4-iq-t" min="0" max="80" step="1" value="10" style="flex:1;min-width:140px"></div>
+<div class="tw"><table class="t"><thead><tr><th>Variant</th><th>Latency p95</th><th>Accuracy</th><th>Drop</th><th>Verdict</th></tr></thead><tbody id="m4-iq-body"></tbody></table></div>
+<div class="pill" id="m4-iq-note"></div></div>
+<script>(function(){
+function $(i){return document.getElementById(i)}
+var V=[["FP16 baseline",100,80.0],["INT8 quantised",62,79.6],["INT4 quantised",41,77.8],["INT4 + pruned",33,73.5]];
+var r=$("m4-iq-t");
+function go(){var tol=+r.value/10;$("m4-iq-tv").textContent=tol.toFixed(1);var best=-1;
+ V.forEach(function(v,i){var d=V[0][2]-v[2];if(d<=tol+1e-9&&(best<0||v[1]<V[best][1]))best=i;});
+ $("m4-iq-body").innerHTML=V.map(function(v,i){var d=V[0][2]-v[2],ok=d<=tol+1e-9;return "<tr"+(i===best?" style=\"background:var(--green-bg)\"":"")+"><td><b>"+v[0]+"</b></td><td>"+v[1]+" ms</td><td>"+v[2].toFixed(1)+"%</td><td>"+d.toFixed(1)+"</td><td>"+(i===best?"<b class=\"c-green\">choose</b>":ok?"allowed":"<span class=\"c-red\">too lossy</span>")+"</td></tr>";}).join("");
+ $("m4-iq-note").textContent="Fastest variant within "+tol.toFixed(1)+" points of the baseline: "+V[best][0]+" ("+V[best][1]+" ms).";}
+r.oninput=go;go();})();</script>
+
+<h3>Spot the flaw</h3>
+<p>Eight experiment reports, each with one main flaw. Name it.</p>
+<div class="widget"><div class="wt">&#128270; Spot the flaw in this experiment</div>
+<div id="m4-fl-q" style="font-weight:600;margin:6px 0"></div><div class="row" id="m4-fl-b"></div><div id="m4-fl-w" class="why"></div>
+<div class="row" style="margin-top:8px;justify-content:space-between"><span class="pill" id="m4-fl-s">0 / 0</span><button class="btn" id="m4-fl-n" type="button">Next →</button></div></div>
+<script>(function(){
+var L=[["The team fits a TF-IDF vocabulary and a scaler on the full dataset, then splits it. Test F1 is 0.97; in production it is 0.71.","Data leakage","Preprocessing learned from test rows. Fit on the training split only."],
+["A new prompt ships on Monday, the same day a marketing campaign brings in new users. Satisfaction rises 8% and the team credits the prompt.","Confounder","The campaign changed the user mix at the same moment. Only a randomised A/B test separates the two."],
+["“Our fine-tuned classifier reaches 88% accuracy!” No other number is reported.","No baseline","Without the majority-class rate or a zero-shot prompt for comparison, 88% has no meaning."],
+["A satisfaction survey is shown only to users who finished the whole conversation. Ratings are very high.","Selection bias","Users who gave up never saw the survey. The sample is the happy survivors."],
+["After ten rounds of hyperparameter tweaking, the team reports the best score it saw on the test set.","Tuning on the test set","The test set became a validation set. Use validation data to tune and the test set once."],
+["A cancer-screening model is selected for 99% accuracy. Only 1% of patients have the disease.","Wrong metric","A model that always says “healthy” also scores 99%. Recall (and precision) matter here."],
+["A churn model uses the feature “account closed date”, which is filled in only after a customer leaves.","Data leakage","The feature encodes the label itself: target leakage. It will not exist at prediction time."],
+["A summariser’s ROUGE score rises after a change, and the team declares quality improved. Outputs also got twice as long.","Wrong metric","Recall-oriented overlap rewards length. Add precision, faithfulness and human or judge review."]];
+var O=["Data leakage","Confounder","No baseline","Selection bias","Tuning on the test set","Wrong metric"];
+var i=-1,ok=0,n=0,done=false,q=document.getElementById("m4-fl-q"),b=document.getElementById("m4-fl-b"),w=document.getElementById("m4-fl-w"),s=document.getElementById("m4-fl-s");
+function go(){i=(i+1)%L.length;done=false;q.textContent=L[i][0];w.className="why";b.innerHTML="";O.forEach(function(o){var x=document.createElement("button");x.className="btn";x.type="button";x.textContent=o;x.onclick=function(){if(done)return;done=true;n++;if(o===L[i][1]){ok++;x.classList.add("on");}else{x.style.borderColor="var(--red)";x.style.color="var(--red)";}w.innerHTML="<b>"+L[i][1]+".</b> "+L[i][2];w.className="why show";s.textContent=ok+" / "+n;};b.appendChild(x);});}
+document.getElementById("m4-fl-n").onclick=go;go();})();</script>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> Fit scalers, vectorisers and imputers on the <b>training fold only</b>. “Normalise the whole dataset, then split” is the classic leak.</p>
+<p><b>2.</b> Imbalanced classes → <b>stratified</b>. Time-ordered data → <b>time-series split</b> (never shuffle the future into training). Grouped rows → <b>group</b> k-fold.</p>
+<p><b>3.</b> A suspiciously high validation score is a prompt to look for leakage before you celebrate.</p>
+<p><b>4.</b> Scaling laws describe <i>predictable</i> improvement with data, model size and compute, with diminishing returns; they are not a guarantee for every task.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"You forecast next month’s demand from three years of weekly data. Which validation scheme is right?","opts":["Random shuffled k-fold","Time-series split: train on earlier periods, test on later ones","Leave out the test set and tune on it","Stratified k-fold on the demand value"],"a":1,"why":"Shuffling lets the model train on weeks after the ones it is tested on, a time leak. Forward-chaining splits mimic real forecasting."},
+{"q":"Validation F1 is 0.99 on a hard text-classification task. What should you do first?","opts":["Deploy immediately","Search for leakage such as duplicates, target-derived features or preprocessing done before the split","Raise the learning rate","Switch to accuracy"],"a":1,"why":"Unusually perfect scores are a classic leakage symptom. Check how the data was split and prepared."},
+{"q":"A fine-tuned model beats the old one by 0.3 points on one run. Seed-to-seed spread is about 0.5 points. What is the sensible conclusion?","opts":["The new model is better","The gain is within seed noise; repeat with several seeds before claiming it","Seeds do not matter for fine-tuning","The old model is overfit"],"a":1,"why":"A difference smaller than run-to-run variation is not evidence. Report the mean and spread over several seeds."}]'></div>
+
+<!-- ============================ 8. CHEAT SHEET ============================ -->
+<h2 id="cheat" data-toc="Cheat sheet"><span class="num">8</span>Module 4 cheat sheet</h2>
+<p class="sub">Objectives 3.1 to 3.6 · read this the night before, then take the quiz</p>
+<div class="callout mnemonic"><b>Mnemonics</b>
+<p><b>Precision = of what I Predicted positive, how many were right. Recall = of what Really is positive, how many did I find.</b> (P for Predicted, R for Real.)</p>
+<p><b>RLHF = Show, Rank, Push:</b> <b>Show</b> good answers (SFT), <b>Rank</b> outputs (reward model), <b>Push</b> the policy up the reward (PPO). DPO skips the last two as separate machines.</p>
+<p><b>Leak check = S.F.T.</b>: <b>S</b>plit first, <b>F</b>it on train only, <b>T</b>est once.</p></div>
+<div class="tw"><table class="t"><tr><th>If you see…</th><th>Think…</th></tr>
+<tr><td>Change one thing, random assignment, control group</td><td><b>Controlled experiment / A/B test</b></td></tr>
+<tr><td>“Not significant”</td><td>Not enough evidence, <b>not</b> proof of no difference</td></tr>
+<tr><td>Small effect, need to detect it</td><td>Much larger sample (about 4× for half the effect)</td></tr>
+<tr><td>Result with no comparison</td><td>Missing <b>baseline</b></td></tr>
+<tr><td>Metric the optimiser minimises, differentiable</td><td><b>Loss</b> (cross-entropy, MSE), not accuracy</td></tr>
+<tr><td>Rare positives, 99% accuracy</td><td>Accuracy paradox: check <b>recall / precision / F1</b></td></tr>
+<tr><td>Missing real cases is costly</td><td>Maximise <b>recall</b> (sensitivity)</td></tr>
+<tr><td>False alarms are costly</td><td>Maximise <b>precision</b></td></tr>
+<tr><td>Proportion of variance explained; negative means worse than the mean</td><td><b>R²</b></td></tr>
+<tr><td>How surprised is the language model? Lower is better</td><td><b>Perplexity</b> = exp(mean cross-entropy)</td></tr>
+<tr><td>Translation, n-gram precision, brevity penalty</td><td><b>BLEU</b></td></tr>
+<tr><td>Summarisation, recall of reference n-grams / LCS</td><td><b>ROUGE</b></td></tr>
+<tr><td>Paraphrase-friendly, embedding-based similarity</td><td><b>BERTScore</b></td></tr>
+<tr><td>GLUE → SuperGLUE; scores near human or ceiling</td><td><b>Saturation</b></td></tr>
+<tr><td>Test questions leaked into training data</td><td><b>Contamination</b>: use a private, fresh set</td></tr>
+<tr><td>No examples in the prompt / a few examples</td><td><b>Zero-shot / few-shot</b></td></tr>
+<tr><td>Wrong about the world / ignores your context or instructions</td><td><b>Factuality</b> / <b>faithfulness</b> hallucination</td></tr>
+<tr><td>Reduce hallucinations</td><td>Ground with <b>RAG</b>, constrain the prompt, verify, human review</td></tr>
+<tr><td>LLM judge prefers first or longer answers or its own family</td><td><b>Position / verbosity / self-enhancement</b> bias</td></tr>
+<tr><td>Right chunk never retrieved</td><td>Low <b>context recall</b> (retrieval)</td></tr>
+<tr><td>Retrieved set full of noise</td><td>Low <b>context precision</b> (add a re-ranker, lower k)</td></tr>
+<tr><td>Answer includes claims not in the context</td><td>Low <b>faithfulness</b> (generation)</td></tr>
+<tr><td>Annotators’ agreement corrected for chance</td><td><b>Cohen’s kappa</b></td></tr>
+<tr><td>SFT → reward model → PPO</td><td><b>RLHF</b>; the simpler preference-pair alternative is <b>DPO</b></td></tr>
+<tr><td>Policy exploits the reward model</td><td><b>Reward hacking</b>; KL penalty, human checks</td></tr>
+<tr><td>Imbalanced classes / ordered data / grouped rows</td><td><b>Stratified</b> / <b>time-series</b> / <b>group</b> k-fold</td></tr>
+<tr><td>Score too good; preprocessing before the split</td><td><b>Data leakage</b></td></tr>
+<tr><td>Same change, different results run to run</td><td>Seeds, versions, nondeterminism: report mean ± spread</td></tr>
+<tr><td>Error falls as a power law with more data or compute</td><td><b>Scaling law</b> (diminishing returns)</td></tr>
+<tr><td>Faster inference, small quality loss</td><td>Choose the cheapest variant inside the quality tolerance</td></tr></table></div>
+<div class="callout say"><b>Say it simply</b><p>An experiment is a fair fight: change one thing, let chance pick who gets it, compare with a baseline, and ask whether the gap is bigger than luck. You train on a loss, you judge with metrics, and you pick the metric by which mistake costs more. For language, overlap scores only see words, so add human or judge review, check hallucinations, and test RAG piece by piece: did retrieval find it, and did the model stick to it? People teach models preferences through ranked answers (RLHF, or DPO as a shortcut) and the model will game any flawed reward. Finally, distrust good news: split before you fit, use the right cross-validation, record your seeds, and look for what else changed.</p></div>
+<section class="quiz" id="quiz"></section><nav class="daynav"><a href="module-3.html"><small>&larr; Previous</small><b>Module 3 · Software Development for LLM Systems</b></a><a class="r" href="module-5.html"><small>Next &rarr;</small><b>Module 5 · Data Analysis, Visualization and Trustworthy AI</b></a></nav></main><aside class="toc"></aside></div><script id="quiz-data" type="application/json">{"title": "Module 4 · Experimentation and Evaluation", "note": "Objectives 3.1 to 3.6. All questions are original.", "questions": [{"tag": "3.1", "q": "A team tests a new embedding model <b>and<\/b> a smaller chunk size in the same release. Retrieval quality improves, and the manager asks which change deserves the credit. What is the core flaw in the experiment?", "opts": ["The embedding model was too small for any effect to be measured", "Retrieval quality cannot be treated as a dependent variable", "Chunk size must always be changed before the embedding model", "Two variables changed together, so each effect cannot be isolated"], "ans": [3], "why": "A clean experiment varies one factor against a control, or uses a factorial design that separates the effects. Changing both at once confounds them; the other options invent rules that do not exist.", "src": "Original item (objective 3.1)", "id": "m4q01"}, {"tag": "3.1", "q": "You are A/B testing two system prompts for a support chatbot. Which assignment scheme is the most appropriate?", "opts": ["Choose the prompt at random for every individual message", "Show prompt A on weekdays and prompt B on the weekends", "Hash the user id so each person always sees one prompt", "Let each user pick whichever prompt version they prefer"], "ans": [2], "why": "Randomising by user keeps each person in one arm and avoids carry-over between versions. Per-message assignment lets one user see both; self-selection and weekday/weekend splits bring in confounders.", "src": "Original item (objective 3.1)", "id": "m4q02"}, {"tag": "3.1", "q": "An A/B test of two rankers ends with p = 0.20 on the primary metric. What is the most defensible conclusion?", "opts": ["Not enough evidence of a difference; more data is needed", "The two rankers perform exactly the same on this primary metric", "There is a 20% chance that ranker B is truly better", "Ranker B is worse, because the p-value exceeds 0.05"], "ans": [0], "why": "A large p-value means the data are compatible with no difference, not that no difference exists. It is not the probability that B is better, and it does not say B is worse.", "src": "Original item (objective 3.1)", "id": "m4q03"}, {"tag": "3.1", "q": "A product team checks its A/B dashboard every morning and stops the test the first day the p-value falls below 0.05. Why is this risky?", "opts": ["A p-value can only ever be computed a single time", "Early stopping removes the need for any control group", "Repeated peeking with early stopping inflates false positives", "Checking every day makes the final sample size far too large"], "ans": [2], "why": "Each look is another chance for luck to cross the threshold, so the real false-positive rate rises well above 5%. Fix the sample size in advance or use a sequential method designed for repeated looks.", "src": "Original item (objective 3.1)", "id": "m4q04"}, {"tag": "3.1", "q": "You plan to fine-tune a model for ticket classification. Which comparison point should you establish <b>first<\/b>?", "opts": ["The perplexity of the base model on its pre-training data", "A zero-shot LLM prompt plus the majority-class rate", "The training loss of the fine-tuned model at epoch one", "The fine-tuned model’s accuracy on its own training data"], "ans": [1], "why": "Baselines on the same held-out data tell you whether fine-tuning adds anything. Training loss, pre-training perplexity and training-set accuracy say nothing about gains on unseen tickets.", "src": "Original item (objective 3.1)", "id": "m4q05"}, {"tag": "3.1", "q": "Which statement correctly contrasts online and offline evaluation of an LLM application?", "opts": ["Offline measures real users on live traffic; online uses a fixed labelled set", "Online measures real users on live traffic; offline uses a fixed labelled set", "They differ only in how many GPUs are used to run the evaluation", "Online never needs randomisation, whereas offline always requires it"], "ans": [1], "why": "Offline sets are a fast filter but may not match real traffic. Online A/B tests measure actual behaviour at higher cost and risk, so teams filter offline and confirm online.", "src": "Original item (objective 3.1)", "id": "m4q06"}, {"tag": "3.1", "q": "An A/B test needs 10,000 users per arm to detect a 2-point lift reliably. Roughly how many per arm are needed to detect a 1-point lift with the same confidence and power?", "opts": ["About 40,000", "About 10,000", "About 5,000", "About 20,000"], "ans": [0], "why": "Required sample size scales with one over the square of the effect size, so halving the effect needs about four times the data. Doubling is the tempting but incorrect linear guess.", "src": "Original item (objective 3.1)", "id": "m4q07"}, {"tag": "3.1", "q": "Customer satisfaction rose after a new prompt went live. The same week, a promotion brought in many first-time users. Which design best separates the prompt’s effect from the promotion’s?", "opts": ["A bigger sample collected after the promotion has ended", "A before-and-after comparison over the same four weeks", "An average of satisfaction scores across the whole year", "A concurrent randomised A/B test of the old and new prompt"], "ans": [3], "why": "Random assignment during the same period exposes both arms to the promotion equally, so only the prompt differs. Before-and-after comparisons cannot untangle simultaneous changes.", "src": "Original item (objective 3.1)", "id": "m4q08"}, {"tag": "3.2", "q": "During training of a classifier, validation loss keeps falling for ten epochs while validation accuracy barely moves. What is the most plausible explanation?", "opts": ["Accuracy is computed without using the validation labels at all", "The model is underfitting so badly that nothing is being learned", "The loss function is mathematically broken and must be replaced outright", "Probabilities grow more confident on examples already classified correctly"], "ans": [3], "why": "Cross-entropy rewards higher probability on the right class even when the argmax prediction does not change, while accuracy only moves when predictions flip. That is why loss and metric are different quantities.", "src": "Original item (objective 3.2)", "id": "m4q09"}, {"tag": "3.2", "q": "A spam filter produces TP = 30, FP = 10, FN = 20. What is its F1 score?", "opts": ["About 0.67", "About 0.75", "About 0.50", "About 0.60"], "ans": [0], "why": "Precision = 30/40 = 0.75 and recall = 30/50 = 0.60, so F1 = 2 × 0.75 × 0.60 / 1.35 ≈ 0.67. Using 0.75 or 0.60 alone confuses F1 with precision or recall.", "src": "Original item (objective 3.2)", "id": "m4q10"}, {"tag": "3.2", "q": "A mail system treats “spam” as the positive class and must almost never block a legitimate message. Which metric should the team prioritise?", "opts": ["R²", "Perplexity", "Precision", "Recall"], "ans": [2], "why": "Blocking a legitimate message is a false positive, and precision = TP / (TP + FP) falls with every one. Recall would instead reward catching more spam at the cost of more false alarms.", "src": "Original item (objective 3.2)", "id": "m4q11"}, {"tag": "3.2", "q": "A screening model produces TP = 45, FP = 10, FN = 5, TN = 940. What is its recall?", "opts": ["0.99", "0.90", "0.82", "0.45"], "ans": [1], "why": "Recall = TP / (TP + FN) = 45 / 50 = 0.90. The value 0.82 is precision (45/55), and 0.99 is accuracy-like, which is inflated by the many true negatives.", "src": "Original item (objective 3.2)", "id": "m4q12"}, {"tag": "3.2", "q": "A regression model has a residual sum of squares of 20 on a test set whose total sum of squares around the mean is 80. What is R²?", "opts": ["0.20", "4.0", "0.75", "0.25"], "ans": [2], "why": "R² = 1 − 20/80 = 0.75, meaning about 75% of the variance is explained. 0.25 is the unexplained share, and 4.0 is the inverted ratio.", "src": "Original item (objective 3.2)", "id": "m4q13"}, {"tag": "3.2", "q": "A regression model scores R² = −0.3 on held-out data. What does this tell you?", "opts": ["It means every residual in the test set is exactly zero", "R² can never be negative, so the calculation must be wrong", "It means the model explains 30% of the variance in the test data", "It predicts worse than always predicting the mean of the targets"], "ans": [3], "why": "R² compares your errors with those of the mean-only baseline, so a negative value means your model does worse than that baseline. It can happen on new data or with a poor fit.", "src": "Original item (objective 3.2)", "id": "m4q14"}, {"tag": "3.2", "q": "A language model assigns probability 0.2 to every actual next token in a test passage. What is its perplexity?", "opts": ["0.2", "5", "1.61", "0.8"], "ans": [1], "why": "Perplexity is the exponential of the average negative log-probability, which equals 1/0.2 = 5 here: the model behaves as if choosing among five equally likely tokens. 1.61 is the cross-entropy in nats before exponentiating.", "src": "Original item (objective 3.2)", "id": "m4q15"}, {"tag": "3.2", "q": "A research group scores machine translations against human reference translations using modified n-gram precision with a brevity penalty. Which metric is this?", "opts": ["Perplexity", "ROUGE", "BLEU", "R²"], "ans": [2], "why": "BLEU combines n-gram precision with a brevity penalty and is the classic translation metric. ROUGE is recall-oriented and used mainly for summaries; perplexity does not need a reference at all.", "src": "Original item (objective 3.2)", "id": "m4q16"}, {"tag": "3.2", "q": "Select TWO genuine limitations of overlap metrics such as BLEU and ROUGE. (Select TWO.)", "opts": ["They need a reward model to be trained before they can run", "They can score fluent but factually wrong text highly", "They can only be computed after the model has been retrained", "They can score a correct paraphrase low when the wording differs"], "ans": [1, 3], "why": "Overlap metrics count shared words, so they miss synonyms and cannot judge truth. They need only the output and a reference, not retraining or a reward model.", "src": "Original item (objective 3.2)", "id": "m4q17"}, {"tag": "3.3", "q": "A model scores highly on a popular maths benchmark, but its accuracy drops noticeably on freshly written problems of the same style and difficulty. What should you suspect?", "opts": ["Contamination: the model may have partly memorised the public items", "The model’s sampling temperature is set too low for maths", "The benchmark has become too difficult for current models", "The fresh problems are systematically easier than the original ones"], "ans": [0], "why": "A gap between a public set and a fresh matched set is the classic sign of leakage into training data. Lower accuracy on easier fresh items would not fit the other options.", "src": "Original item (objective 3.3)", "id": "m4q18"}, {"tag": "3.3", "q": "Every leading model now scores 98 to 99% on a once-hard benchmark, and new releases barely move the number. What is this problem called?", "opts": ["Class imbalance", "Overfitting to the validation set", "Contamination", "Saturation"], "ans": [3], "why": "Saturation means the benchmark no longer separates strong models, which is why successors such as SuperGLUE replaced GLUE. Contamination is about leaked test items, a different cause.", "src": "Original item (objective 3.3)", "id": "m4q19"}, {"tag": "3.3", "q": "A company classifies support tickets by giving an LLM only a written instruction and the label list, with no worked examples. Which evaluation setting does this represent?", "opts": ["Fine-tuned", "Zero-shot", "Reinforcement learning from human feedback", "Few-shot"], "ans": [1], "why": "No examples in the prompt is zero-shot. Few-shot adds a handful of demonstrations; neither changes the model’s weights.", "src": "Original item (objective 3.3)", "id": "m4q20"}, {"tag": "3.3", "q": "A contract summariser states a termination clause that does not appear anywhere in the contract it was given. Which kind of failure is this?", "opts": ["Faithfulness hallucination: it departs from the supplied source", "A prompt-injection attack hidden somewhere inside the contract text", "Factuality hallucination about the outside world only", "Data drift in the distribution of the input documents"], "ans": [0], "why": "The claim contradicts or goes beyond the document supplied in the prompt, which is a faithfulness (intrinsic) hallucination. Nothing in the scenario suggests an attacker or a change in input data.", "src": "Original item (objective 3.3)", "id": "m4q21"}, {"tag": "3.3", "q": "A support bot keeps inventing product specifications. Which change most directly addresses the cause?", "opts": ["Ground answers in retrieved product docs and require citations", "Rewrite the system prompt in a warmer, friendlier tone", "Raise the sampling temperature so the model explores more freely", "Increase the maximum output length of each reply"], "ans": [0], "why": "Grounding supplies trusted facts and makes claims checkable. Higher temperature adds randomness, length adds more room to invent, and tone does not touch accuracy.", "src": "Original item (objective 3.3)", "id": "m4q22"}, {"tag": "3.3", "q": "Select TWO measures that reduce hallucinations in a question-answering assistant. (Select TWO.)", "opts": ["Remove the retrieved context so the model is not confused", "Add a verification step, such as source checks or human review", "Raise the temperature so the model gives more creative answers", "Retrieve trusted passages and tell the model to answer only from them"], "ans": [1, 3], "why": "Grounding and verification both reduce unsupported claims. More randomness raises the risk, and removing context takes away the evidence the model needs.", "src": "Original item (objective 3.3)", "id": "m4q23"}, {"tag": "3.3", "q": "A team uses one vendor’s model to generate answers and the same vendor’s model to grade them, and the grader scores its own family’s outputs consistently higher. Which bias is this, and what is a sensible fix?", "opts": ["Contamination; delete the benchmark and score by hand again", "Self-enhancement bias; switch to a judge from another model family", "Position bias; always show the longer answer in the first slot", "Verbosity bias; instruct the judge to read only the first sentence"], "ans": [1], "why": "Judges tend to favour text produced by their own family. A different judge family and human spot-checks reduce it; the other fixes target different biases or do nothing.", "src": "Original item (objective 3.3)", "id": "m4q24"}, {"tag": "3.3", "q": "A vendor says its model has an excellent GLUE score and is therefore ready for your legal-document question answering. What is the best response?", "opts": ["Ask for the model’s perplexity on GLUE text rather than a new test", "Accept the claim, because GLUE covers every language task", "Request results on a still larger public leaderboard", "Build a test set from your own documents and evaluate on it"], "ans": [3], "why": "A public benchmark shows performance on that suite only, and may be saturated or contaminated. A private, task-specific evaluation answers whether the model works for your use case.", "src": "Original item (objective 3.3)", "id": "m4q25"}, {"tag": "3.4", "q": "A RAG assistant misses a detail. You find the correct paragraph in the index, ranked 25th for the query, while the system passes only the top 5 chunks to the LLM. Which fix targets the problem?", "opts": ["Lower the generator’s temperature to make answers more precise", "Fine-tune the generator on its own previous answers", "Add a re-ranker or hybrid search so the paragraph ranks near the top", "Increase the generator’s maximum output tokens for longer answers"], "ans": [2], "why": "The generator never saw the paragraph, so this is a retrieval ranking and recall problem. Generator-side settings cannot recover information that was not in the context.", "src": "Original item (objective 3.4)", "id": "m4q26"}, {"tag": "3.4", "q": "In a RAG system, the retrieved passages are correct and the answer is fully supported by them, but the answer does not address the question the user asked. Which metric is low?", "opts": ["Answer relevance", "Context precision", "Perplexity", "Context recall"], "ans": [0], "why": "The retrieval was fine and the answer is faithful, yet it is off target. Answer relevance measures whether the response addresses the question.", "src": "Original item (objective 3.4)", "id": "m4q27"}, {"tag": "3.4", "q": "A retriever returns 5 chunks, 2 of which are relevant, while 4 relevant chunks exist in the corpus for this query. What are precision@5 and recall@5?", "opts": ["0.20 and 0.50", "0.40 and 0.50", "0.50 and 0.40", "0.40 and 0.40"], "ans": [1], "why": "Precision@5 = relevant retrieved / retrieved = 2/5 = 0.40; recall@5 = relevant retrieved / relevant existing = 2/4 = 0.50. Swapping the denominators gives the tempting 0.50 and 0.40.", "src": "Original item (objective 3.4)", "id": "m4q28"}, {"tag": "3.4", "q": "An end-to-end test shows only 62% of RAG answers are correct. Why also evaluate retrieval and generation separately?", "opts": ["Generation cannot be evaluated once retrieval has been added", "Retrieval metrics make any further check of the answers unnecessary", "Component metrics reveal which stage fails, so you fix the right part", "End-to-end tests cannot be repeated on the same questions"], "ans": [2], "why": "End-to-end accuracy says whether the system works, not where it breaks. Component metrics such as context recall and faithfulness point to the stage to fix, usually starting with the cheaper retrieval step.", "src": "Original item (objective 3.4)", "id": "m4q29"}, {"tag": "3.4", "q": "A new RAG project has documents but no human-written gold answers yet. Which evaluation approach is practical to start with?", "opts": ["BLEU against reference answers generated by that same RAG pipeline", "Classification accuracy measured on the retrieval step alone", "The training loss of the embedding model after each epoch", "LLM-judged faithfulness and relevance, validated on a human sample"], "ans": [3], "why": "Reference-free methods judge groundedness and relevance without gold answers, and a small human sample checks that the judge is trustworthy. BLEU needs references, and training loss is not an evaluation of RAG quality.", "src": "Original item (objective 3.4)", "id": "m4q30"}, {"tag": "3.4", "q": "A RAG bot gives a correct answer, but the specific fact does not appear in any retrieved passage; the model used its own memory. Why is this still a concern?", "opts": ["Correct answers can never be a reliability concern at all", "It is ungrounded, so it fails when the model’s memory is wrong or stale", "It means the answer is irrelevant to the user’s question", "It proves that context recall is already perfect for this one query"], "ans": [1], "why": "Low faithfulness (groundedness) means the system cannot be verified against sources, and it will hallucinate on topics where parametric memory is wrong. A right answer by luck is not a reliable system.", "src": "Original item (objective 3.4)", "id": "m4q31"}, {"tag": "3.5", "q": "In the classic RLHF pipeline, annotators are shown several candidate responses to the same prompt and asked to rank them. Which stage uses these rankings?", "opts": ["Training the reward model", "Supervised fine-tuning on demonstrations", "Pre-training the base model", "Tokenisation"], "ans": [0], "why": "Ranked comparisons are the training data for the reward model, which learns to predict human preference. Supervised fine-tuning uses written demonstrations, not rankings.", "src": "Original item (objective 3.5)", "id": "m4q32"}, {"tag": "3.5", "q": "Which problem of PPO-based RLHF does Direct Preference Optimization (DPO) aim to avoid?", "opts": ["Computing a cross-entropy loss during fine-tuning", "The need for any human preference data in the first place", "Training a separate reward model and running an unstable RL loop", "Starting the whole process from a pretrained language model as a base"], "ans": [2], "why": "DPO optimises the language model directly on preference pairs with a simple loss, removing the separate reward model and RL sampling. It still needs preference data and a pretrained model.", "src": "Original item (objective 3.5)", "id": "m4q33"}, {"tag": "3.5", "q": "Two annotators label 100 answers. They agree on 80, and agreement expected by chance is 0.50. What is Cohen’s kappa?", "opts": ["0.30", "0.80", "0.50", "0.60"], "ans": [3], "why": "Kappa = (observed − chance) / (1 − chance) = (0.80 − 0.50) / 0.50 = 0.60. Reporting raw 0.80 ignores the agreement luck would provide.", "src": "Original item (objective 3.5)", "id": "m4q34"}, {"tag": "3.5", "q": "After RLHF, a chat model gives very long, flattering answers that the reward model scores highly, but users dislike them. What is happening, and what is a sensible response?", "opts": ["Underfitting; shorten reward-model training to stop the long answers", "Saturation; move the evaluation to a different benchmark suite", "Data leakage; reshuffle the test set before each evaluation", "Reward hacking; strengthen the KL penalty and refresh human comparisons"], "ans": [3], "why": "The policy exploits flaws in the learned reward, which is reward hacking. A KL penalty limits drift from the reference model, and fresh human comparisons repair the reward signal.", "src": "Original item (objective 3.5)", "id": "m4q35"}, {"tag": "3.5", "q": "Two annotators disagree on 35% of items. The guideline says only “label offensive text”, with no definitions or examples. What should you do first?", "opts": ["Switch from binary labels to a 1 to 10 rating scale", "Rewrite the guideline with definitions and examples, then pilot again", "Drop every disagreeing item and label only the easy ones", "Hire many more annotators and settle every disagreement by majority vote"], "ans": [1], "why": "Most disagreement comes from vague guidelines. Clearer rules and a pilot fix the cause, whereas more annotators or a wider scale only average over the ambiguity.", "src": "Original item (objective 3.5)", "id": "m4q36"}, {"tag": "3.6", "q": "A fraud dataset has 2% positives. You want 5-fold cross-validation scores that are comparable across folds. Which variant is the best fit?", "opts": ["Group k-fold by random seed", "Leave the test fold unshuffled", "Stratified k-fold", "Time-series split"], "ans": [2], "why": "Stratification keeps the 2% class share in every fold, so no fold lacks positives. Time-series splits are for ordered data, and group k-fold needs a meaningful group column, not a seed.", "src": "Original item (objective 3.6)", "id": "m4q37"}, {"tag": "3.6", "q": "A data scientist standardises all features and builds the vocabulary using the entire dataset, then splits into train and test and reports an excellent test score. What is the problem?", "opts": ["Data leakage: test information influenced the preprocessing", "A learning rate that is set far too small", "Underfitting caused by training for too few epochs in total", "Class imbalance between the positive and negative labels"], "ans": [0], "why": "Fitting scalers and vocabularies before the split lets test statistics seep into training. Fit them on the training data only, then apply them to the test data.", "src": "Original item (objective 3.6)", "id": "m4q38"}, {"tag": "3.6", "q": "A support-chat dataset contains many conversations per customer. Random row-level splitting puts the same customer in both train and test. Which approach prevents the resulting leakage?", "opts": ["Add the test fold to the training data as well", "Shuffle the rows more thoroughly before splitting them into folds", "Group k-fold, keeping all of a customer’s chats in one fold", "Stratify the split by the length of each message"], "ans": [2], "why": "Near-duplicate rows from one customer make test examples resemble training ones. Splitting by group keeps them apart; shuffling and stratifying by length do not.", "src": "Original item (objective 3.6)", "id": "m4q39"}, {"tag": "3.6", "q": "Select TWO common sources of data leakage. (Select TWO.)", "opts": ["Using a feature that is only recorded after the outcome is known", "Fitting a text vectoriser on the full corpus before splitting", "Recording the random seed of every run in the experiment log", "Using stratified sampling to preserve class proportions"], "ans": [0, 1], "why": "Both the full-corpus vectoriser and the after-the-fact feature give the model information it would not have at prediction time. Stratification and seed logging are good practice, not leaks.", "src": "Original item (objective 3.6)", "id": "m4q40"}, {"tag": "3.6", "q": "The same training script gives slightly different test accuracy on every run, and the new model beats the old one by less than that spread. What is the best next step?", "opts": ["Turn off the test set so the numbers stop fluctuating", "Run several seeds, log versions, and compare the mean and spread", "Report only the best single run of the new model as its final score", "Delete the old model from the comparison table entirely"], "ans": [1], "why": "Differences smaller than run-to-run variation are not reliable evidence. Repeating over seeds with recorded versions gives an honest comparison; cherry-picking the best run overstates the gain.", "src": "Original item (objective 3.6)", "id": "m4q41"}, {"tag": "3.6", "q": "Which statement best describes the empirical scaling-law finding reported for deep learning?", "opts": ["Error falls linearly with every extra example, with no limit at all", "Model size must grow faster than the amount of training data", "Better architectures change the slope of the power law sharply", "Error falls as a power law with more data, with diminishing returns"], "ans": [3], "why": "The Hestness et al. results show power-law error reduction with data, with model improvements mostly shifting the curve rather than changing its exponent, and an irreducible-error floor. Linear and unbounded gains are not what they reported.", "src": "Original item (objective 3.6)", "id": "m4q42"}, {"tag": "3.6", "q": "INT4 quantisation cuts a model’s latency by 60% but lowers task accuracy by 2 points. The agreed tolerance is 1 point. What should the team do?", "opts": ["Test a milder variant such as INT8 and re-measure on held-out data", "Report only the average latency and leave accuracy out", "Judge the variants by comparing their training loss values", "Ship INT4 because speed outweighs any amount of quality loss here"], "ans": [0], "why": "The experiment is to pick the fastest variant that stays inside the agreed quality tolerance. INT4 breaks it, so test a milder option and compare on held-out data and latency percentiles.", "src": "Original item (objective 3.6)", "id": "m4q43"}]}</script><p class="foot">Unofficial study aid, not affiliated with or endorsed by NVIDIA. Structure follows NVIDIA's public NCA-GENL exam study guide and exam blueprint. All explanations and quiz items are original; they are practice material, not real exam questions. Product names belong to their owners.</p><script src="assets/sy.js"></script></body></html>

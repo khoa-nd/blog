@@ -1,0 +1,649 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Module 4 · Prompt Engineering and Structured Output — CCA-F</title><meta name="description" content="Explicit criteria, few-shot examples, JSON schemas and tool use, validation and retry, batch processing, multi-pass review"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="light dark"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/sy.css"></head><body data-day="4"><header class="topbar"><div class="topbar-in"><a class="brand" href="index.html"><span class="logo">&#129517;</span>CCA-F study path</a><div class="tb-right"><span class="pill" id="scorechip">Module 4 / 5</span><a class="pill" href="module-3.html">&larr; Module 3</a><a class="pill" href="module-5.html">Module 5 &rarr;</a></div></div></header><div class="layout"><main class="article"><section class="hero"><div class="eyebrow">Module 4 of 5 · Domain 4</div><h1>Prompt Engineering and Structured Output</h1><p class="lede">Prompts as production specifications: getting output you can parse, checking it, retrying with useful feedback, and choosing between real-time and batch calls.</p><div class="chips"><span class="chip">20% of the exam</span><span class="chip">Objectives 4.1, 4.2, 4.3, 4.4, 4.5, 4.6</span><span class="chip">~3 h</span></div></section><style>
+.m4-tl div{padding:6px 12px;border-left:4px solid var(--line-strong);margin:5px 0;background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:0 8px 8px 0;font-size:.92rem}
+.m4-tl .a{border-color:var(--blue)}.m4-tl .b{border-color:var(--purple)}.m4-tl .x{border-color:var(--red);background:var(--red-bg)}.m4-tl .g{border-color:var(--green);background:var(--green-bg)}
+.m4-find{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:start;padding:6px 0;border-top:1px solid var(--line);font-size:.9rem}
+.m4-find:first-of-type{border-top:0}.m4-find.off{opacity:.38;text-decoration:line-through}
+.m4-find small{display:block;color:var(--muted)}
+.m4-meter{height:14px;border-radius:99px;background:var(--line);overflow:hidden;margin:4px 0}.m4-meter i{display:block;height:100%;background:var(--green);transition:width .25s}
+.m4-src{background:var(--card);border:1px solid var(--line-strong);border-radius:12px;padding:12px 16px;font-family:ui-monospace,Menlo,monospace;font-size:.85rem;line-height:1.7;overflow-wrap:anywhere}
+.m4-frow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.m4-frow:first-of-type{border-top:0}.m4-frow small{display:block;color:var(--muted)}
+.m4-frow .btn{min-width:11.5em;text-align:center;white-space:normal}
+@media(max-width:560px){.m4-frow{grid-template-columns:minmax(0,1fr)}.m4-frow .btn{width:100%}}
+.m4-block{display:block}
+.m4-card{font-weight:600;font-size:1.02rem;margin:8px 0}
+.m4-warn{border-left:4px solid var(--amber);background:var(--amber-bg);padding:6px 12px;border-radius:0 8px 8px 0;margin:6px 0;font-size:.9rem}
+.m4-ok{border-left:4px solid var(--green);background:var(--green-bg);padding:6px 12px;border-radius:0 8px 8px 0;margin:6px 0;font-size:.9rem}
+.m4-bad{border-left:4px solid var(--red);background:var(--red-bg);padding:6px 12px;border-radius:0 8px 8px 0;margin:6px 0;font-size:.9rem}
+</style>
+
+<div class="recap"><b>Module 3 in 30 seconds</b>
+<ul>
+<li>Claude Code reads instructions from <b>scoped CLAUDE.md files</b> (user, project, directory) and path-scoped rules. They are guidance. Anything that <i>must always</i> happen belongs in a hook, a permission setting or a CI check.</li>
+<li><b>Plan mode</b> fits big or risky changes (explore, agree a plan, then edit). Small, clear edits can run directly.</li>
+<li>In CI you run Claude Code <b>non-interactively</b> (<code>claude -p</code>) and ask for machine-readable output (<code>--output-format json</code>, optionally <code>--json-schema</code>), then a separate pass reviews the result.</li>
+</ul>
+<p style="margin:.4em 0 0">Shaky on any of those? Skim <a href="module-3.html">Module 3</a> first. This module is about what goes <i>inside</i> those prompts and how you get output your code can trust.</p></div>
+
+<div class="callout note"><b>Plan for this module (about 3 hours)</b>
+<p>1&nbsp;·&nbsp;Explicit review criteria (20 min) &nbsp;2&nbsp;·&nbsp;Few-shot examples (20 min) &nbsp;3&nbsp;·&nbsp;Structured output with schemas and tool use (35 min) &nbsp;4&nbsp;·&nbsp;Validation and retry loops (25 min) &nbsp;5&nbsp;·&nbsp;Batch processing and caching (20 min) &nbsp;6&nbsp;·&nbsp;Multi-pass and multi-reviewer designs (15 min) &nbsp;7&nbsp;·&nbsp;Cheat sheet (5 min) &nbsp;then the quiz (40 min).</p>
+<p>Domain 4 is 20% of the exam and it lives mostly in two scenarios: <b>structured data extraction</b> (S6) and <b>Claude Code in CI</b> (S5). One idea runs through every section: <b>a prompt is a request, a schema is a shape, and only code can guarantee meaning.</b> Every section ends with a <b>recall check</b>. Answer from memory before you reveal the explanation.</p></div>
+
+<!-- ============================ 1. CRITERIA ============================ -->
+<h2 id="criteria" data-toc="Explicit criteria"><span class="num">1</span>Explicit criteria: say what to report, and what to skip</h2>
+<p class="sub">Objective 4.1 · Anthropic prompting guidance · Scenarios S5 and S2</p>
+
+<p>Your CI job asks Claude to review every pull request. The prompt says: “Review this code. Be thorough and flag anything suspicious.” Within a week the team has muted the bot. Why?</p>
+<p>Because “thorough” is not a criterion. Claude cannot tell whether you want the null dereference on line 40, the variable name it finds ugly, or the performance worry about a list that has never exceeded 50 items. It tries to be helpful and reports <b>all</b> of them. Three wrong or trivial comments out of ten teach developers to ignore the other seven.</p>
+
+<div class="grid2">
+  <div class="card b-red"><b class="c-red">Vague (produces noise)</b>
+    <ul style="margin-bottom:0"><li>“Be thorough.”</li><li>“Only report important issues.”</li><li>“Be conservative; high confidence only.”</li><li>“Check for problems.”</li></ul>
+    <p style="margin:.5em 0 0"><small>Words like <i>important</i> and <i>confident</i> mean something different to every reader, including the model.</small></p></div>
+  <div class="card b-green"><b class="c-green">Explicit (produces a usable signal)</b>
+    <ul style="margin-bottom:0"><li>A list of the <b>categories to report</b>, each defined.</li><li>A list of what to <b>skip</b> (and why).</li><li><b>Severity levels</b> with a test and an example each.</li><li>A fixed <b>output format</b> (file, line, severity, reason).</li></ul>
+    <p style="margin:.5em 0 0"><small>The docs’ advice is the same: be specific about the behaviour you want, and ask for extras explicitly.</small></p></div>
+</div>
+
+<p>Here is the shape of a prompt with explicit criteria. Notice it is short. Precision matters more than length.</p>
+<div class="out"><span class="hl">Report ONLY:</span>
+ - bugs that make behaviour wrong on a changed line
+ - security problems (injection, secrets, missing auth checks)
+ - new branches that have no test
+<span class="hl">Skip:</span> style, naming, anything the linter already checks,
+ code this PR did not touch.
+<span class="hl">Severity:</span> critical = data loss, security hole or crash on a
+ main path; high = wrong result in a common case; low = wrong
+ result in a rare case.
+For each finding give file, line, severity, one-sentence reason.</div>
+
+<div class="widget"><div class="wt">&#127919; Review-criteria tuner</div>
+<p class="sub" style="margin-top:0">A pull request produces twelve candidate findings. Switch report rules on and off and watch the precision (how many reported comments are worth the author’s time) and the recall (how many worthwhile ones you still catch). A toy model, but the trade-off is real.</p>
+<div class="row" style="margin-bottom:8px"><button class="btn" id="m4c-thorough" type="button">Preset: “be thorough”</button><button class="btn" id="m4c-explicit" type="button">Preset: explicit criteria</button></div>
+<div id="m4c-rules" class="row" style="margin-bottom:8px"></div>
+<div id="m4c-list"></div>
+<div class="m4-meter"><i id="m4c-bar" style="width:0"></i></div>
+<div class="pill m4-block" id="m4c-out"></div></div>
+<script>(function(){
+var rules=[["bug","Report bugs on changed lines"],["sec","Report security issues"],["test","Report untested new branches"],["style","Report style and naming"],["perf","Report speculative performance"],["old","Report code the PR did not touch"]];
+var F=[
+ ["Possible null dereference of <code>order.getCustomer()</code> in the new refund path","bug",1],
+ ["SQL string built by concatenating a request parameter","sec",1],
+ ["Variable <code>tmp</code> could have a clearer name","style",0],
+ ["Loop might be slow if the list ever grows to millions of rows","perf",0],
+ ["New <code>else</code> branch has no test","test",1],
+ ["Pagination uses <code>&lt;=</code>, so the last page repeats one row","bug",1],
+ ["Line is 104 characters (the linter already enforces 100)","style",0],
+ ["Unused import in a legacy utility file","old",0],
+ ["Retry loop swallows <code>InterruptedException</code>","bug",1],
+ ["Could use a stream instead of a for-loop here","style",0],
+ ["API key hard-coded in a test config file","sec",1],
+ ["Race condition in a legacy file this PR never touched","old",0]];
+var on={bug:true,sec:true,test:true,style:true,perf:true,old:true};
+var rb=document.getElementById("m4c-rules"),ls=document.getElementById("m4c-list");
+rules.forEach(function(r){var b=document.createElement("button");b.className="btn";b.type="button";b.id="m4c-r-"+r[0];b.onclick=function(){on[r[0]]=!on[r[0]];draw();};rb.appendChild(b);});
+function draw(){var rep=0,good=0,tot=0,html="";
+ rules.forEach(function(r){var b=document.getElementById("m4c-r-"+r[0]);b.textContent=(on[r[0]]?"ON  ":"OFF  ")+r[1];b.classList.toggle("on",on[r[0]]);});
+ F.forEach(function(f){var shown=on[f[1]];if(f[2])tot++;if(shown){rep++;if(f[2])good++;}
+  html+='<div class="m4-find'+(shown?'':' off')+'"><div>'+f[0]+'<small>category: '+f[1]+'</small></div><span class="pill '+(f[2]?'ok':'')+'">'+(f[2]?'worth fixing':'noise')+'</span></div>';});
+ ls.innerHTML=html;
+ var pr=rep?Math.round(100*good/rep):0,rc=Math.round(100*good/tot);
+ document.getElementById("m4c-bar").style.width=pr+"%";
+ document.getElementById("m4c-out").innerHTML="Reported: <b>"+rep+"</b> comments · worth fixing: <b>"+good+"</b> · precision <b>"+pr+"%</b> · recall <b>"+rc+"%</b> ("+good+" of "+tot+" worthwhile findings caught)";}
+document.getElementById("m4c-thorough").onclick=function(){for(var k in on)on[k]=true;draw();};
+document.getElementById("m4c-explicit").onclick=function(){on={bug:true,sec:true,test:true,style:false,perf:false,old:false};draw();};
+draw();})();</script>
+
+<h3>Severity needs definitions, not adjectives</h3>
+<p>“Mark critical issues as critical” leaves the model guessing. A definition plus a concrete example per level lets two runs (and two humans) agree.</p>
+<div class="tw"><table class="t"><tr><th>Level</th><th>Test it must pass</th><th>Example</th></tr>
+<tr><td><b>Critical</b></td><td>Data loss, security hole, or crash on a main path</td><td>Refund endpoint skips the ownership check</td></tr>
+<tr><td><b>High</b></td><td>Wrong result in a <i>common</i> case</td><td>Totals ignore the discount code</td></tr>
+<tr><td><b>Low</b></td><td>Wrong result in a <i>rare</i> case, or a maintainability problem with a concrete cost</td><td>Leap-day date handled incorrectly</td></tr></table></div>
+
+<div class="callout story"><b>Story · the chatbot that invented a policy</b>
+<p>In February 2024 a Canadian tribunal (British Columbia’s Civil Resolution Tribunal) decided a case against Air Canada. A customer had asked the airline’s website chatbot about bereavement fares and was told he could apply for the discount after travelling. The airline’s own policy page said otherwise. Air Canada argued, among other things, that the chatbot was separate from the company. The tribunal rejected that and ordered a partial refund.</p>
+<p><b>What it teaches for this objective:</b> the company owns whatever the model says. So the instructions must name the authoritative source, say what to do when the source does not cover the question (hand off, do not improvise), and be checked against that source. Vague “be helpful” instructions leave exactly that gap open.</p></div>
+
+<h3>Reducing false positives, in proportion</h3>
+<p>The exam’s favourite habit applies here: fix the root cause with the least machinery. Work down this list and stop when the noise is gone.</p>
+<ol>
+<li><b>Sharpen the criteria.</b> Define what to report and what to skip. This fixes most noise.</li>
+<li><b>Add 2-3 examples</b> of a real finding and a look-alike non-finding (next section).</li>
+<li><b>Switch off a noisy category</b> entirely until you have better criteria for it. Trust is easier to keep than to win back.</li>
+<li><b>Add a verification pass</b> that tries to refute each finding (section 6). More machinery, so only when 1-3 are not enough.</li>
+</ol>
+<p>Not on the list: “tell it to be more confident”, “use a bigger model”, or “lower the temperature”. They treat the symptom (too many comments) without telling the model <i>which</i> comments are wanted.</p>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> “Be conservative” or “only report high-confidence findings” sounds like a fix and is not one. Self-reported confidence is not calibrated, and the model still does not know your definition of important. Explicit categories win.</p>
+<p><b>2.</b> A skip-list is part of the criteria. If a linter already checks formatting, say so; do not make the model re-do the linter’s job.</p>
+<p><b>3.</b> When the fix is “a prompt wording” versus “a deterministic check” (for example, a secret scanner), the guarantee belongs to the check. The prompt covers judgement.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A CI reviewer posts many comments about naming and formatting, and developers have stopped reading it. Best first change?","opts":["Raise the temperature so comments vary","List what to report and what to skip, with severity definitions","Ask it to be more confident before commenting","Add a second model that reviews every comment"],"a":1,"why":"The root cause is that the model does not know which comments are wanted. Explicit report/skip criteria fix that with no extra machinery. The other options add machinery or are vague."},
+{"q":"Which severity definition is most useful in a review prompt?","opts":["Critical means very important","Critical means the team should look first","Critical means data loss, a security hole or a crash on a main path","Critical means anything you feel strongly about"],"a":2,"why":"A testable definition (what happens, where) lets runs and humans agree. Adjectives do not."},
+{"q":"Select TWO things an explicit-criteria review prompt should contain.","opts":["A skip list for things the linter already enforces","A promise to report everything suspicious","A fixed output format with file, line, severity and reason","A request to rate its own confidence from 1 to 10 instead of using severity"],"a":[0,2],"why":"Skip rules and a fixed output format make the output predictable and low-noise. “Report everything” is the opposite of criteria, and self-rated confidence is not a substitute for definitions."}]'></div>
+
+<!-- ============================ 2. FEW-SHOT ============================ -->
+<h2 id="fewshot" data-toc="Few-shot examples"><span class="num">2</span>Few-shot examples: show the hard cases, not the easy ones</h2>
+<p class="sub">Objective 4.2 · Anthropic prompting guidance · Scenarios S6, S1 and S5</p>
+
+<p>Instructions describe a rule. Examples show where the rule bites. Think of onboarding a new colleague: you can hand over the policy document, but the thing that makes them good is three worked cases of “this one looks like a bug, but we file it as billing, because…”.</p>
+
+<h3>When examples earn their tokens</h3>
+<div class="grid2">
+  <div class="card b-green"><b class="c-green">Reach for examples when</b>
+    <ul style="margin-bottom:0"><li>You need a <b>consistent output format</b> (field names, tone, layout).</li><li>The boundary between two labels is <b>ambiguous</b> and hard to state in words.</li><li>Instructions alone give <b>inconsistent edge-case handling</b>.</li><li>You want Claude to show <b>why</b> it chose A over B (include a short reason in each example).</li></ul></div>
+  <div class="card b-amber"><b class="c-amber">Think twice when</b>
+    <ul style="margin-bottom:0"><li>The rule is simple and already followed. Examples add cost and nothing else.</li><li>Your examples are <b>all alike</b>. Claude copies the pattern, including accidents (every sample is billing, so everything looks like billing).</li><li>You keep adding examples to patch every miss. That is a sign the <i>criteria</i> need rewriting.</li></ul></div>
+</div>
+
+<p>What does the guidance say about quantity and quality? The docs recommend about <b>3 to 5</b> examples that are <b>relevant</b> (mirror your real inputs), <b>diverse</b> (cover edge cases and vary enough that Claude does not pick up accidental patterns) and <b>structured</b> (wrapped in <code>&lt;example&gt;</code> tags so they cannot be mistaken for instructions). For the exam, the flavour is: a <i>few</i>, chosen for the <i>ambiguous and edge</i> cases, in the <i>same format</i> you want back.</p>
+
+<div class="widget"><div class="wt">&#129513; Few-shot set builder</div>
+<p class="sub" style="margin-top:0">Your ticket-triage prompt labels each message <b>billing</b>, <b>bug</b>, <b>how-to</b> or <b>needs-info</b>. Rule: <i>label by the first thing the customer needs us to do</i>. Pick the examples to include. The checker flags missing edge cases and over-fitting risks.</p>
+<div id="m4f-pool"></div>
+<div id="m4f-out"></div>
+<div class="pill m4-block" id="m4f-sum"></div></div>
+<script>(function(){
+var P=[
+ ["“I was charged twice for March.”","billing","typical",14],
+ ["“Refund me for the double charge!!”","billing","typical",14],
+ ["“The app crashes when I tap Export.”","bug","typical",14],
+ ["“Great, another outage. Thanks a lot.” (sarcasm, it is a bug report)","bug","sarcasm",18],
+ ["“Charged twice AND the invoice page shows an error.” (two issues; money first)","billing","mixed",22],
+ ["“¿Por qué me cobraron dos veces?” (not English)","billing","non-english",16],
+ ["“It doesn’t work.” (nothing to act on, so ask)","needs-info","vague",12],
+ ["“How do I export my data to CSV?”","how-to","typical",14]];
+var need=[["typical","a typical, clear case"],["mixed","a mixed-intent message"],["sarcasm","sarcasm or negation"],["non-english","a non-English message"],["vague","a vague message"]];
+var pick={},pool=document.getElementById("m4f-pool");
+P.forEach(function(p,i){var d=document.createElement("div");d.className="m4-frow";d.innerHTML='<div>'+p[0]+'<small>label: <b>'+p[1]+'</b> · tag: '+p[2]+' · ~'+p[3]+' tokens</small></div>';
+ var b=document.createElement("button");b.className="btn";b.type="button";b.id="m4f-b"+i;b.onclick=function(){pick[i]=!pick[i];draw();};d.appendChild(b);pool.appendChild(d);});
+function draw(){var n=0,tok=0,lab={},tags={},html="";
+ P.forEach(function(p,i){var b=document.getElementById("m4f-b"+i);b.textContent=pick[i]?"In the prompt":"Add example";b.classList.toggle("on",!!pick[i]);if(pick[i]){n++;tok+=p[3];lab[p[1]]=(lab[p[1]]||0)+1;tags[p[2]]=(tags[p[2]]||0)+1;}});
+ var miss=[];need.forEach(function(x){if(!tags[x[0]])miss.push(x[1]);});
+ var nl=Object.keys(lab).length,top=0;for(var k in lab)top=Math.max(top,lab[k]);
+ if(n===0)html+='<div class="m4-warn">No examples: the model falls back on the instructions alone. Fine for easy rules, risky for the five edge cases below.</div>';
+ else{
+  if(miss.length)html+='<div class="m4-warn"><b>Not covered:</b> '+miss.join("; ")+'. Claude has to guess these.</div>';else html+='<div class="m4-ok"><b>All five edge cases covered.</b></div>';
+  if(n>=3&&top/n>0.5)html+='<div class="m4-bad"><b>Over-fitting risk:</b> more than half your examples share one label ('+top+' of '+n+'). Expect Claude to over-predict it.</div>';
+  if(n>=3&&nl<3)html+='<div class="m4-warn">Only '+nl+' distinct label(s) shown. Include the others so the format and the label set are both demonstrated.</div>';
+  if(n>5)html+='<div class="m4-warn">'+n+' examples is past the usual 3 to 5 sweet spot. Each extra one costs tokens on every request; replace near-duplicates instead of adding.</div>';
+  if((tags.typical||0)>2)html+='<div class="m4-warn">'+tags.typical+' “typical” examples: the second and third add little. Swap one for an edge case.</div>';}
+ document.getElementById("m4f-out").innerHTML=html;
+ document.getElementById("m4f-sum").innerHTML="Examples: <b>"+n+"</b> · about <b>"+tok+"</b> extra tokens per request · edge cases covered: <b>"+(5-miss.length)+" / 5</b>";}
+draw();})();</script>
+
+<p>A small checklist for building a set:</p>
+<ol>
+<li>Start from <b>real failures</b>, not invented ones. The inputs your prompt got wrong are the best examples.</li>
+<li>One clean typical case, then spend the rest on <b>edge and ambiguous cases</b>: mixed intent, missing information, odd formats, a case that <i>looks</i> like a finding but should be skipped.</li>
+<li>Keep the <b>format identical</b> to what you want back, field for field. If one example uses <code>"severity": "High"</code> and another <code>"sev": "high"</code>, you will get both.</li>
+<li>Add a one-line <b>reason</b> to the hard ones so the model learns the rule, not just the answer.</li>
+<li>Re-test on inputs <b>not</b> in your examples. If accuracy only improves on the examples, you have taught memorisation.</li>
+</ol>
+
+<div class="callout note"><b>Cost angle (links to section 5)</b>
+<p>Examples ride along on every request, so they are a prime candidate for prompt caching: put the stable examples in the system prompt, keep the changing input last.</p></div>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> “Add more examples” is not automatically right. If the examples are redundant, more of them makes over-fitting <i>worse</i>. Better coverage beats bigger count.</p>
+<p><b>2.</b> Examples fix <i>judgement and format</i>. They do not enforce a guarantee. If the output must always parse, that is a schema (next section); if a value must be correct, that is a validator.</p>
+<p><b>3.</b> If the failure is “the model does not know our policy”, give it the policy in context; do not hope examples imply it.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"An extraction prompt has five examples, all clean one-page invoices. Handwritten and multi-currency invoices still fail. What next?","opts":["Raise max_tokens","Add examples of the failing handwritten and multi-currency cases","Add five more clean invoices","Switch to a larger model"],"a":1,"why":"The gap is coverage: the examples do not show the hard cases. More clean ones would not help and a bigger model does not know your edge rules."},
+{"q":"Why wrap examples in XML-style tags such as example tags?","opts":["The API requires tags for examples","They keep examples distinct from instructions and the input","They make the examples cheaper","They force the output into JSON"],"a":1,"why":"Tags are structure for the model, not an API feature. They prevent examples from being read as instructions or as the real input."},
+{"q":"Which signals that you are over-fitting to your examples?","opts":["Accuracy is high on the example inputs but drops on new ones","Output format is consistent","The prompt has 3 to 5 examples","Each example has a short reason"],"a":0,"why":"Over-fitting shows as success on seen cases and failure on unseen ones. The other options are normal good practice."}]'></div>
+
+<!-- ============================ 3. STRUCTURED OUTPUT ============================ -->
+<h2 id="structured" data-toc="Structured output"><span class="num">3</span>Structured output: schemas, forced tools and honest fields</h2>
+<p class="sub">Objective 4.3 · Anthropic docs: define tools, strict tool use, structured outputs · Scenario S6</p>
+
+<p>Scenario S6: a pipeline reads thousands of invoices, contracts and receipts and stores the result in a database. Your code needs <b>JSON that parses, with the right fields and types</b>. “Please reply in JSON” works most of the time. “Most of the time” is the problem: at 100,000 documents, 1% is a thousand broken records.</p>
+<p>So you stop asking and start constraining. There are three levels of guarantee, and the exam wants you to know what each one can and cannot promise.</p>
+
+<figure class="svgbox"><svg viewBox="0 0 760 300" role="img" aria-label="Four levels of guarantee: prompt wording, schema, validator in code, human review">
+  <rect x="20" y="16" width="300" height="56" rx="12" class="sv-red"/><text x="36" y="40" class="md b t-red">1 · Prompt wording</text><text x="36" y="58" class="sm m">“Reply only in JSON with these fields.”</text>
+  <text x="340" y="40" class="md b">Usually followed.</text><text x="340" y="58" class="sm m">A request. Non-zero failure rate. No guarantee.</text>
+  <rect x="20" y="86" width="380" height="56" rx="12" class="sv-amber"/><text x="36" y="110" class="md b t-amber">2 · Schema, forced tool or strict mode</text><text x="36" y="128" class="sm m">tool_choice forces the tool · strict: true · output_config.format</text>
+  <text x="420" y="110" class="md b">Guarantees SHAPE.</text><text x="420" y="128" class="sm m">Valid JSON, right fields and types. Not true values.</text>
+  <rect x="20" y="156" width="460" height="56" rx="12" class="sv-green"/><text x="36" y="180" class="md b t-green">3 · Validator in your code</text><text x="36" y="198" class="sm m">totals add up · value appears in the source · date is plausible</text>
+  <text x="500" y="180" class="md b">Checks MEANING.</text><text x="500" y="198" class="sm m">Deterministic. You write it. It never gets tired.</text>
+  <rect x="20" y="226" width="540" height="56" rx="12" class="sv-purple"/><text x="36" y="250" class="md b t-purple">4 · Human review</text><text x="36" y="268" class="sm m">for what no rule can check: ambiguity, missing information, high stakes</text>
+  <text x="580" y="250" class="md b">Catches the rest.</text><text x="580" y="268" class="sm m">Route, do not retry.</text>
+</svg><figcaption class="cap">Each level covers what the one above cannot. The exam’s habit: guarantees belong in code (levels 2 and 3), not in prompt wording (level 1).</figcaption></figure>
+
+<h3>The classic pattern: a tool that is really a form</h3>
+<p>Claude’s tool-use feature returns arguments that match a tool’s <code>input_schema</code>. You can use that on purpose. Define a tool such as <code>record_invoice</code> whose schema <i>is</i> your target record. You never run the tool: you read the arguments from the <code>tool_use</code> block and store them. Then you <b>force</b> Claude to call it with <code>tool_choice</code>.</p>
+<div class="out">"tools": [{
+  "name": "record_invoice",
+  "description": "Record the fields found on ONE invoice.",
+  "input_schema": { "type": "object",
+    "properties": { "invoice_number": {"type":"string"}, ... },
+    "required": ["invoice_number", "total"] }
+}],
+<span class="hl">"tool_choice": {"type": "tool", "name": "record_invoice"}</span>
+// response: stop_reason "tool_use"; content[].input = your record</div>
+
+<p>Click the parts of the round trip to see what each one does.</p>
+<figure class="svgbox"><svg viewBox="0 0 760 280" id="m4-flow" role="img" aria-label="Forced tool call used for extraction: request, Claude, tool_use block, validator">
+  <defs><marker id="ar-m4-1" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <g data-click="app"><rect x="10" y="95" width="110" height="80" rx="12" class="sv-blue"/><text x="65" y="128" text-anchor="middle" class="md b">Your app</text><text x="65" y="148" text-anchor="middle" class="sm m">sends the</text><text x="65" y="162" text-anchor="middle" class="sm m">document</text></g>
+  <line class="ln" x1="122" y1="135" x2="158" y2="135" marker-end="url(#ar-m4-1)"/>
+  <rect x="160" y="40" width="200" height="190" rx="14" class="sv-card"/><text x="260" y="62" text-anchor="middle" class="sm b m">REQUEST</text>
+  <g data-click="tools"><rect x="174" y="76" width="172" height="62" rx="10" class="sv-purple"/><text x="260" y="100" text-anchor="middle" class="md b">tools</text><text x="260" y="118" text-anchor="middle" class="sm">record_invoice + schema</text></g>
+  <g data-click="choice"><rect x="174" y="150" width="172" height="62" rx="10" class="sv-amber focus"/><text x="260" y="174" text-anchor="middle" class="md b">tool_choice</text><text x="260" y="190" text-anchor="middle" class="sm">type: tool</text><text x="260" y="204" text-anchor="middle" class="sm">name: record_invoice</text></g>
+  <line class="ln" x1="362" y1="135" x2="398" y2="135" marker-end="url(#ar-m4-1)"/>
+  <g data-click="claude"><rect x="400" y="95" width="90" height="80" rx="12" class="sv-purple"/><text x="445" y="132" text-anchor="middle" class="md b">Claude</text><text x="445" y="152" text-anchor="middle" class="sm m">must call</text><text x="445" y="165" text-anchor="middle" class="sm m">the tool</text></g>
+  <line class="ln" x1="492" y1="135" x2="528" y2="135" marker-end="url(#ar-m4-1)"/>
+  <g data-click="block"><rect x="530" y="85" width="110" height="100" rx="12" class="sv-teal"/><text x="585" y="112" text-anchor="middle" class="md b">tool_use</text><text x="585" y="130" text-anchor="middle" class="sm">stop_reason:</text><text x="585" y="144" text-anchor="middle" class="sm">tool_use</text><text x="585" y="164" text-anchor="middle" class="sm m">input = record</text></g>
+  <line class="ln" x1="642" y1="135" x2="668" y2="135" marker-end="url(#ar-m4-1)"/>
+  <g data-click="valid"><rect x="668" y="90" width="86" height="96" rx="12" class="sv-green"/><text x="711" y="128" text-anchor="middle" class="md b">Your</text><text x="711" y="146" text-anchor="middle" class="md b">validator</text><text x="711" y="162" text-anchor="middle" class="sm m">checks</text><text x="711" y="175" text-anchor="middle" class="sm m">meaning</text></g>
+  <text x="380" y="262" text-anchor="middle" class="sm m">Nothing runs the tool. It is a typed container for the answer.</text>
+</svg><figcaption class="cap">Click any box.</figcaption></figure>
+<div id="m4-flow-info" class="callout note"><b>Click a box</b><p>Tap any part of the diagram to see its job.</p></div>
+<script>(function(){
+var D={app:["Your app","Sends the raw document as the user message. It later runs the validator and stores or retries. The app, not Claude, owns correctness."],
+tools:["tools","A tool named for the record you want, with an <code>input_schema</code> in JSON Schema. Field names, types, enums and <code>required</code> live here. Good field descriptions steer extraction better than prose elsewhere."],
+choice:["tool_choice","<code>{\"type\":\"tool\",\"name\":\"record_invoice\"}</code> forces that exact tool. <code>any</code> forces <i>some</i> tool; <code>auto</code> lets Claude decide (it may answer in prose); <code>none</code> forbids tools. With <code>any</code> or <code>tool</code> the reply starts with the tool call, so no explanatory prose comes first."],
+claude:["Claude","Reads the document and fills in the arguments. Forced tool use does not make the <i>values</i> true. A value it cannot find still has to go somewhere, which is why schema design (below) matters."],
+block:["tool_use block","Arrives with <code>stop_reason: \"tool_use\"</code>. The record is in <code>input</code>. Check <code>stop_reason</code> too: <code>max_tokens</code> can cut the output short and <code>refusal</code> can replace it."],
+valid:["Your validator","Parses and, if needed, checks the schema again, then checks meaning: does the vendor appear in the text, do line items sum to the total? Failures go to the retry loop (next section)."]};
+document.querySelectorAll("#m4-flow [data-click]").forEach(function(g){g.addEventListener("click",function(){var d=D[g.getAttribute("data-click")];document.getElementById("m4-flow-info").innerHTML="<b>"+d[0]+"</b><p>"+d[1]+"</p>";});});})();</script>
+
+<h3>The four tool_choice settings</h3>
+<div class="widget"><div class="wt">&#127899; Which tool_choice?</div>
+<p class="sub" style="margin-top:0">Pick the setting that fits each situation.</p>
+<div id="m4t-q" class="m4-card"></div><div id="m4t-b" class="row"></div><div id="m4t-w" class="why"></div>
+<div class="row" style="margin-top:8px;justify-content:space-between"><span class="pill" id="m4t-s">0 / 0</span><button class="btn" id="m4t-n" type="button">Next →</button></div></div>
+<script>(function(){
+var L=[
+["Every document must yield exactly one <code>record_invoice</code> record, never a chatty reply.","tool","A specific tool forces that exact tool: guaranteed structured output for one extraction type."],
+["A support agent has eight tools. Many turns need a lookup, others are just conversation.","auto","Claude decides per turn. Forcing a tool here would make it call something on “thanks, bye”."],
+["Inputs are invoices, receipts or contracts. Each has its own extraction tool, and you do not know the type in advance. You always want structured output.","any","<code>any</code> means “you must call one of the tools” without naming it, so Claude picks the right extractor and cannot reply in prose."],
+["After all tool results are in, you want a plain-language summary and no further tool calls.","none","<code>none</code> forbids tool calls for that request, even though tools are still defined (handy for a final summarising turn)."],
+["The first step of the workflow must always be <code>verify_customer</code>, then Claude continues freely.","tool","Force the specific tool on the first request, then return to <code>auto</code> for the rest. (For a hard rule, a code-level prerequisite check is stronger still.)"]];
+var O=["auto","any","tool","none"],i=-1,ok=0,n=0,done=false,q=document.getElementById("m4t-q"),b=document.getElementById("m4t-b"),w=document.getElementById("m4t-w"),s=document.getElementById("m4t-s");
+function go(){i=(i+1)%L.length;done=false;q.innerHTML=L[i][0];w.className="why";b.innerHTML="";O.forEach(function(o){var x=document.createElement("button");x.className="btn";x.type="button";x.textContent=o;x.onclick=function(){if(done)return;done=true;n++;if(o===L[i][1]){ok++;x.classList.add("on");}else{x.style.borderColor="var(--red)";x.style.color="var(--red)";}w.innerHTML="<b>"+L[i][1]+".</b> "+L[i][2];w.className="why show";s.textContent=ok+" / "+n;};b.appendChild(x);});}
+document.getElementById("m4t-n").onclick=go;go();})();</script>
+
+<div class="callout note"><b>What the current docs add (check your model’s page)</b>
+<p><b>Structured outputs</b> are now a first-class feature. Send a JSON Schema in <code>output_config.format</code> (<code>type: "json_schema"</code>) and the reply text is JSON that matches it, enforced by constrained decoding. For tools, set <code>strict: true</code> on a tool definition and its <code>input</code> is guaranteed to match <code>input_schema</code>. The two can be combined.</p>
+<p><b>Caveat 1:</b> on some of the newest models, forcing a tool with <code>any</code> or <code>tool</code> is rejected with a 400 error. The docs then point you to <code>strict: true</code> with <code>auto</code>, or to <code>output_config.format</code>. Manual extended thinking also blocks forced tool use. The exam still teaches the forced-tool pattern, so know it, and know the alternative.</p>
+<p><b>Caveat 2:</b> a guaranteed schema is still not guaranteed output. A <code>refusal</code> or <code>max_tokens</code> stop reason can leave you with output that does not match, so you check <code>stop_reason</code> before you parse. Enum values can come back with different capitalisation, so compare case-insensitively.</p>
+<p><b>Limits to remember:</b> no recursive schemas, no <code>minimum</code>/<code>maximum</code> or length constraints, and complexity caps (for example on optional parameters and union types). Rules the schema cannot express live in your validator.</p></div>
+
+<h3>Designing fields that do not force a lie</h3>
+<p>Here is the most examinable idea in this section. If a field is <b>required</b> and the document does not contain the value, the model must put <i>something</i> there. It will produce something plausible. Your database now holds a confident fabrication that no parser will ever flag.</p>
+<div class="grid3">
+  <div class="card b-red"><b class="c-red">Required, not nullable</b><p style="margin:.3em 0 0">Use only for values every document <i>must</i> contain. A missing one becomes an invented one.</p></div>
+  <div class="card b-amber"><b class="c-amber">Optional (may be absent)</b><p style="margin:.3em 0 0">Honest, but the shape varies and your code must cope with missing keys.</p></div>
+  <div class="card b-green"><b class="c-green">Required but nullable</b><p style="margin:.3em 0 0">Key always present; <code>null</code> means “not in the source”. Often the tidiest. In JSON Schema: <code>"type": ["string", "null"]</code>.</p></div>
+</div>
+
+<div class="widget"><div class="wt">&#128295; JSON-schema field designer</div>
+<p class="sub" style="margin-top:0">The source document has some fields and lacks others. Click a field to cycle its schema setting and see what a forced model <i>has to</i> return.</p>
+<div class="m4-src">INVOICE A-1042 · Northwind Supply · 14 March 2025<br>3 × steel bracket @ 12.50 = 37.50 · Total 37.50 · Terms: Net 30</div>
+<div id="m4s-rows" style="margin-top:8px"></div>
+<div class="row" style="margin:8px 0"><button class="btn" id="m4s-all" type="button">Preset: everything required</button><button class="btn" id="m4s-good" type="button">Preset: honest schema</button></div>
+<div class="out" id="m4s-json"></div>
+<div class="pill m4-block" id="m4s-risk"></div></div>
+<script>(function(){
+var F=[
+ {k:"invoice_number",has:true,val:'"A-1042"'},
+ {k:"vendor",has:true,val:'"Northwind Supply"'},
+ {k:"invoice_date",has:true,val:'"2025-03-14"'},
+ {k:"total",has:true,val:"37.5"},
+ {k:"po_number",has:false,guess:'"PO-1042"'},
+ {k:"currency",has:false,guess:'"USD"'},
+ {k:"tax_id",has:false,guess:'"TBD-000000"'}];
+var MODE=["required","optional","required + nullable"];
+var CAT=["closed enum","enum + “other”","enum + “other” + detail field"];
+var st={},cat=0;F.forEach(function(f){st[f.k]=0;});
+var rows=document.getElementById("m4s-rows");
+F.forEach(function(f){var d=document.createElement("div");d.className="m4-frow";d.innerHTML='<div><code>'+f.k+'</code><small>'+(f.has?'present in the source':'<b>absent from the source</b>')+'</small></div>';
+ var b=document.createElement("button");b.className="btn";b.type="button";b.id="m4s-b-"+f.k;b.onclick=function(){st[f.k]=(st[f.k]+1)%3;draw();};d.appendChild(b);rows.appendChild(d);});
+var cd=document.createElement("div");cd.className="m4-frow";cd.innerHTML='<div><code>category</code><small>enum is office | software | travel; the real category is “hardware”</small></div>';
+var cb=document.createElement("button");cb.className="btn";cb.type="button";cb.id="m4s-b-cat";cb.onclick=function(){cat=(cat+1)%3;draw();};cd.appendChild(cb);rows.appendChild(cd);
+function draw(){var inv=0,lines=[];
+ F.forEach(function(f){var b=document.getElementById("m4s-b-"+f.k);b.textContent=MODE[st[f.k]];
+  if(f.has){lines.push('  "'+f.k+'": '+f.val+',');}
+  else if(st[f.k]===0){inv++;lines.push('  "'+f.k+'": <span class="bad">'+f.guess+'</span>,  <span class="bad">// invented</span>');}
+  else if(st[f.k]===1){lines.push('  <span class="ok">// '+f.k+' omitted</span>');}
+  else{lines.push('  "'+f.k+'": <span class="ok">null</span>,');}});
+ document.getElementById("m4s-b-cat").textContent=CAT[cat];
+ if(cat===0){inv++;lines.push('  "category": <span class="bad">"office"</span>  <span class="bad">// forced misfit</span>');}
+ else if(cat===1){lines.push('  "category": <span class="ok">"other"</span>');}
+ else{lines.push('  "category": <span class="ok">"other"</span>,');lines.push('  "category_detail": <span class="ok">"steel brackets (hardware)"</span>');}
+ document.getElementById("m4s-json").innerHTML="{\n"+lines.join("\n")+"\n}";
+ var p=document.getElementById("m4s-risk");p.innerHTML=inv?("Fabrication risk: <b>"+inv+"</b> field(s) the model must invent or force-fit. Valid JSON, wrong data."):"Fabrication risk: <b>0</b>. Every value is either true to the source or honestly empty.";}
+document.getElementById("m4s-all").onclick=function(){F.forEach(function(f){st[f.k]=0;});cat=0;draw();};
+document.getElementById("m4s-good").onclick=function(){F.forEach(function(f){st[f.k]=2;});cat=2;draw();};
+draw();})();</script>
+<style>#m4s-json{white-space:pre-wrap}</style>
+
+<div class="callout story"><b>Story · the brief with six cases that did not exist</b>
+<p>In 2023, in the US case <i>Mata v. Avianca</i>, lawyers filed a legal brief that cited court decisions produced by a chatbot. Several of those cases did not exist. The airline’s lawyers could not find them, and the court looked into it. In June 2023 the judge sanctioned the lawyers and their firm, fining them a total of $5,000. The citations looked perfect: names, courts, dates, quotes.</p>
+<p><b>What it teaches for this objective:</b> a plausible-looking value is not a verified one, and a model that must answer will answer. Give your pipeline an honest way to say “not found” (nullable fields), and check claims against the real source before anyone relies on them (next section).</p></div>
+
+<h3>Enums: closed lists need a way out</h3>
+<p>Use an <code>enum</code> when your downstream code switches on the value. But a closed list forces misclassification the first time reality shows up with something new. Two fixes, often together: add <code>"other"</code> (or <code>"unclear"</code>), and add a free-text <code>category_detail</code> field that is filled when the value is <code>other</code>. Later you read the details, and promote a frequent “other” into a real enum value.</p>
+<p>The same reasoning applies to formats: put the expected format in the field <code>description</code> (“ISO 8601 date, YYYY-MM-DD”) and normalise in code.</p>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> “Every output parses, but 6% have the wrong vendor.” A stricter <i>schema</i> will not fix this: the schema already passes. The fix is a <b>semantic validator</b> and a retry (next section). Do not reach for a bigger enum.</p>
+<p><b>2.</b> Forced tool use or <code>strict</code> guarantees <b>syntax</b> (shape and types), never <b>semantics</b> (truth).</p>
+<p><b>3.</b> <code>tool_choice: "auto"</code> is the default and may return plain text. For guaranteed structured output you need <code>any</code> or a specific tool (or strict / <code>output_config.format</code>).</p>
+<p><b>4.</b> “Make every field required so nothing is missing.” That is how fabricated values get in. Required only for what every document truly has.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A receipt has no tax number. The schema marks tax_id required, non-nullable, and records now contain made-up tax numbers. Best fix?","opts":["Retry until the tax number is found","Make tax_id nullable (or optional) so it can be empty","Lower the temperature","Add a prompt line saying never to guess"],"a":1,"why":"The schema forces a value that does not exist. Giving the field an honest empty state removes the pressure. Retrying cannot find information that is not in the document, and a prompt line is weaker than a schema change."},
+{"q":"You must always get one of your three extraction tools and never prose, but the document type varies. Which tool_choice?","opts":["auto","any","none","A specific tool name"],"a":1,"why":"any forces some tool without naming which, so Claude can pick the right extractor. A specific name would force the wrong one for some documents; auto may reply in prose."},
+{"q":"Which does forced tool use or strict mode guarantee?","opts":["The extracted values match the document","The output has the schema’s shape and types","The model never refuses","No validation code is needed"],"a":1,"why":"They constrain structure. Meaning is still your job, and stop reasons such as refusal or max_tokens can still leave output that does not fit."}]'></div>
+
+<!-- ============================ 4. VALIDATION AND RETRY ============================ -->
+<h2 id="retry" data-toc="Validation and retry"><span class="num">4</span>Validation and retry: syntax, meaning, and what retries cannot fix</h2>
+<p class="sub">Objective 4.4 · Anthropic docs: structured outputs, handling tool calls · Scenario S6</p>
+
+<p>Your extraction pipeline now returns JSON that always parses. A spot check still finds an invoice where the total does not match the line items. Nothing is “invalid”. The JSON is perfectly shaped. It is just <b>wrong</b>.</p>
+<p>That gap is the whole objective: <b>syntactic validity</b> (does it have the right shape?) is not <b>semantic validity</b> (does it mean the right thing?). Different checks, different tools.</p>
+
+<div class="tw"><table class="t"><tr><th>Layer</th><th>Question</th><th>Examples</th><th>Who enforces</th></tr>
+<tr><td><b>Syntactic</b></td><td>Is it well-formed and the right shape?</td><td>Parses as JSON; required keys present; types correct; enum value allowed</td><td>Schema, forced tool, strict mode, parser</td></tr>
+<tr><td><b>Semantic</b></td><td>Do the values match the source and each other?</td><td>Line items sum to the total; vendor name appears in the text; due date is after the invoice date; currency matches the symbol</td><td>Your validation code</td></tr>
+<tr><td><b>Business rule</b></td><td>Is it acceptable for this workflow?</td><td>Amount below the auto-approve limit; vendor is on the approved list</td><td>Your code or a human</td></tr></table></div>
+
+<figure class="svgbox"><svg viewBox="0 0 760 250" role="img" aria-label="Validate and retry loop with a cap and a human review exit">
+  <defs><marker id="ar-m4-2" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <rect x="14" y="80" width="130" height="70" rx="12" class="sv-purple"/><text x="79" y="110" text-anchor="middle" class="md b">Extract</text><text x="79" y="128" text-anchor="middle" class="sm m">model call</text>
+  <line class="ln" x1="146" y1="115" x2="188" y2="115" marker-end="url(#ar-m4-2)"/>
+  <rect x="190" y="80" width="150" height="70" rx="12" class="sv-amber"/><text x="265" y="110" text-anchor="middle" class="md b">Validate</text><text x="265" y="128" text-anchor="middle" class="sm m">syntax + meaning</text>
+  <line class="ln" x1="342" y1="100" x2="428" y2="60" marker-end="url(#ar-m4-2)"/><text x="372" y="72" class="sm b t-green">valid</text>
+  <rect x="430" y="30" width="150" height="56" rx="12" class="sv-green"/><text x="505" y="55" text-anchor="middle" class="md b">Store it</text><text x="505" y="72" text-anchor="middle" class="sm m">(flag if nullable)</text>
+  <line class="ln" x1="342" y1="132" x2="428" y2="172" marker-end="url(#ar-m4-2)"/><text x="360" y="168" class="sm b t-red">errors</text>
+  <rect x="430" y="146" width="190" height="60" rx="12" class="sv-red"/><text x="525" y="170" text-anchor="middle" class="md b">Retry with feedback</text><text x="525" y="188" text-anchor="middle" class="sm m">document + last output + exact errors</text>
+  <path class="ln dash" d="M430 176 L79 176 L79 152" marker-end="url(#ar-m4-2)"/><text x="190" y="194" class="sm m">at most 2 or 3 times</text>
+  <path class="ln dash" d="M622 176 L690 176 L690 203" marker-end="url(#ar-m4-2)"/>
+  <rect x="610" y="206" width="140" height="38" rx="10" class="sv-blue"/><text x="680" y="230" text-anchor="middle" class="md b">Human review queue</text>
+  <text x="664" y="170" class="sm b m">cap hit</text>
+</svg><figcaption class="cap">The loop is bounded, the feedback is specific, and there is a way out for cases a retry cannot fix.</figcaption></figure>
+
+<h3>A good retry tells the model exactly what was wrong</h3>
+<p>A retry that just says “that was invalid, try again” wastes a call. A retry that carries the original document, the previous output and <b>the specific failed rule</b> lets the model correct only what is broken:</p>
+<div class="out">The total (40.50) does not equal the sum of line_items (36.00).
+Re-read the document. A line item may be missing. Return the
+corrected record. Change only what the error requires.</div>
+<p>Two ways to wire this up: start a fresh request that includes the original input, the failed record and the errors, or, if you are in a tool loop, answer the <code>tool_use</code> block with a <code>tool_result</code> that has <code>is_error: true</code> and the message. Either way, <b>cap the retries</b> (two or three is typical). The docs say the same for tool loops: limit how many retries your loop allows.</p>
+
+<div class="widget"><div class="wt">&#128260; Validate-and-retry simulator</div>
+<p class="sub" style="margin-top:0">Pick a scenario, then press <b>Run next step</b> and watch the loop. The cap is 2 retries (3 attempts in total).</p>
+<div class="row" style="margin-bottom:8px"><button class="btn on" id="m4r-sA" type="button">A · totals mismatch</button><button class="btn" id="m4r-sB" type="button">B · info missing</button><button class="btn" id="m4r-sC" type="button">C · cut off</button></div>
+<div class="m4-src" id="m4r-src"></div>
+<div class="row" style="margin:8px 0"><button class="btn pri" id="m4r-next" type="button">Run next step →</button><button class="btn" id="m4r-reset" type="button">Reset</button><button class="btn" id="m4r-null" type="button">Scenario B: po_number nullable OFF</button></div>
+<div class="m4-tl" id="m4r-log"></div>
+<div class="pill m4-block" id="m4r-sum"></div></div>
+<script>(function(){
+var sc="A",nullable=false,step=0,done=false,logEl=document.getElementById("m4r-log"),sum=document.getElementById("m4r-sum"),src=document.getElementById("m4r-src");
+function money(x){return x.toFixed(2);}
+function total(l){var t=0;l.forEach(function(r){t+=r[1]*r[2];});return t;}
+var A0=[["Widget",2,18.00]],A1=[["Widget",2,18.00],["Cable",1,4.50]],STATED=40.50;
+var SRC={A:"Widget × 2 @ 18.00 · Cable × 1 @ 4.50 · Total due 40.50",B:"INVOICE A-1042 · Northwind Supply · Total 37.50 (no purchase-order number anywhere)",C:"A 60-line purchase order, long enough that the reply will not fit under max_tokens."};
+function add(cls,html){var d=document.createElement("div");d.className=cls;d.innerHTML=html;logEl.appendChild(d);}
+function reset(){step=0;done=false;logEl.innerHTML="";sum.innerHTML="Press <b>Run next step</b>.";src.innerHTML=SRC[sc];
+ ["A","B","C"].forEach(function(k){document.getElementById("m4r-s"+k).classList.toggle("on",k===sc);});
+ var nb=document.getElementById("m4r-null");nb.textContent="Scenario B: po_number nullable "+(nullable?"ON":"OFF");nb.classList.toggle("on",nullable);}
+function run(){if(done)return;step++;
+ if(sc==="A"){
+  if(step===1){add("a","<b>Attempt 1</b> · model returns 1 line item: Widget 2 × 18.00, total 40.50");
+   add("x","<b>Validate</b> · syntax OK · <b>meaning fails</b>: line items sum to "+money(total(A0))+" but total is "+money(STATED)+". A line may be missing.");}
+  else{add("b","<b>Retry 1</b> · sends document + previous record + that exact error");
+   add("a","Model returns 2 line items: sum = "+money(total(A1)));
+   add("g","<b>Validate</b> · "+money(total(A1))+" = "+money(STATED)+" · accepted");done=true;sum.innerHTML="<b>Accepted after 1 retry.</b> A specific error fixed a fixable mistake.";}}
+ else if(sc==="B"){
+  if(!nullable){
+   var guess=["PO-1042","PO-A1042","PO-0001"];
+   if(step<=3){add("a","<b>"+(step===1?"Attempt 1":"Retry "+(step-1))+"</b> · model returns po_number: <b>"+guess[step-1]+"</b> (required field, so it must write something)");
+    add("x","<b>Validate</b> · semantic check: “"+guess[step-1]+"” does not appear in the source text. Rejected.");
+    if(step===3){add("x","<b>Cap reached</b> (2 retries). Stop and route to human review with all three attempts attached.");done=true;sum.innerHTML="<b>Failed after 3 attempts.</b> The information is not in the document. No retry can find it.";}}}
+  else{add("a","<b>Attempt 1</b> · model returns po_number: <b>null</b>");
+   add("g","<b>Validate</b> · null is allowed; nothing to cross-check. Accepted and flagged <code>po_missing</code>.");done=true;sum.innerHTML="<b>Accepted on the first attempt.</b> An honest empty value beats three invented ones.";}}
+ else{
+  if(step===1){add("a","<b>Attempt 1</b> · <code>stop_reason: \"max_tokens\"</code>. The JSON is cut off mid-line: <code>{\"po\":\"A-17\",\"lines\":[{\"sku\":\"WD-</code>");
+   add("x","<b>Validate</b> · parse error. Note: even strict mode cannot promise a complete document when output was truncated.");}
+  else{add("b","<b>Retry 1</b> · same request, but a higher <code>max_tokens</code> (the cause was the limit, not the model)");
+   add("g","<b>Validate</b> · parses, schema OK, semantic checks pass · accepted");done=true;sum.innerHTML="<b>Accepted after 1 retry.</b> Read the stop_reason: this fix was a parameter, not a better prompt.";}}
+ if(!done)sum.innerHTML="Attempt "+Math.min(step,3)+" of 3 used. Press Run next step.";}
+["A","B","C"].forEach(function(k){document.getElementById("m4r-s"+k).onclick=function(){sc=k;reset();};});
+document.getElementById("m4r-next").onclick=run;document.getElementById("m4r-reset").onclick=reset;
+document.getElementById("m4r-null").onclick=function(){nullable=!nullable;sc="B";reset();};
+reset();})();</script>
+
+<h3>What retries cannot fix</h3>
+<ul>
+<li><b>Information that is not in the source.</b> Scenario B. Asking again pressures the model to invent. The right design is a nullable field plus a flag, and a human queue.</li>
+<li><b>A source that contradicts itself.</b> If the stated total disagrees with the line items <i>on the page</i>, no extraction can satisfy both. Extract both (<code>stated_total</code> and <code>calculated_total</code>) with a <code>conflict_detected</code> boolean and let a person decide.</li>
+<li><b>A rule the model does not know.</b> If the failure is “our policy says X”, put the policy in context. Retrying with the same blind spot repeats the mistake.</li>
+<li><b>Truncation.</b> Retrying with the same <code>max_tokens</code> repeats the cut.</li>
+</ul>
+<p>A tidy rule of thumb: <b>retry the fixable, route the missing.</b> Format and arithmetic mistakes are fixable. Absence and ambiguity are not.</p>
+
+<div class="callout story"><b>Story · a perfectly typed number that destroyed a spacecraft</b>
+<p>In 1999 NASA’s Mars Climate Orbiter was lost on arrival at Mars. The investigation found a units mismatch: thruster data produced by ground software was in imperial units (pound-force seconds), while the navigation software expected metric (newton-seconds). Every number was a valid number in the right format. The trajectory was wrong by a factor of roughly 4.45.</p>
+<p><b>What it teaches for this objective:</b> type-correct is not meaning-correct. Name units into fields (<code>amount_cents</code>, <code>weight_kg</code>), cross-check values against each other and against the source, and do not mistake a clean parse for a correct answer.</p></div>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> Schema valid ≠ values correct. “Add a stricter schema” is the tempting wrong answer when the symptom is a wrong value that is well-formed.</p>
+<p><b>2.</b> “Retry until it works” without a cap or without the specific error is an anti-pattern. Uncapped loops burn money; blind retries do not tell the model what to change.</p>
+<p><b>3.</b> If the symptom is “it keeps inventing the same missing field”, the fix is the schema (nullable) and routing, not more retries.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A record parses and passes the schema, but its line items do not add up to the total. Which check catches this?","opts":["A semantic validator in your code","A stricter JSON schema","A lower temperature","A longer system prompt"],"a":0,"why":"This is a meaning error. Only a rule that sums the lines and compares can find it deterministically. The schema already passes."},
+{"q":"What belongs in the retry message?","opts":["Just ‘try again’","The original document, the previous output and the specific validation errors","Only the previous output","A request for a bigger model"],"a":1,"why":"The model needs the source, what it produced, and exactly which rule failed. A bare ‘try again’ gives it nothing to correct."},
+{"q":"Select TWO situations where retrying with feedback will NOT help.","opts":["The PO number is not in the document","A line item was skipped and the totals disagree","The document’s own total contradicts its line items","The model returned a date in the wrong format"],"a":[0,2],"why":"Absent information and a self-contradictory source cannot be fixed by the model. Skipped lines and date formats are fixable with a specific error message."}]'></div>
+
+<!-- ============================ 5. BATCH AND CACHING ============================ -->
+<h2 id="batch" data-toc="Batch and caching"><span class="num">5</span>Batch processing: cheap, slow-but-steady, and not for blocking work</h2>
+<p class="sub">Objective 4.5 · Anthropic docs: Message Batches, prompt caching · Scenarios S5 and S6</p>
+
+<p>You have 200,000 archived contracts to extract. Nobody is waiting at a screen. Paying full price for instant answers you will not read until tomorrow is waste. The <b>Message Batches API</b> is built for exactly this: you submit many Messages requests in one go, they are processed <b>asynchronously</b>, and you collect the results later at <b>50% of the standard price</b>.</p>
+
+<figure class="svgbox"><svg viewBox="0 0 760 270" id="m4-bat" role="img" aria-label="Message Batches lifecycle: create, in progress, ended, results">
+  <defs><marker id="ar-m4-3" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <g data-click="create"><rect x="12" y="50" width="150" height="100" rx="12" class="sv-blue"/><text x="87" y="78" text-anchor="middle" class="md b">1 · Create</text><text x="87" y="98" text-anchor="middle" class="sm">requests: [ ... ]</text><text x="87" y="114" text-anchor="middle" class="sm">each with a custom_id</text><text x="87" y="130" text-anchor="middle" class="sm">and normal params</text></g>
+  <line class="ln" x1="164" y1="100" x2="204" y2="100" marker-end="url(#ar-m4-3)"/>
+  <g data-click="prog"><rect x="206" y="50" width="160" height="100" rx="12" class="sv-amber"/><text x="286" y="78" text-anchor="middle" class="md b">2 · in_progress</text><text x="286" y="98" text-anchor="middle" class="sm">processed independently</text><text x="286" y="114" text-anchor="middle" class="sm">most finish within 1 hour</text><text x="286" y="130" text-anchor="middle" class="sm">expires after 24 hours</text></g>
+  <line class="ln" x1="368" y1="100" x2="408" y2="100" marker-end="url(#ar-m4-3)"/>
+  <g data-click="ended"><rect x="410" y="50" width="140" height="100" rx="12" class="sv-green"/><text x="480" y="78" text-anchor="middle" class="md b">3 · ended</text><text x="480" y="98" text-anchor="middle" class="sm">poll processing_status</text><text x="480" y="114" text-anchor="middle" class="sm">request_counts show</text><text x="480" y="130" text-anchor="middle" class="sm">each outcome</text></g>
+  <line class="ln" x1="552" y1="100" x2="592" y2="100" marker-end="url(#ar-m4-3)"/>
+  <g data-click="results"><rect x="594" y="50" width="152" height="100" rx="12" class="sv-teal"/><text x="670" y="78" text-anchor="middle" class="md b">4 · results</text><text x="670" y="98" text-anchor="middle" class="sm">JSONL file, any order</text><text x="670" y="114" text-anchor="middle" class="sm">match on custom_id</text><text x="670" y="130" text-anchor="middle" class="sm">kept 29 days</text></g>
+  <g data-click="types"><rect x="206" y="180" width="540" height="64" rx="12" class="sv-card"/><text x="226" y="204" class="md b">Per-request result types</text><text x="226" y="224" class="sm">succeeded  ·  errored  ·  canceled  ·  expired   (only succeeded is billed)</text></g>
+</svg><figcaption class="cap">Click each stage.</figcaption></figure>
+<div id="m4-bat-info" class="callout note"><b>Click a stage</b><p>Tap any box for the detail the exam cares about.</p></div>
+<script>(function(){
+var D={create:["Create","One call with a <code>requests</code> list. Each entry has a unique <code>custom_id</code> (1 to 64 characters: letters, digits, hyphen, underscore) and <code>params</code>, which are the ordinary Messages parameters. A batch holds up to 100,000 requests or 256 MB, whichever comes first."],
+prog:["in_progress","Each request is handled <b>independently</b> and asynchronously. Most batches finish within an hour but there is no latency guarantee: results are ready when the batch ends, or at 24 hours, and anything not processed by then is marked <code>expired</code>."],
+ended:["ended","You poll the batch (<code>processing_status</code> goes from <code>in_progress</code> to <code>ended</code>). <code>request_counts</code> tells you how many succeeded, errored, were canceled or expired. You can also cancel a batch in progress."],
+results:["results","Download the <code>results_url</code> as <b>JSONL</b>, one result per line. <b>Order is not guaranteed</b> to match your input. Always join on <code>custom_id</code>. Results stay downloadable for 29 days."],
+types:["Result types","<code>succeeded</code> carries the message. <code>errored</code>, <code>canceled</code> and <code>expired</code> are not billed. Collect the failed custom_ids and resubmit just those in a new batch. That is why meaningful, traceable ids matter (for example <code>contract-00417</code>, not <code>1</code>)."]};
+document.querySelectorAll("#m4-bat [data-click]").forEach(function(g){g.addEventListener("click",function(){var d=D[g.getAttribute("data-click")];document.getElementById("m4-bat-info").innerHTML="<b>"+d[0]+"</b><p>"+d[1]+"</p>";});});})();</script>
+
+<h3>Batch or real-time? Ask who is waiting</h3>
+<div class="grid2">
+  <div class="card b-green"><b class="c-green">Batch fits when</b>
+    <ul style="margin-bottom:0"><li>No person or system blocks on the answer.</li><li>The deadline is hours, not seconds.</li><li>The volume is large and the requests are independent.</li><li>Examples: back-catalogue extraction, overnight evaluation runs, weekly bulk classification, nightly code-quality reports.</li></ul></div>
+  <div class="card b-red"><b class="c-red">Batch does not fit when</b>
+    <ul style="margin-bottom:0"><li>A developer waits on it (a merge-blocking CI check).</li><li>A user is in a live chat.</li><li>The task is a <b>multi-turn tool loop</b>: each batch request is one independent call, so nothing can hand a tool result back in the middle of it.</li><li>You need a latency guarantee tighter than the 24-hour window.</li></ul></div>
+</div>
+
+<div class="widget"><div class="wt">&#9878; Batch or real-time?</div>
+<p class="sub" style="margin-top:0">Eight jobs. Decide for each.</p>
+<div id="m4b-q" class="m4-card"></div><div id="m4b-b" class="row"></div><div id="m4b-w" class="why"></div>
+<div class="row" style="margin-top:8px;justify-content:space-between"><span class="pill" id="m4b-s">0 / 0</span><button class="btn" id="m4b-n" type="button">Next →</button></div></div>
+<script>(function(){
+var L=[
+["Classify 200,000 archived support tickets for a quarterly report due next week.","Batch","Nobody waits, the volume is large and each ticket is independent: the ideal batch job."],
+["A merge-blocking CI check that reviews each pull request while the developer waits.","Real-time","A person is blocked, so the 24-hour window is unacceptable. Use a normal request."],
+["Re-run 5,000 evaluation prompts after changing the system prompt, and compare tomorrow.","Batch","Offline evaluation at scale is the textbook batch use, at half price."],
+["A customer-support agent that looks up an order, checks a policy and issues a refund over several tool calls.","Real-time","Multi-turn tool loop with a customer waiting. A batch request cannot take tool results mid-request."],
+["Extract fields from 40,000 contracts overnight so analysts can query them at 9am.","Batch","A deadline in hours, no one blocked, big volume: batch."],
+["A user uploads one receipt and expects the form to fill in within a couple of seconds.","Real-time","A live interaction: latency matters more than a 50% discount."],
+["Generate alt-text for 60,000 product images in a catalogue refresh next month.","Batch","Large, independent, deadline far away."],
+["An interactive code assistant that streams its reply as the developer types.","Real-time","Streaming and interactivity are not available in batch."]];
+var O=["Batch","Real-time"],i=-1,ok=0,n=0,done=false,q=document.getElementById("m4b-q"),b=document.getElementById("m4b-b"),w=document.getElementById("m4b-w"),s=document.getElementById("m4b-s");
+function go(){i=(i+1)%L.length;done=false;q.textContent=L[i][0];w.className="why";b.innerHTML="";O.forEach(function(o){var x=document.createElement("button");x.className="btn";x.type="button";x.textContent=o;x.onclick=function(){if(done)return;done=true;n++;if(o===L[i][1]){ok++;x.classList.add("on");}else{x.style.borderColor="var(--red)";x.style.color="var(--red)";}w.innerHTML="<b>"+L[i][1]+".</b> "+L[i][2];w.className="why show";s.textContent=ok+" / "+n;};b.appendChild(x);});}
+document.getElementById("m4b-n").onclick=go;go();})();</script>
+
+<div class="callout note"><b>A mixed design is normal</b>
+<p>In Claude Code in CI (S5) the <i>blocking</i> pull-request review is real-time, while a heavy nightly scan of the whole repository can be a batch. Match each job to who is waiting, not one API to the whole system.</p></div>
+
+<h3>Prompt caching, at a mention</h3>
+<p>Many requests start with the same long prefix: instructions, your few-shot examples, the schema. <b>Prompt caching</b> lets the API reuse that processed prefix instead of reading it again. You opt in with <code>cache_control</code>. The prefix is everything up to the breakpoint, in the order <b>tools, then system, then messages</b>, so put the <b>stable</b> content first and the changing document last.</p>
+<ul>
+<li><b>Lifetime:</b> 5 minutes by default, refreshed each time the entry is used; a 1-hour option costs more to write.</li>
+<li><b>Price:</b> writing the cache costs more than normal input (1.25× for the 5-minute entry, 2× for the 1-hour one); reading from it costs a small fraction, typically 0.1× the base input price. A few newer models have a different read price, so check the pricing page.</li>
+<li><b>Invalidation:</b> change the tools or the system prompt and the cache is invalid. Changing <code>tool_choice</code> or the output-format setting also invalidates cached message content.</li>
+<li><b>Minimum length:</b> short prompts are not cached at all. The <code>usage</code> fields <code>cache_creation_input_tokens</code> and <code>cache_read_input_tokens</code> tell you what happened.</li>
+<li><b>With batches:</b> the discounts stack, but hits are best-effort because requests run concurrently. Identical <code>cache_control</code> blocks in every request and the 1-hour lifetime help.</li>
+</ul>
+
+<div class="widget"><div class="wt">&#128176; Batch + caching cost calculator</div>
+<p class="sub" style="margin-top:0">Illustrative prices (dollars per million tokens, <i>not a quote</i>: check the current pricing page). Caching is idealised: one cache write, then every other request reads the shared prefix at 0.1×. Real batches get best-effort hits.</p>
+<div class="row" style="margin-bottom:6px"><button class="btn" id="m4p-1" type="button">$1 in / $5 out</button><button class="btn on" id="m4p-3" type="button">$3 in / $15 out</button><button class="btn" id="m4p-5" type="button">$5 in / $25 out</button></div>
+<label style="display:block;font-size:.9rem">Requests: <b id="m4p-nv"></b></label><input type="range" id="m4p-n" min="1000" max="200000" step="1000" value="10000">
+<label style="display:block;font-size:.9rem;margin-top:6px">Input tokens per request: <b id="m4p-iv"></b></label><input type="range" id="m4p-i" min="500" max="20000" step="500" value="3000">
+<label style="display:block;font-size:.9rem;margin-top:6px">Of which a shared, cacheable prefix: <b id="m4p-pv"></b></label><input type="range" id="m4p-p" min="0" max="20000" step="500" value="2500">
+<label style="display:block;font-size:.9rem;margin-top:6px">Output tokens per request: <b id="m4p-ov"></b></label><input type="range" id="m4p-o" min="50" max="2000" step="50" value="400">
+<div id="m4p-tab" style="margin-top:10px"></div></div>
+<script>(function(){
+var pi=3,po=15;
+var N=document.getElementById("m4p-n"),I=document.getElementById("m4p-i"),P=document.getElementById("m4p-p"),O=document.getElementById("m4p-o");
+function f(x){return "$"+x.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
+function cost(n,inp,pre,out,cache,batch){var c;
+ if(cache){c=(n*(inp-pre)*pi+pre*pi*1.25+(n-1)*pre*pi*0.1)/1e6;}else{c=n*inp*pi/1e6;}
+ c+=n*out*po/1e6;return batch?c*0.5:c;}
+function draw(){var n=+N.value,inp=+I.value,pre=Math.min(+P.value,inp),out=+O.value;
+ document.getElementById("m4p-nv").textContent=n.toLocaleString("en-US");document.getElementById("m4p-iv").textContent=inp.toLocaleString("en-US");
+ document.getElementById("m4p-pv").textContent=pre.toLocaleString("en-US")+(+P.value>inp?" (capped at the input size)":"");document.getElementById("m4p-ov").textContent=out.toLocaleString("en-US");
+ var rows=[["Standard, no caching",cost(n,inp,pre,out,false,false)],["Caching only",cost(n,inp,pre,out,true,false)],["Batch only",cost(n,inp,pre,out,false,true)],["Batch + caching",cost(n,inp,pre,out,true,true)]];
+ var base=rows[0][1],html="";
+ rows.forEach(function(r){var pct=base?Math.round(100*r[1]/base):0;html+='<div style="margin:6px 0"><div style="display:flex;justify-content:space-between;gap:8px;font-size:.9rem"><span>'+r[0]+'</span><span><b>'+f(r[1])+'</b> · '+pct+'% of standard</span></div><div class="m4-meter"><i style="width:'+pct+'%"></i></div></div>';});
+ document.getElementById("m4p-tab").innerHTML=html;}
+function setP(a,b,id){pi=a;po=b;["1","3","5"].forEach(function(k){document.getElementById("m4p-"+k).classList.toggle("on",k===id);});draw();}
+document.getElementById("m4p-1").onclick=function(){setP(1,5,"1");};document.getElementById("m4p-3").onclick=function(){setP(3,15,"3");};document.getElementById("m4p-5").onclick=function(){setP(5,25,"5");};
+[N,I,P,O].forEach(function(e){e.oninput=draw;});draw();})();</script>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> A batch is <b>asynchronous</b> with no tight latency promise: unsuitable for anything a person or a blocking pipeline step waits on, however much cheaper it is.</p>
+<p><b>2.</b> Batch results come back <b>in any order</b>. The join key is <code>custom_id</code>, never the position in the file.</p>
+<p><b>3.</b> Batch saves about half; caching reads cost about a tenth of normal input. They are different levers and they stack. Do not confuse them.</p>
+<p><b>4.</b> Part of a batch failing is normal. Resubmit only the failed custom_ids; do not rerun the whole thing.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A CI step must finish before a developer can merge. A teammate suggests the Batch API to save half the cost. Your answer?","opts":["Yes, the discount is the same either way","No, batch has no latency guarantee and a developer is blocked; use real-time","Yes, but only with caching","No, batch cannot process code"],"a":1,"why":"Batches finish within 24 hours and usually sooner, but nothing is promised in seconds. A blocked person needs a real-time call."},
+{"q":"A batch finishes. Result lines are not in the order you submitted. How do you match them?","opts":["Sort by model response length","Use the custom_id on each result","Assume the order is correct","Resubmit with one request per batch"],"a":1,"why":"Each result carries the custom_id you chose. Order is explicitly not guaranteed."},
+{"q":"Select TWO true statements about the Message Batches API.","opts":["It is priced at 50% of standard rates","Results can be streamed token by token as they are generated","Requests that expired or errored are not billed","A request can receive tool results from your code in the middle of a call"],"a":[0,2],"why":"The discount is 50%, and only succeeded requests are billed. There is no streaming, and a request is a single independent call, so there is no mid-request tool loop."}]'></div>
+
+<!-- ============================ 6. MULTI-PASS ============================ -->
+<h2 id="multipass" data-toc="Multi-pass review"><span class="num">6</span>Multi-pass and multi-reviewer designs</h2>
+<p class="sub">Objective 4.6 · Anthropic prompting guidance and agent-pattern posts · Scenarios S5 and S3</p>
+
+<p>A pull request touches 14 files. You paste the whole diff into one prompt. The result: sharp comments on the first few files, vague ones on the last few, a contradiction between two comments, and a missed bug where file A and file B disagree about an argument order. A single pass over a large input tends to spread attention thin, and it has no natural place to <i>compare</i> files.</p>
+
+<h3>Split by what each pass is good at</h3>
+<div class="grid2">
+  <div class="card b-blue"><b class="c-blue">Per-file (local) passes</b><ul style="margin-bottom:0"><li>One file (plus the context it needs) per call, same prompt and criteria each time.</li><li>Consistent depth on every file.</li><li>Runs in parallel, and each call is small.</li><li>Output: structured findings per file.</li></ul></div>
+  <div class="card b-purple"><b class="c-purple">Cross-file (integration) pass</b><ul style="margin-bottom:0"><li>Gets the per-file findings and the changed interfaces, not 14 full files.</li><li>Looks for mismatched signatures, inconsistent error handling, duplicated logic, data flow across modules.</li><li>This is where issues that no single file reveals show up.</li></ul></div>
+</div>
+
+<figure class="svgbox"><svg viewBox="0 0 760 310" id="m4-pipe" role="img" aria-label="Multi-pass review pipeline: per-file passes, cross-file pass, independent verifier, output">
+  <defs><marker id="ar-m4-4" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <g data-click="pr"><rect x="10" y="115" width="90" height="80" rx="12" class="sv-blue"/><text x="55" y="150" text-anchor="middle" class="md b">Pull</text><text x="55" y="168" text-anchor="middle" class="md b">request</text></g>
+  <line class="ln" x1="102" y1="135" x2="138" y2="66" marker-end="url(#ar-m4-4)"/><line class="ln" x1="102" y1="155" x2="138" y2="155" marker-end="url(#ar-m4-4)"/><line class="ln" x1="102" y1="175" x2="138" y2="244" marker-end="url(#ar-m4-4)"/>
+  <g data-click="local"><rect x="140" y="40" width="150" height="50" rx="10" class="sv-blue"/><text x="215" y="62" text-anchor="middle" class="md b">Pass: file A</text><text x="215" y="79" text-anchor="middle" class="sm m">criteria, local context</text>
+  <rect x="140" y="130" width="150" height="50" rx="10" class="sv-blue"/><text x="215" y="152" text-anchor="middle" class="md b">Pass: file B</text><text x="215" y="169" text-anchor="middle" class="sm m">criteria, local context</text>
+  <rect x="140" y="220" width="150" height="50" rx="10" class="sv-blue"/><text x="215" y="242" text-anchor="middle" class="md b">Pass: file C</text><text x="215" y="259" text-anchor="middle" class="sm m">criteria, local context</text></g>
+  <text x="215" y="296" text-anchor="middle" class="sm m">in parallel, same prompt</text>
+  <line class="ln" x1="292" y1="66" x2="328" y2="140" marker-end="url(#ar-m4-4)"/><line class="ln" x1="292" y1="155" x2="328" y2="155" marker-end="url(#ar-m4-4)"/><line class="ln" x1="292" y1="244" x2="328" y2="170" marker-end="url(#ar-m4-4)"/>
+  <g data-click="cross"><rect x="330" y="115" width="130" height="80" rx="12" class="sv-purple"/><text x="395" y="146" text-anchor="middle" class="md b">Cross-file</text><text x="395" y="164" text-anchor="middle" class="md b">pass</text><text x="395" y="182" text-anchor="middle" class="sm m">findings + interfaces</text></g>
+  <line class="ln" x1="462" y1="155" x2="498" y2="155" marker-end="url(#ar-m4-4)"/>
+  <g data-click="verify"><rect x="500" y="115" width="120" height="80" rx="12" class="sv-amber"/><text x="560" y="146" text-anchor="middle" class="md b">Independent</text><text x="560" y="164" text-anchor="middle" class="md b">verifier</text><text x="560" y="182" text-anchor="middle" class="sm m">tries to refute</text></g>
+  <line class="ln" x1="622" y1="155" x2="648" y2="155" marker-end="url(#ar-m4-4)"/>
+  <g data-click="out"><rect x="650" y="115" width="100" height="80" rx="12" class="sv-green"/><text x="700" y="146" text-anchor="middle" class="md b">Comments</text><text x="700" y="164" text-anchor="middle" class="md b">+ queue</text><text x="700" y="182" text-anchor="middle" class="sm m">by severity</text></g>
+</svg><figcaption class="cap">Click a stage. Each extra stage costs tokens and time, so add the verifier only when false positives justify it.</figcaption></figure>
+<div id="m4-pipe-info" class="callout note"><b>Click a stage</b><p>Tap any box to see what it does and why it is there.</p></div>
+<script>(function(){
+var D={pr:["Pull request","A large change. The pipeline splits it instead of sending one giant prompt."],
+local:["Per-file passes","Each call sees one file (and the few related lines it needs) with identical criteria. Depth is even, calls are small and parallel, and a failure in one file does not spoil the others. They return structured findings, not prose."],
+cross:["Cross-file pass","Receives the per-file findings and the changed signatures and contracts. Its job is relationships: a caller that no longer matches the callee, one module swallowing an error another one raises, copied logic that has drifted apart."],
+verify:["Independent verifier","A <b>fresh</b> instance with no memory of how findings were produced. For each finding it receives the code and the claim and tries to refute it. Survivors continue. This cuts false positives, at the cost of one more pass."],
+out:["Output","Post findings above a severity threshold as comments, send low-confidence or high-stakes ones to a person, and log the rest. In CI, a machine-readable format (JSON) lets the next step act on it."]};
+document.querySelectorAll("#m4-pipe [data-click]").forEach(function(g){g.addEventListener("click",function(){var d=D[g.getAttribute("data-click")];document.getElementById("m4-pipe-info").innerHTML="<b>"+d[0]+"</b><p>"+d[1]+"</p>";});});})();</script>
+
+<h3>Why the author should not review its own work</h3>
+<p>If the session that wrote the code also reviews it, the reasoning that produced the code is still in its context. Every shortcut it took looks justified because it remembers justifying it. A fresh instance with <b>only the artefact and the criteria</b> has no such investment. In CI that means a <b>separate invocation</b>, with its own prompt, for the review. Telling the same session to “now review critically” is weaker than a clean second reader.</p>
+
+<div class="callout story"><b>Story · why code inspection moved away from the author</b>
+<p>In 1976 Michael Fagan of IBM published a paper on <i>design and code inspections</i>: a structured review in which a small group, with defined roles and people other than the author, examines work against a checklist. His claim was that this found errors earlier and improved quality and productivity compared with leaving it to the author and testing.</p>
+<p><b>What it teaches for this objective:</b> independent readers with explicit criteria find what the author misses. The same logic is behind a fresh reviewer instance, and it is old advice, not an AI trick.</p></div>
+
+<h3>Confidence and sampling, modestly</h3>
+<ul>
+<li><b>Ask for a severity and a reason, not just a confidence score.</b> A model’s stated confidence is not calibrated. If you use it for routing (low confidence goes to a person), check it against a labelled sample first.</li>
+<li><b>Sampling:</b> run the same review several times and keep findings that recur. A finding that shows up in one run in five is suspect; a disagreement is a good trigger for human review. Cost multiplies by the number of runs, so reserve it for high-stakes changes (and consider batch for offline jobs).</li>
+<li><b>Measure it.</b> Keep a labelled set of past pull requests and track precision and recall per category. Without that you are tuning by feel.</li>
+</ul>
+
+<div class="widget"><div class="wt">&#128269; Which pass catches it?</div>
+<p class="sub" style="margin-top:0">Six problems. Pick the design element that fits best.</p>
+<div id="m4w-q" class="m4-card"></div><div id="m4w-b" class="row"></div><div id="m4w-w" class="why"></div>
+<div class="row" style="margin-top:8px;justify-content:space-between"><span class="pill" id="m4w-s">0 / 0</span><button class="btn" id="m4w-n" type="button">Next →</button></div></div>
+<script>(function(){
+var L=[
+["An off-by-one error inside a single function in one file.","Per-file pass","A local logic error is exactly what a focused single-file pass is for."],
+["File A reorders a function’s parameters. The caller in file B still passes the old order.","Cross-file pass","Neither file looks wrong alone. The mismatch only appears when the interfaces are compared."],
+["The session that wrote a patch reviewed it and found nothing. A fresh reader spots a missing null check at once.","Independent reviewer","The author’s retained reasoning makes its own work look sound. A clean instance has no such bias."],
+["A finding appears in 1 of 5 identical review runs and disappears in the rest. Is it real?","Repeated sampling","Keep what recurs; treat the flaky one as low-confidence and send it to a human."],
+["Three modules each handle the same error differently, and no single module is incorrect.","Cross-file pass","Inconsistency is a relationship between files, so it needs a pass that sees them together."],
+["A 20-file diff in one prompt got deep comments on the first files and shallow ones on the last.","Per-file pass","Splitting gives every file the same depth and the same criteria."]];
+var O=["Per-file pass","Cross-file pass","Independent reviewer","Repeated sampling"],i=-1,ok=0,n=0,done=false,q=document.getElementById("m4w-q"),b=document.getElementById("m4w-b"),w=document.getElementById("m4w-w"),s=document.getElementById("m4w-s");
+function go(){i=(i+1)%L.length;done=false;q.textContent=L[i][0];w.className="why";b.innerHTML="";O.forEach(function(o){var x=document.createElement("button");x.className="btn";x.type="button";x.textContent=o;x.onclick=function(){if(done)return;done=true;n++;if(o===L[i][1]){ok++;x.classList.add("on");}else{x.style.borderColor="var(--red)";x.style.color="var(--red)";}w.innerHTML="<b>"+L[i][1]+".</b> "+L[i][2];w.className="why show";s.textContent=ok+" / "+n;};b.appendChild(x);});}
+document.getElementById("m4w-n").onclick=go;go();})();</script>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1.</b> “Bigger context window” is not the fix for uneven review depth on a large PR. Splitting into focused passes plus an integration pass is. Same idea as the “proportionate fix” habit: restructure the work before buying capacity.</p>
+<p><b>2.</b> Asking the generating session to “review again” is not independent review. A separate instance is.</p>
+<p><b>3.</b> Do not run every design element on every change. Per-file plus cross-file is the default; the verifier and sampling are for noisy or high-stakes cases.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A 12-file PR review gives thorough comments on early files and thin ones later, and it misses an argument mismatch between two files. Best redesign?","opts":["Per-file passes plus a cross-file integration pass","One bigger prompt with ‘be thorough on every file’","Retry the same prompt three times","Ask the author session to self-review"],"a":0,"why":"Local passes give even depth, and a dedicated integration pass sees relationships. A louder instruction does not change the structure, and self-review shares the author’s blind spots."},
+{"q":"Why prefer an independent reviewer instance to the generating session?","opts":["It is always faster","It lacks the author’s reasoning that makes the code look justified","It uses a smaller model","It can edit files the author cannot"],"a":1,"why":"Independence is the point: no inherited assumptions, only the artefact and the criteria."},
+{"q":"A review finding appears in only 1 of 5 identical runs. How should you treat it?","opts":["Publish it as critical","Discard all findings from that run","Treat it as low-confidence and route to human review","Rerun until it appears every time"],"a":2,"why":"A flaky finding is a weak signal. Sampling consensus keeps recurring findings and sends disagreements to a person."}]'></div>
+
+<!-- ============================ 7. CHEAT SHEET ============================ -->
+<h2 id="cheat" data-toc="Cheat sheet"><span class="num">7</span>Module 4 cheat sheet</h2>
+<div class="callout mnemonic"><b>Mnemonics</b>
+<p><b>“Shape, Meaning, Missing”</b>: the schema guarantees <b>shape</b>, your validator checks <b>meaning</b>, and a human (or a null) handles what is <b>missing</b>.</p>
+<p><b>“Retry the fixable, route the missing.”</b> Format and arithmetic errors get a specific retry. Absent or contradictory information goes to review.</p>
+<p><b>“Who is waiting?”</b> Someone blocked: real-time. Nobody blocked, big volume: batch.</p></div>
+<div class="tw"><table class="t"><tr><th>If you see…</th><th>Think…</th></tr>
+<tr><td>Reviewer bot is noisy, developers ignore it</td><td>Explicit criteria: report list, skip list, severity definitions. Not “be conservative”.</td></tr>
+<tr><td>Inconsistent edge-case handling or label boundaries</td><td>A few diverse few-shot examples incl. edge cases (docs: 3 to 5), same format as the output you want.</td></tr>
+<tr><td>Every example is the same label or type</td><td>Over-fitting risk. Diversify; do not add more of the same.</td></tr>
+<tr><td>Output must always be machine-parseable</td><td>Forced tool (<code>tool_choice</code> any / specific tool), <code>strict: true</code>, or <code>output_config.format</code>.</td></tr>
+<tr><td>Several extraction tools, unknown document type, never prose</td><td><code>tool_choice: any</code></td></tr>
+<tr><td>Must run one particular tool first</td><td>Specific tool in <code>tool_choice</code> (or a code prerequisite).</td></tr>
+<tr><td>Model invents values that are not in the document</td><td>Make the field nullable or optional; use an enum with “other”.</td></tr>
+<tr><td>Valid JSON, wrong value</td><td>Semantic validation in code, retry with the specific error, capped.</td></tr>
+<tr><td>Same missing field keeps coming back invented</td><td>Retries cannot help: nullable field plus human review.</td></tr>
+<tr><td>Output cut off, JSON incomplete</td><td>Check <code>stop_reason</code> (<code>max_tokens</code>); raise the limit.</td></tr>
+<tr><td>200,000 documents, no one waiting</td><td>Message Batches: 50% price, up to 24 h, join on <code>custom_id</code>, any order.</td></tr>
+<tr><td>Merge-blocking check, live chat, tool loop</td><td>Real-time, not batch.</td></tr>
+<tr><td>Long shared prefix, many requests</td><td>Prompt caching: stable prefix first (tools, system, then messages); reads about 0.1×.</td></tr>
+<tr><td>Big PR, uneven depth, cross-file bugs missed</td><td>Per-file passes plus a cross-file pass.</td></tr>
+<tr><td>Author reviews its own work and finds nothing</td><td>Independent reviewer instance (separate invocation).</td></tr></table></div>
+
+<div class="callout say"><b>Say it simply</b>
+<p>Tell the model exactly what you want reported and what to skip, and show it a few hard examples. Make it fill a schema so the output always has the right shape, and let fields be empty when the document is silent so it never has to lie. Then check the meaning in your own code, retry with the exact error a couple of times, and send what cannot be fixed to a person. Use the batch API when nobody is waiting, and split big reviews into small focused passes read by someone other than the author.</p></div>
+<section class="quiz" id="quiz"></section><nav class="daynav"><a href="module-3.html"><small>&larr; Previous</small><b>Module 3 · Claude Code Configuration and Workflows</b></a><a class="r" href="module-5.html"><small>Next &rarr;</small><b>Module 5 · Context Management and Reliability</b></a></nav></main><aside class="toc"></aside></div><script id="quiz-data" type="application/json">{"title": "Module 4 · Prompt Engineering and Structured Output", "questions": [{"tag": "4.1", "q": "A code review bot built with Claude Code in CI (S5) posts many comments about naming and line length. Developers have started ignoring all of its comments. What is the best <b>first<\/b> change?", "opts": ["Add a second model that re-reads every comment and deletes the ones it judges weak", "Rewrite the prompt with explicit report and skip lists and severity definitions", "Tell the reviewer to be conservative and to report only the issues it judges important", "Cap the number of comments the bot may post on each pull request at five"], "ans": [1], "why": "The root cause is that the model does not know which comments are wanted, so explicit criteria fix it with no new machinery. A second model adds machinery before the cheap fix is tried, “important” and “conservative” are undefined, and a shorter limit just truncates output.", "src": "Original item (objective 4.1)", "id": "m4q01"}, {"tag": "4.1", "q": "The security team wants pull-request reviews to label findings critical, high or low consistently across runs and across reviewers. Which prompt approach works best?", "opts": ["Label severity by the number of lines that the problem spans in the file", "Ask the model to use its judgement and mark the serious problems as critical", "Define each level by observable impact and give one example for each level", "Ask for a severity score from 1 to 10 on every finding and sort the list by it"], "ans": [2], "why": "Testable definitions with examples let two runs, and two humans, reach the same label. “Use judgement” and a bare 1-to-10 score leave the scale to interpretation, and line count has nothing to do with impact.", "src": "Original item (objective 4.1)", "id": "m4q02"}, {"tag": "4.1", "q": "Select TWO changes that most directly reduce false positives in a pull-request review prompt (S5).", "opts": ["Tell the model to flag anything it is unsure about so that humans can triage it later", "Ask it to be highly confident without saying what that means", "List categories to skip, such as formatting that the linter already enforces", "Restrict reports to lines the pull request changed"], "ans": [2, 3], "why": "A skip list and a clear scope remove whole classes of noise. Flagging every uncertainty adds noise by design, and “highly confident” is a feeling the model cannot calibrate without definitions.", "src": "Original item (objective 4.1)", "id": "m4q03"}, {"tag": "4.1", "q": "After you tightened the criteria, the bot’s security findings are accurate, but its “naming consistency” comments are wrong about 40% of the time. Which action best protects developers’ trust while you fix it?", "opts": ["Keep every category on so developers can learn to filter the bad ones", "Switch the whole reviewer to a larger model", "Remove the severity levels so the bad comments look less important", "Suspend that one category while you refine its criteria and examples"], "ans": [3], "why": "Trust is lost quickly and won back slowly, so turn off the noisy category and keep the precise ones. Leaving noise on teaches developers to ignore everything, and removing severities or buying a bigger model does not address what that category should report.", "src": "Original item (objective 4.1)", "id": "m4q04"}, {"tag": "4.1", "q": "A customer-support agent (S1) told a user that a bereavement refund was allowed after travel. The airline’s retrieved policy text said the opposite, and nothing in the prompt told the agent what to do when the policy is silent. What is the best fix?", "opts": ["Answer only from the retrieved policy, and hand off when it is silent", "Increase the number of retrieved policy documents per question from five to fifty", "Move the agent to a larger model that has a bigger context window", "Add “be accurate and never make mistakes” to the system prompt of the agent"], "ans": [0], "why": "The instructions never named the authoritative source or the behaviour when it is silent. Explicit grounding and a handoff rule address the cause. A general “be accurate” is unactionable, and more documents or a bigger model do not tell it what to do when the policy is absent.", "src": "Original item (objective 4.1)", "id": "m4q05"}, {"tag": "4.1", "q": "Which instruction for a pull-request security review is explicit rather than vague?", "opts": ["Be rigorous and review the whole change thoroughly with security in mind", "Flag SQL built by concatenating request parameters, and ignore formatting issues", "Flag anything that looks risky, unusual or unfamiliar to you in the changed code", "Report only the most important security problems that you can find in the diff"], "ans": [1], "why": "It names a concrete pattern to report and a concrete thing to skip. The others rely on words like risky, thorough and important, which each reader, including the model, interprets differently.", "src": "Original item (objective 4.1)", "id": "m4q06"}, {"tag": "4.1", "q": "A team wants to guarantee that hard-coded API keys are never merged. The review prompt already says “never allow secrets”, yet one slipped through. What is the proportionate fix?", "opts": ["Add a deterministic secret scanner to CI; keep the prompt for judgement calls", "Ask the model to state its confidence about secrets in every file it reads", "Add stronger wording and capital letters to the secrets rule in the system prompt", "Run the same review three times and require all three runs to flag the secret"], "ans": [0], "why": "A rule that must always hold belongs in code, because prompt instructions have a non-zero failure rate. Stronger wording, repeated runs and confidence statements are still probabilistic.", "src": "Original item (objective 4.1)", "id": "m4q07"}, {"tag": "4.2", "q": "An invoice-extraction prompt (S6) describes the difference between a pro forma and a final invoice, yet the model labels them inconsistently. What should you add first?", "opts": ["A step that runs the extraction three times and takes the majority label", "A second paragraph that restates the same definition of the two types in other words", "Two or three contrasting examples of pro forma and final invoices, with a reason", "A larger enum of document types with several extra pro forma sub-categories"], "ans": [2], "why": "A fuzzy boundary that is hard to state in words is exactly where examples help, especially with a brief reason attached. Restating the rule adds nothing new, and a bigger enum or majority voting does not teach the boundary.", "src": "Original item (objective 4.2)", "id": "m4q08"}, {"tag": "4.2", "q": "An extraction prompt has six examples, all clean PDFs from a single vendor, and it fails on scans from other vendors. What is the best change?", "opts": ["Add six more clean examples that all come from the same single vendor", "Increase the maximum output tokens for each extraction request", "Remove all examples and rely on the field descriptions in the schema only", "Replace some with examples from other vendors, layouts and scan qualities"], "ans": [3], "why": "The examples lack diversity, so the model learns the vendor’s accidents. Diverse, relevant cases cover the failures. More of the same deepens the over-fit, and output length is unrelated.", "src": "Original item (objective 4.2)", "id": "m4q09"}, {"tag": "4.2", "q": "Select TWO properties of a strong few-shot example set.", "opts": ["Every example uses exactly the output format you want returned", "It contains as many examples as the context window can hold", "It includes edge and ambiguous cases, not only typical ones", "It is drawn only from the easiest inputs so the model is not confused"], "ans": [0, 2], "why": "Edge coverage and format consistency are what examples are for. Quantity for its own sake costs tokens and encourages over-fitting, and easy-only examples leave the hard cases unaddressed.", "src": "Original item (objective 4.2)", "id": "m4q10"}, {"tag": "4.2", "q": "A routing rule in a support agent (S1), “messages that mention a refund go to billing”, is already followed almost every time in testing. A teammate wants ten few-shot examples added anyway. What is the best response?", "opts": ["Add the ten examples and also repeat the rule once more at the end of the prompt", "Do not add them yet; keep the clear rule and add examples only for cases that fail", "Add the ten examples, because more context always improves the accuracy of the model", "Replace the rule with the ten examples so that the prompt stays short and simple"], "ans": [1], "why": "Examples cost tokens on every request and can bias the output, so they should target observed failures. If a simple instruction works, adding examples buys nothing.", "src": "Original item (objective 4.2)", "id": "m4q11"}, {"tag": "4.2", "q": "A reviewer prompt’s examples use <code>\"severity\": \"High\"<\/code> in some and <code>\"sev\": \"high\"<\/code> in others, and the outputs now mix both spellings. What is the best fix?", "opts": ["Lower the temperature so that the model settles on one spelling of the field", "Ask the model to apologise whenever it produces inconsistent field names", "Make all examples match the exact output format and enforce it with a schema", "Add more examples so that the model can see that the field names are mixed"], "ans": [2], "why": "Claude follows the examples it is shown, so inconsistent examples produce inconsistent output. Consistent examples plus a schema fix the cause. More mixed examples or a temperature change would not.", "src": "Original item (objective 4.2)", "id": "m4q12"}, {"tag": "4.2", "q": "After adding eight few-shot examples, accuracy is perfect on the example inputs but no better on a held-out set. What is the most likely issue?", "opts": ["The examples were wrapped in XML-style tags, which hides them from the model", "The model cannot make use of examples for this kind of classification task", "The prompt cache has become stale and is serving old content to every request", "Over-fitting: the examples are too alike to represent the real input variety"], "ans": [3], "why": "Success on seen inputs and none on unseen ones is the signature of over-fitting to narrow examples. Always evaluate on inputs that are not in the prompt. Tags only improve structure, and a stale cache would not selectively affect held-out data.", "src": "Original item (objective 4.2)", "id": "m4q13"}, {"tag": "4.2", "q": "Select THREE situations where few-shot examples are the right tool.", "opts": ["Refunds above a set limit must always be approved by a manager before they are paid", "The boundary between two labels is ambiguous and hard to describe in words", "You need a consistent tone and layout across thousands of generated outputs", "The output must never be malformed JSON, no matter what the input document contains", "Edge cases are handled inconsistently even though the rules are clearly stated"], "ans": [1, 2, 4], "why": "Examples shape judgement, style and edge handling. Guaranteeing well-formed output is a schema job, and an approval limit that must always hold is a code-level check, not something examples enforce.", "src": "Original item (objective 4.2)", "id": "m4q14"}, {"tag": "4.3", "q": "A pipeline (S6) asks Claude to “reply only in JSON” and about 1.5% of 200,000 responses fail to parse. What is the best change?", "opts": ["Force a schema-defined extraction tool, or switch to strict structured outputs", "Add “valid JSON only!!!” to the end of the prompt and keep the existing parser", "Write a regular-expression repair step that patches any broken JSON it receives", "Retry every response that fails to parse until one of the attempts parses"], "ans": [0], "why": "A schema-constrained mechanism guarantees the shape at the source. Louder wording is still a request, regex repair is brittle and a blind retry wastes calls without fixing the cause.", "src": "Original item (objective 4.3)", "id": "m4q15"}, {"tag": "4.3", "q": "Your extraction service (S6) has three tools: one each for invoices, receipts and contracts. The document type is unknown and the response must always be a tool call. Which <code>tool_choice<\/code> fits?", "opts": ["A specific tool name, the invoice one", "none", "auto", "any"], "ans": [3], "why": "any forces Claude to call one of the tools while letting it pick the right extractor. auto may answer in prose, none forbids tools and forcing the invoice tool would mis-handle receipts and contracts.", "src": "Original item (objective 4.3)", "id": "m4q16"}, {"tag": "4.3", "q": "Receipts that have no tax number come back with made-up tax IDs. The schema has <code>tax_id<\/code> as a required, non-nullable string. What is the best fix?", "opts": ["Retry the extraction until a tax ID is eventually found in the receipt text", "Make tax_id nullable or optional so “not present” has an honest form", "Add a prompt line that tells the model never to guess a missing value", "Give the field a default value of “UNKNOWN” whenever the receipt has none"], "ans": [1], "why": "A required non-null field forces a value that does not exist. Giving it an empty state removes the pressure. Retries cannot find absent data, a prompt line is weaker than a schema change, and a sentinel string is just another fake value downstream code must special-case.", "src": "Original item (objective 4.3)", "id": "m4q17"}, {"tag": "4.3", "q": "With <code>tool_choice<\/code> left at its default <code>auto<\/code>, Claude sometimes answers with a paragraph instead of calling the extraction tool. What explains this and what is the fix?", "opts": ["auto lets Claude choose to reply in prose; force a tool with any or a name", "The temperature is too high, so lower it to zero for all extraction requests", "Tools cannot be used for extraction at all, so switch to plain prompts only", "The schema is too long, so shorten the descriptions of the tool’s input fields"], "ans": [0], "why": "The default lets the model choose between a tool call and text. Forcing a tool, or using strict structured outputs on models where forcing is unavailable, removes the option to answer in prose. Neither temperature nor description length governs that choice.", "src": "Original item (objective 4.3)", "id": "m4q18"}, {"tag": "4.3", "q": "An expense-category field is a closed enum of five values. A new kind of expense appears, and records are being tagged with the nearest existing value. What is the best schema change?", "opts": ["Make the field required and add the first enum value as its default", "Add every expense category you can imagine to the enum in advance", "Add an “other” value plus a free-text detail field for the odd cases", "Change the field to an unconstrained string and drop the enum entirely"], "ans": [2], "why": "An “other” escape with a detail field keeps downstream code safe and shows you which new categories to promote later. Guessing every category is endless, dropping the enum loses the contract, and a default value just labels everything wrongly.", "src": "Original item (objective 4.3)", "id": "m4q19"}, {"tag": "4.3", "q": "Select TWO things that a schema-constrained response (forced tool or structured outputs) still <b>cannot<\/b> guarantee.", "opts": ["That the output is complete if generation stopped at max_tokens", "That the extracted values are true to the source document", "That every required key is present in a response that completed normally", "That each value has the declared JSON type"], "ans": [0, 1], "why": "Constraints guarantee shape and types for a complete response. They do not make values true, and a truncation or refusal stop reason can still leave output that does not fit. Required keys and types are what the schema does promise.", "src": "Original item (objective 4.3)", "id": "m4q20"}, {"tag": "4.3", "q": "A pipeline using strict structured outputs occasionally stores half a JSON document from very long contracts, and the parser throws. What should you check first?", "opts": ["Whether the system prompt mentions the word JSON near the start of it", "Whether the schema uses enum values on any of the fields in the record", "Check the stop_reason, then raise max_tokens or split the document", "The temperature setting that the extraction request is currently using"], "ans": [2], "why": "A stop_reason of max_tokens means generation was cut off, so the output may not match the schema. Raising the limit or chunking fixes it. Enums, prompt wording and temperature do not cause truncation.", "src": "Original item (objective 4.3)", "id": "m4q21"}, {"tag": "4.3", "q": "A developer wants “line_total must equal quantity times unit price” enforced inside the JSON Schema sent with a structured-output request. Where does that rule belong?", "opts": ["In a regular-expression pattern placed on the quantity field of each line", "In your code, as the supported schema subset cannot express cross-field maths", "In the field description, because the model then guarantees the rule every time", "In an enum on the line_total field that lists the allowed values for the total"], "ans": [1], "why": "JSON Schema constrains individual values and the supported subset is limited, so arithmetic across fields needs code. A description is guidance, not a guarantee, and an enum or pattern cannot compute a product.", "src": "Original item (objective 4.3)", "id": "m4q22"}, {"tag": "4.3", "q": "Contracts in an extraction pipeline (S6) sometimes have no end date, for example evergreen agreements. How should <code>end_date<\/code> be modelled?", "opts": ["Required date, defaulting to today’s date when the contract has no end date", "Required string, using the text “N/A” when the contract states no end date", "Optional string, left as a single space when the contract has no end date", "Required but nullable, where null means the contract states no end date at all"], "ans": [3], "why": "A nullable date is honest, always present in the shape, and cannot be mistaken for a real date. A text sentinel breaks date parsing, a default of today fabricates one, and a stray space is a data-quality bug.", "src": "Original item (objective 4.3)", "id": "m4q23"}, {"tag": "4.3", "q": "A CI job (S5) must feed Claude Code’s review result into a script that opens tickets. Which approach is most reliable?", "opts": ["Use print mode with JSON output and a JSON Schema, then read the result", "Ask for markdown with fixed headings and parse the headings in the script", "Ask for JSON in the prompt and pull it out of the text with a regular expression", "Run an interactive session and copy the final answer into the ticket script by hand"], "ans": [0], "why": "Claude Code’s print mode can return JSON and accepts a schema, so the script reads a machine-readable field instead of scraping prose. Regex, copying and heading parsing are brittle and break when wording changes.", "src": "Original item (objective 4.3)", "id": "m4q24"}, {"tag": "4.4", "q": "An extraction pipeline (S6) returns JSON that always passes the schema, yet in about 3% of records the line items do not sum to the total. What should you add first?", "opts": ["A validator that recomputes the sum, plus a retry naming the mismatch", "A stricter schema with minimum and maximum values on every number in the record", "A larger model for every document that enters the extraction pipeline", "Five more few-shot examples of correctly extracted invoices in the prompt"], "ans": [0], "why": "The schema already passes, so this is a meaning error that only a semantic check can find, and a retry with the specific mismatch lets the model repair it. A stricter schema cannot express the arithmetic, and a bigger model or more examples are heavier, less targeted responses.", "src": "Original item (objective 4.4)", "id": "m4q25"}, {"tag": "4.4", "q": "The retry step simply says “That was invalid, try again.” Forty percent of retries fail the same way. What is the best improvement?", "opts": ["Raise the retry count from two to ten so that more attempts can succeed", "Lower the temperature to zero for the retry so that the output is stable", "Resend the identical request and hope that a different sample turns out valid", "Send the document, the previous output and the specific failed rule"], "ans": [3], "why": "The model needs to know what to change. Giving it the source, its earlier output and the exact error targets the fix. More identical retries just repeat the same blind spot.", "src": "Original item (objective 4.4)", "id": "m4q26"}, {"tag": "4.4", "q": "A retry loop has no cap, and some malformed documents trigger fifty calls before anyone notices. What is the right design?", "opts": ["Retry with a larger model each time and set no limit on the number of tries", "Cap retries at two or three, then route the record to a human review queue", "Keep retrying without a cap but add a short delay between the repeated calls", "Remove the loop and accept the first output the model produces every time"], "ans": [1], "why": "Retries are for fixable errors and must be bounded, with a fallback for what they cannot fix. A delay does not bound the cost, dropping validation discards the safety net and an unbounded larger-model loop is more expensive.", "src": "Original item (objective 4.4)", "id": "m4q27"}, {"tag": "4.4", "q": "A purchase-order number is not in a certain document type. After three retries the model returns a different invented PO number each time. What is the correct conclusion and fix?", "opts": ["The schema should mark the PO number as required so the model tries harder", "The model needs a few more retries that carry stronger and more detailed feedback", "The data is absent from the document: make the field nullable and route to review", "The temperature should be raised so that the model searches for the number harder"], "ans": [2], "why": "Retries cannot recover information that is not in the source, and pressure to fill the field produces fabrication. An honest null plus a review route is the fix. More feedback, higher temperature or a stricter requirement all push toward invention.", "src": "Original item (objective 4.4)", "id": "m4q28"}, {"tag": "4.4", "q": "Select TWO checks that are <b>semantic<\/b> validation rather than syntactic validation.", "opts": ["The vendor name appears in the source text of the document", "Line items sum to the stated total", "Every required key is present and no value has the wrong type", "The response parses as valid JSON and matches the declared types"], "ans": [0, 1], "why": "Semantic checks compare values with the source or with each other. Parsing and key presence are syntactic: they verify shape, not meaning.", "src": "Original item (objective 4.4)", "id": "m4q29"}, {"tag": "4.4", "q": "An invoice prints a total of 120.00, but its own line items add up to 110.00. Which design handles this best?", "opts": ["Retry the extraction until the two numbers happen to match each other", "Always keep the printed total and ignore whatever the line items add up to", "Extract both totals with a conflict flag and route the record to review", "Force the total field to equal the sum of the lines in every extracted record"], "ans": [2], "why": "The source contradicts itself, so no extraction can satisfy both, and silently choosing one hides the problem. Recording both with a flag surfaces it for a person. Forcing agreement or retrying invents consistency that is not in the document.", "src": "Original item (objective 4.4)", "id": "m4q30"}, {"tag": "4.4", "q": "In a tool-use loop, Claude calls <code>create_ticket<\/code> with an invalid priority value. How should your code respond?", "opts": ["Stop the whole agent run and discard the entire conversation so far", "Return an is_error tool_result that names the problem, and cap retries", "Return an empty successful result so that the loop can carry on without delay", "Silently correct the priority value in code and tell Claude nothing about it"], "ans": [1], "why": "An error result with an actionable message lets Claude correct the call, and a cap bounds the loop. An empty success hides the failure, and silent correction or stopping everything removes useful feedback.", "src": "Original item (objective 4.4)", "id": "m4q31"}, {"tag": "4.4", "q": "Select THREE failures that are good candidates for an automatic retry with specific feedback.", "opts": ["A line item was dropped from the list", "A date came back in the wrong format", "The purchase-order number does not exist in the document", "Line items do not add up to the stated total", "The document’s own totals contradict each other"], "ans": [0, 1, 3], "why": "These errors are fixable: the data is in the source and the model can correct itself once told what is wrong. Missing information and a self-contradictory source cannot be repaired by retrying and should be routed to review.", "src": "Original item (objective 4.4)", "id": "m4q32"}, {"tag": "4.5", "q": "A CI step (S5) reviews each pull request and blocks the merge until it finishes. A teammate proposes the Message Batches API for the 50% saving. What is the right decision?", "opts": ["Keep real-time calls: a developer who is blocked cannot wait on a batch job", "Use batch and set a short timeout in the pipeline so that it fails fast", "Use batch for the diff analysis and real-time calls only for the comments", "Use batch, since most batches finish within a few minutes of being submitted"], "ans": [0], "why": "Batch results arrive when the batch ends, with up to 24 hours allowed, so it does not suit anything a person is blocked on. Typical speed is not a guarantee, and splitting the work does not remove the wait.", "src": "Original item (objective 4.5)", "id": "m4q33"}, {"tag": "4.5", "q": "Contracts: 200,000 need extraction for an analyst report due Monday, and nobody needs interim results. Which approach most reduces cost?", "opts": ["Send them in real time with higher concurrency", "Process them in a single huge prompt", "Send them in real time using a smaller model for every contract", "Submit them through the Message Batches API"], "ans": [3], "why": "Large, independent, deadline-tolerant work is the batch sweet spot, at half the standard price. Real-time concurrency pays full price for speed you do not need, a smaller model may cost accuracy, and one giant prompt does not fit.", "src": "Original item (objective 4.5)", "id": "m4q34"}, {"tag": "4.5", "q": "A batch has ended. The results file is not in the order you submitted, and 300 requests show as expired. What do you do?", "opts": ["Assume the results are in submission order and discard the expired requests", "Sort the results by length and then resubmit the whole original batch again", "Wait for 29 days, after which the expired requests will complete on their own", "Match the results by custom_id and resubmit only the expired requests again"], "ans": [3], "why": "Results can arrive in any order, so custom_id is the join key, and failed or expired requests are not billed and can be resubmitted selectively. Position is not a key, resubmitting everything repeats paid work, and expired requests do not complete later.", "src": "Original item (objective 4.5)", "id": "m4q35"}, {"tag": "4.5", "q": "A support agent (S1) resolves refund questions with a lookup, a policy check and a refund call across several turns, with the customer waiting. Could it run inside a batch?", "opts": ["No: a batch request is one independent call with no mid-request tool results", "Yes, if every tool result is pre-loaded into the first message of each request", "Yes, because the Batches API runs the whole agent loop for you automatically", "No, because batch requests do not allow tool definitions of any kind"], "ans": [0], "why": "A multi-turn tool loop and a waiting customer both rule out batch. Each request is independent, so your code cannot run a tool and return the result inside it. Tools can be defined in a batch request, so the last option is wrong, and nothing loops on your behalf.", "src": "Original item (objective 4.5)", "id": "m4q36"}, {"tag": "4.5", "q": "Select TWO ways to improve prompt-cache hits for a batch whose requests share a long instruction and example prefix.", "opts": ["Place each document’s unique text before the shared instructions", "Use the 1-hour cache lifetime, since a batch can outlast five minutes", "Put identical cache_control on the shared prefix in every request", "Give every request a slightly different system prompt for personalisation"], "ans": [1, 2], "why": "Cache reuse needs an identical prefix with the same breakpoint, and the longer lifetime outlasts a slow batch. Putting varying text first or varying the system prompt breaks the prefix match, so little or nothing is reused.", "src": "Original item (objective 4.5)", "id": "m4q37"}, {"tag": "4.5", "q": "A colleague says the batch discount and prompt caching are the same feature. Which statement is correct?", "opts": ["Batch saves about 90 percent of the price and caching saves about 50 percent", "Caching works only inside batches, and a batch works only when caching is switched on", "Batch halves async pricing, caching cheapens a repeated prefix, and they combine", "They are the same feature, so enabling either of them gives you both of the savings"], "ans": [2], "why": "They are separate levers: roughly half price for async processing, and a small fraction of the normal input price to read a cached prefix. They stack, though cache hits inside batches are best-effort. The percentages in the last option are swapped.", "src": "Original item (objective 4.5)", "id": "m4q38"}, {"tag": "4.6", "q": "A review of a 12-file pull request (S5) is deep on the first files and thin on the last, and it misses that file A changed an argument order that file B still uses the old way. What redesign fits best?", "opts": ["Let the author’s own session review the change once more before merging", "Per-file passes with identical criteria, then a cross-file integration pass", "Repeat the same single pass several times and merge all of the outputs", "One larger prompt that tells the model to be equally thorough on every file"], "ans": [1], "why": "Local passes give every file the same depth, and a separate pass compares interfaces. A louder instruction leaves the structure unchanged, repeating a single pass keeps its blind spots and self-review shares the author’s assumptions.", "src": "Original item (objective 4.6)", "id": "m4q39"}, {"tag": "4.6", "q": "In CI (S5), you want a review that is not biased by how the code was written. Which setup is truly independent?", "opts": ["The same session, told to now review its own change in a critical way", "The same session after it has been given a much larger context window", "The same session with extended thinking turned on for the review step", "A separate invocation that sees only the diff and the review criteria"], "ans": [3], "why": "A fresh instance has none of the author’s reasoning to rationalise the code. Prompting the same session to be critical, or giving it more thinking or context, keeps the same retained assumptions.", "src": "Original item (objective 4.6)", "id": "m4q40"}, {"tag": "4.6", "q": "Select TWO problems a <b>cross-file<\/b> pass is better suited to catch than a per-file pass.", "opts": ["An off-by-one error inside a single function in one file of the pull request", "Three modules each handle the same error in three different ways", "A caller still passes arguments in the old order after the callee changed", "A source line that is longer than the maximum the style guide allows"], "ans": [1, 2], "why": "Interface mismatches and cross-module inconsistency are relationships between files, which need a pass that sees them together. An off-by-one is local, and line length is a linter’s job.", "src": "Original item (objective 4.6)", "id": "m4q41"}, {"tag": "4.6", "q": "The same review prompt is run five times on one pull request. A particular finding appears in one run and not in the other four. How should the pipeline treat it?", "opts": ["Treat it as low confidence and send it to human review", "Publish it as a fact because at least one run found it", "Discard every finding that came from the run that reported it", "Keep rerunning the review until all five runs agree with each other"], "ans": [0], "why": "A finding that does not recur is a weak signal, and disagreement is a useful trigger for a person to look. Publishing it as fact risks a false positive, and rerunning until agreement is just wasted cost.", "src": "Original item (objective 4.6)", "id": "m4q42"}, {"tag": "4.6", "q": "After tightening criteria, a review bot’s security findings are still about 15% false positives. You can afford one more pass. What is the most proportionate addition?", "opts": ["Asking the author session to double-check its own patch before the review", "Raising the model’s temperature so that the review covers more ground", "A verifier pass in a fresh instance that tries to refute each security finding", "Running every review twenty times and averaging the findings of all of the runs"], "ans": [2], "why": "A separate verifier attacks the specific weakness, false positives, with one extra call per finding. Twenty runs is far heavier, self-checking shares the author’s bias, and temperature does not improve precision.", "src": "Original item (objective 4.6)", "id": "m4q43"}]}</script><p class="foot">Unofficial study aid, not affiliated with or endorsed by Anthropic. Structure follows the publicly described Claude Certified Architect &ndash; Foundations blueprint and Anthropic's public documentation. All explanations and quiz items are original practice material, not real exam questions. Claude is a trademark of Anthropic.</p><script src="assets/sy.js"></script></body></html>

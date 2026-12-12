@@ -1,0 +1,734 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Module 1 · Machine Learning and Deep Learning Foundations — NCA-GENL</title><meta name="description" content="Learning from data, neural networks, training, transformers and the building blocks of every LLM"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="light dark"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/sy.css"></head><body data-day="1"><header class="topbar"><div class="topbar-in"><a class="brand" href="index.html"><span class="logo">&#129504;</span>NCA-GENL study path</a><div class="tb-right"><span class="pill" id="scorechip">Module 1 / 5</span><a class="pill" href="module-2.html">Module 2 &rarr;</a></div></div></header><div class="layout"><main class="article"><section class="hero"><div class="eyebrow">Module 1 of 5 · Core ML and AI Knowledge, part 1</div><h1>Machine Learning and Deep Learning Foundations</h1><p class="lede">The ideas under every language model: how a machine learns from examples, how a neural network is trained, what a transformer adds, and how to read a paper about the next one.</p><div class="chips"><span class="chip">15% of the exam (half of Core ML, 30%)</span><span class="chip">Objectives 1.5, 1.6, 1.7, 1.10</span><span class="chip">~3 h</span></div></section><style>
+.m1-card{font-weight:600;font-size:1.02rem;margin:8px 0;line-height:1.5}
+.m1-card .out{font-weight:400;font-size:.85rem;margin:6px 0;white-space:pre-wrap}
+.m1-g{display:grid;grid-template-columns:auto repeat(9,1fr);gap:2px;font-size:.8rem;margin:8px 0;overflow-x:auto}
+.m1-g div{padding:5px 3px;text-align:center;border-radius:4px;min-width:34px}
+.m1-g .h{font-weight:700;cursor:pointer;color:var(--muted)}
+.m1-g .rh{font-weight:700;text-align:right;cursor:pointer;padding-right:6px;white-space:nowrap}
+.m1-g .rh.on,.m1-g .h.on{color:var(--amber);text-decoration:underline}
+.m1-tok{display:inline-block;padding:3px 8px;margin:3px;border-radius:8px;border:1px solid var(--line-strong);background:var(--blue-bg);font:600 .88rem ui-monospace,Menlo,monospace}
+.m1-tok.unk{background:var(--red-bg);border-color:var(--red)}
+.m1-tok small{color:var(--muted);font-weight:400;margin-left:4px}
+.m1-bar{display:flex;align-items:center;gap:8px;font:.85rem ui-monospace,Menlo,monospace;margin:3px 0}
+.m1-bar i{display:block;height:13px;border-radius:7px;background:var(--blue);min-width:2px}
+.m1-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:6px 0}
+.m1-ctl label{font-size:.9rem}
+</style>
+
+<div class="callout note"><b>Plan for this module (about 3 hours)</b>
+<p>1&nbsp;·&nbsp;Learning from data (25 min) &nbsp;2&nbsp;·&nbsp;Neural networks and training (30 min) &nbsp;3&nbsp;·&nbsp;Architectures, transfer learning, LoRA (20 min) &nbsp;4&nbsp;·&nbsp;The transformer and LLMs (35 min) &nbsp;5&nbsp;·&nbsp;Python toolbox and classic ML (20 min) &nbsp;6&nbsp;·&nbsp;Reading research papers (15 min) &nbsp;7&nbsp;·&nbsp;Cheat sheet (5 min) &nbsp;then the quiz (30 min).</p>
+<p>Every section ends with a <b>recall check</b>. Answer it from memory <i>before</i> you reveal the explanation. That small effort is what moves facts into long-term memory. You are a strong engineer with rusty maths, so there are no derivations here: you will click, drag and predict instead.</p></div>
+
+<p>This module is the base of the whole certification. NVIDIA’s exam is entry level and conceptual, so the goal is not to train a network from scratch. It is to know <i>what each piece is, what it is for, and which piece to name when a scenario describes a problem</i>. Everything in Modules 2 to 5 (prompts, RAG, serving, evaluation, trust) stands on the ideas below.</p>
+
+<script>
+/* shared helper: a small multiple-choice "sorter" used by several widgets in this module */
+window.m1Sorter=function(id,items,defOpts){
+ var root=document.getElementById(id),i=-1,ok=0,n=0,done=false;
+ root.innerHTML='<div class="m1-card"></div><div class="row"></div><div class="why"></div><div class="row" style="margin-top:8px;justify-content:space-between"><span class="pill">0 / 0</span><button class="btn" type="button">Next item &rarr;</button></div>';
+ var card=root.children[0],row=root.children[1],why=root.children[2],sc=root.children[3].children[0],nx=root.children[3].children[1];
+ function show(){i=(i+1)%items.length;done=false;var it=items[i];card.innerHTML=it.t;row.innerHTML="";why.className="why";
+  (it.o||defOpts).forEach(function(o){var b=document.createElement("button");b.className="btn";b.type="button";b.textContent=o;
+   b.onclick=function(){if(done)return;done=true;n++;if(o===it.a){ok++;b.classList.add("on");}else{b.style.borderColor="var(--red)";b.style.color="var(--red)";}
+    why.innerHTML="<b>"+it.a+".</b> "+it.why;why.className="why show";sc.textContent=ok+" / "+n;};row.appendChild(b);});}
+ nx.onclick=show;show();};
+</script>
+
+<!-- ============================ 1. LEARNING FROM DATA ============================ -->
+<h2 id="learning" data-toc="Learning from data"><span class="num">1</span>Learning from data: four paradigms, three splits, one big trap</h2>
+<p class="sub">Objective 1.5 · NVIDIA course: Fundamentals of Deep Learning</p>
+
+<p>You have spent 15 years writing rules: <code>if</code> this, then that. <b>Machine learning (ML)</b> flips the job. You hand the computer <i>examples</i> and let it find the rules itself. The result is a <b>model</b>: a function with many adjustable knobs, called <b>parameters</b> (or weights). <b>Training</b> is the process of turning those knobs until the function’s answers match the examples.</p>
+<div class="grid2">
+  <div class="card b-blue"><b class="c-blue">Inputs and answers</b>
+    <ul style="margin-bottom:0"><li><b>Features</b>: the inputs the model sees (square metres, number of bedrooms, the words in an email).</li>
+    <li><b>Label</b> (or target): the answer you want back (the sale price, “spam”).</li>
+    <li><b>Feature engineering</b>: choosing, cleaning and transforming features so the signal is easy to learn.</li></ul></div>
+  <div class="card b-purple"><b class="c-purple">Two kinds of knob</b>
+    <ul style="margin-bottom:0"><li><b>Parameters</b>: learned <i>by</i> training (a network’s weights).</li>
+    <li><b>Hyperparameters</b>: set <i>by you before</i> training (learning rate, number of layers, batch size, tree depth).</li>
+    <li>Memory trick: the machine learns the parameters; <b>you</b> set the hyper-parameters (they sit “above” the model).</li></ul></div>
+</div>
+
+<h3>The four ways a model learns</h3>
+<div class="tw"><table class="t"><tr><th>Paradigm</th><th>Learns from</th><th>Typical task</th><th>Where you meet it</th></tr>
+<tr><td><b>Supervised</b></td><td>Examples <i>with</i> human-provided labels</td><td>Classification, regression</td><td>Spam filter, price prediction, fine-tuning on labelled data</td></tr>
+<tr><td><b>Unsupervised</b></td><td>Unlabelled data; finds structure</td><td>Clustering, dimensionality reduction, anomaly detection</td><td>Customer segments, k-means, PCA</td></tr>
+<tr><td><b>Self-supervised</b></td><td>Unlabelled data where the labels are <i>made from the data itself</i></td><td>Predict a hidden or next piece</td><td><b>LLM pre-training</b> (predict the masked or next token)</td></tr>
+<tr><td><b>Reinforcement</b></td><td>Trial and error with a reward signal</td><td>Games, robotics, policy tuning</td><td>RLHF, where a reward model scores answers (Module 4)</td></tr></table></div>
+<p>Self-supervised learning is the one that made LLMs possible. The internet has trillions of words but almost no hand-written labels. The trick: hide a word, ask the model to guess it, and the original text is the answer key. No human labelling needed.</p>
+
+<div class="widget"><div class="wt">&#127919; Which paradigm?</div>
+<p class="sub" style="margin-top:0">Seven scenarios. Pick the paradigm that matches how the model gets its learning signal.</p>
+<div id="m1-par"></div></div>
+<script>(function(){
+m1Sorter("m1-par",[
+{t:"A spam filter is trained on 100,000 emails that users marked “spam” or “not spam”.",a:"Supervised",why:"Human-provided labels on every example: supervised classification."},
+{t:"A retailer groups its customers into segments using purchase history, with no predefined groups.",a:"Unsupervised",why:"No labels, the algorithm finds the structure (clustering)."},
+{t:"A language model sees raw web text and learns to predict the next word at every position.",a:"Self-supervised",why:"The label (the next word) comes from the text itself, so no human labelling is needed. This is how GPT-style models are pre-trained."},
+{t:"A program learns to play a video game by maximising its score through many attempts.",a:"Reinforcement",why:"A reward signal after actions, no labelled answers: reinforcement learning."},
+{t:"A model predicts house prices from area and location using 20,000 past sales with known prices.",a:"Supervised",why:"Known prices are the labels. A numeric label makes it regression, which is still supervised."},
+{t:"BERT sees a sentence with 15% of the tokens replaced by [MASK] and must restore them.",a:"Self-supervised",why:"The hidden tokens are the labels, produced automatically from unlabelled text."},
+{t:"A bank flags unusual card transactions by finding points that sit far away from all the normal clusters.",a:"Unsupervised",why:"Anomaly detection usually needs no labels: it looks for what does not fit the learned structure."}],
+["Supervised","Unsupervised","Self-supervised","Reinforcement"]);})();</script>
+
+<h3>Three splits: the discipline that keeps you honest</h3>
+<p>A model that memorises its homework tells you nothing. So you never grade a model on the data it learned from. You cut the data into three piles <i>before</i> you start.</p>
+<figure class="svgbox"><svg viewBox="0 0 760 210" role="img" aria-label="Data split into training, validation and test sets and what each is used for">
+  <defs><marker id="m1-ar1" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <rect x="20" y="20" width="720" height="44" rx="10" class="sv-card"/>
+  <rect x="20" y="20" width="440" height="44" rx="10" class="sv-blue"/><text x="240" y="48" text-anchor="middle" class="md b t-blue">Training set (about 60 to 80%)</text>
+  <rect x="460" y="20" width="140" height="44" class="sv-amber"/><text x="530" y="48" text-anchor="middle" class="md b t-amber">Validation</text>
+  <rect x="600" y="20" width="140" height="44" rx="10" class="sv-green"/><text x="670" y="48" text-anchor="middle" class="md b t-green">Test</text>
+  <line class="ln" x1="240" y1="66" x2="240" y2="98" marker-end="url(#m1-ar1)"/><line class="ln" x1="530" y1="66" x2="530" y2="98" marker-end="url(#m1-ar1)"/><line class="ln" x1="670" y1="66" x2="670" y2="98" marker-end="url(#m1-ar1)"/>
+  <text x="240" y="122" text-anchor="middle" class="md b">Fit the parameters</text><text x="240" y="140" text-anchor="middle" class="sm m">weights are learned here, and only here</text>
+  <text x="530" y="122" text-anchor="middle" class="md b">Choose between options</text><text x="530" y="140" text-anchor="middle" class="sm m">hyperparameters, model type,</text><text x="530" y="155" text-anchor="middle" class="sm m">when to stop training</text>
+  <text x="670" y="122" text-anchor="middle" class="md b">Final report card</text><text x="670" y="140" text-anchor="middle" class="sm m">looked at once, at the end</text>
+  <text x="380" y="192" text-anchor="middle" class="sm m">Common ratios are 70/15/15 or 80/10/10. The exact numbers matter less than never letting the test set influence any decision.</text>
+</svg><figcaption class="cap">Train <b>fits</b>, validation <b>tunes</b>, test <b>tells</b> you the truth. Peeking at the test set while you tune quietly turns it into a second validation set.</figcaption></figure>
+
+<h3>Overfitting, underfitting and the bias-variance trade-off</h3>
+<ul>
+<li><b>Underfitting</b> (high <b>bias</b>): the model is too simple to capture the pattern. Training error is high <i>and</i> validation error is high.</li>
+<li><b>Overfitting</b> (high <b>variance</b>): the model is flexible enough to memorise noise. Training error is tiny, validation error is much larger.</li>
+<li><b>Bias-variance trade-off</b>: making a model more flexible lowers bias but raises variance. You are hunting for the flexibility where <i>validation</i> error is lowest.</li>
+</ul>
+<p>Prediction time. In the lab below, a polynomial of increasing degree is fitted to 12 noisy points taken from a sine wave. <b>Before you drag</b>: at which degree do you expect the validation error to be lowest, and what will happen to the training error as you keep going? Then test yourself. The fits are computed live, by least squares, in your browser.</p>
+<div class="widget"><div class="wt">&#128200; Overfitting lab: model flexibility vs error</div>
+<div class="m1-ctl"><label>Polynomial degree: <b id="m1-od">3</b> <input type="range" id="m1-or" min="1" max="10" value="3"></label>
+<label>Regularisation (L2 strength) <select id="m1-ol"><option value="0">none (0)</option><option value="0.001">0.001</option><option value="0.01">0.01</option><option value="0.1">0.1</option><option value="1">1</option></select></label></div>
+<figure class="svgbox" style="margin:6px 0"><svg id="m1-osv" viewBox="0 0 760 300" role="img" aria-label="Left: data points and the fitted curve. Right: training and validation error against degree"></svg></figure>
+<div id="m1-oo" class="callout note" style="margin-bottom:0"></div></div>
+<script>(function(){
+function rng(s){return function(){s|=0;s=s+0x6D2B79F5|0;var t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+var R=rng(11);function g(){var u=1-R(),v=R();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+function f(x){return Math.sin(2*Math.PI*x)}
+function mk(n){var a=[];for(var i=0;i<n;i++){var x=R();a.push([x,f(x)+0.25*g()]);}return a}
+var tr=mk(12),va=mk(40);
+function basis(x,d){var t=2*x-1,r=[];for(var k=0;k<=d;k++)r.push(Math.pow(t,k));return r}
+function fit(d,lam){var m=d+1,A=[],b=[],i,j,k;for(i=0;i<m;i++){A.push(new Array(m).fill(0));b.push(0)}
+ tr.forEach(function(p){var u=basis(p[0],d);for(i=0;i<m;i++){b[i]+=u[i]*p[1];for(j=0;j<m;j++)A[i][j]+=u[i]*u[j]}});
+ for(i=0;i<m;i++)A[i][i]+=lam;
+ for(i=0;i<m;i++){var piv=i;for(k=i+1;k<m;k++)if(Math.abs(A[k][i])>Math.abs(A[piv][i]))piv=k;var T=A[i];A[i]=A[piv];A[piv]=T;var tb=b[i];b[i]=b[piv];b[piv]=tb;
+  for(k=i+1;k<m;k++){var q=A[k][i]/A[i][i];for(j=i;j<m;j++)A[k][j]-=q*A[i][j];b[k]-=q*b[i]}}
+ var w=new Array(m).fill(0);for(i=m-1;i>=0;i--){var s=b[i];for(j=i+1;j<m;j++)s-=A[i][j]*w[j];w[i]=s/A[i][i]}return w}
+function pred(w,x){var u=basis(x,w.length-1),s=0;for(var i=0;i<u.length;i++)s+=w[i]*u[i];return s}
+function mse(w,D){var s=0;D.forEach(function(p){var e=pred(w,p[0])-p[1];s+=e*e});return s/D.length}
+var sv=document.getElementById("m1-osv"),rg=document.getElementById("m1-or"),ls=document.getElementById("m1-ol"),od=document.getElementById("m1-od"),oo=document.getElementById("m1-oo");
+function X1(x){return 20+x*330}function Y1(y){y=Math.max(-1.6,Math.min(1.6,y));return 150-y*70}
+function LX(d){return 410+(d-1)*(330/9)}function LY(e){var l=Math.log10(Math.max(1e-4,Math.min(1e2,e)));return 270-(l+4)*(230/6)}
+function draw(){var d=+rg.value,lam=+ls.value;od.textContent=d;var w=fit(d,lam),E=[],best=1,bv=1e9;
+ for(var k=1;k<=10;k++){var wk=fit(k,lam),e=[mse(wk,tr),mse(wk,va)];E.push(e);if(e[1]<bv){bv=e[1];best=k}}
+ var h='<rect x="14" y="14" width="342" height="272" rx="10" fill="none" stroke="var(--line)"/><rect x="396" y="14" width="350" height="272" rx="10" fill="none" stroke="var(--line)"/>';
+ h+='<text x="24" y="32" class="sm b">Data and fitted curve</text><text x="406" y="32" class="sm b">Error vs degree (log scale)</text>';
+ var pts="";for(var i=0;i<=100;i++){var x=i/100;pts+=X1(x).toFixed(1)+","+Y1(f(x)).toFixed(1)+" "}
+ h+='<polyline points="'+pts+'" fill="none" stroke="var(--line-strong)" stroke-dasharray="5 4"/>';
+ pts="";for(i=0;i<=100;i++){x=i/100;pts+=X1(x).toFixed(1)+","+Y1(pred(w,x)).toFixed(1)+" "}
+ h+='<polyline points="'+pts+'" fill="none" stroke="var(--red)" stroke-width="2.5"/>';
+ va.forEach(function(p){h+='<circle cx="'+X1(p[0]).toFixed(1)+'" cy="'+Y1(p[1]).toFixed(1)+'" r="2.6" fill="var(--amber)" fill-opacity=".7"/>'});
+ tr.forEach(function(p){h+='<circle cx="'+X1(p[0]).toFixed(1)+'" cy="'+Y1(p[1]).toFixed(1)+'" r="4.5" fill="var(--blue)" stroke="var(--card)"/>'});
+ h+='<text x="24" y="280" class="sm m">blue = 12 train · amber = 40 validation · dashed = true sine</text>';
+ [-4,-2,0,2].forEach(function(l){h+='<line x1="404" x2="738" y1="'+LY(Math.pow(10,l))+'" y2="'+LY(Math.pow(10,l))+'" stroke="var(--line)"/><text x="400" y="'+(LY(Math.pow(10,l))-2)+'" class="sm m">1e'+l+'</text>'});
+ var a="",b="";E.forEach(function(e,k){a+=LX(k+1)+","+LY(e[0])+" ";b+=LX(k+1)+","+LY(e[1])+" "});
+ h+='<polyline points="'+a+'" fill="none" stroke="var(--blue)" stroke-width="2.5"/><polyline points="'+b+'" fill="none" stroke="var(--amber)" stroke-width="2.5"/>';
+ E.forEach(function(e,k){h+='<circle cx="'+LX(k+1)+'" cy="'+LY(e[1])+'" r="'+(k+1==best?6:3)+'" fill="'+(k+1==best?"none":"var(--amber)")+'" stroke="var(--amber)" stroke-width="2"/>'});
+ h+='<line x1="'+LX(d)+'" x2="'+LX(d)+'" y1="40" y2="272" stroke="var(--red)" stroke-dasharray="3 3"/>';
+ for(k=1;k<=10;k++)h+='<text x="'+LX(k)+'" y="284" text-anchor="middle" class="sm m">'+k+'</text>';
+ h+='<text x="560" y="52" class="sm b t-blue">training error</text><text x="640" y="52" class="sm b t-amber">validation error</text>';
+ sv.innerHTML=h;
+ var et=E[d-1][0],ev=E[d-1][1],v;
+ if(d<best-1)v='<b class="c-amber">Underfitting (high bias).</b> The curve is too stiff for a wavy pattern, so <i>both</i> errors are high.';
+ else if(d>best+1)v='<b class="c-red">Overfitting (high variance).</b> Training error keeps shrinking but validation error has turned upward: the model is chasing noise.';
+ else v='<b class="c-green">Near the sweet spot.</b> Validation error is close to its lowest value.';
+ oo.innerHTML='<p style="margin:0">'+v+'</p><p style="margin:.4em 0 0">Degree '+d+': training error <b>'+et.toPrecision(2)+'</b>, validation error <b>'+ev.toPrecision(2)+'</b>. Lowest validation error at this regularisation: degree <b>'+best+'</b> (ring on the plot). Now raise the regularisation to 0.01 and push the degree back to 10: the penalty tames the wiggles.</p>';}
+rg.oninput=draw;ls.onchange=draw;draw();})();</script>
+
+<h3>How you fight overfitting</h3>
+<div class="tw"><table class="t"><tr><th>Tool</th><th>Idea</th></tr>
+<tr><td><b>More (or more varied) data</b>, <b>data augmentation</b></td><td>Harder to memorise a bigger set; augmentation creates realistic variations of what you have</td></tr>
+<tr><td><b>Regularisation</b>: L2 (weight decay), L1</td><td>Add a penalty on large weights to the loss. L2 shrinks all weights; L1 pushes some to exactly zero (sparse)</td></tr>
+<tr><td><b>Dropout</b></td><td>Randomly switch off a fraction of neurons during each training step so none can be relied on alone</td></tr>
+<tr><td><b>Early stopping</b></td><td>Stop training when the <i>validation</i> error stops improving</td></tr>
+<tr><td><b>Simpler model</b></td><td>Fewer layers, shallower trees, fewer features</td></tr></table></div>
+
+<h3>Cross-validation and fair model comparison</h3>
+<p>One validation split can be lucky or unlucky. <b>k-fold cross-validation</b> cuts the training data into k equal folds (often 5 or 10). You train k times, each time holding out a different fold for scoring, and average the k scores. Every example gets to be validation data exactly once, and the spread of the scores tells you how stable the result is.</p>
+<ul>
+<li><b>Comparing models</b>: give every candidate the <i>same</i> splits and the same metric, then compare mean and spread. A 0.3-point gap inside a 2-point spread is noise.</li>
+<li><b>Stratified</b> k-fold keeps the class proportions in every fold (important when one class is rare). For time-ordered data you must split by time, never shuffle the future into the past.</li>
+<li>Pick the winner with cross-validation or the validation set, <b>then</b> score the test set once.</li>
+</ul>
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. Validation vs test.</b> Validation is used <i>during</i> development to choose things. Test is untouched until the end. If a question says “used to tune hyperparameters”, that is validation.</p>
+<p><b>2. Parameters vs hyperparameters.</b> Learned from data = parameters. Chosen by you = hyperparameters (learning rate, epochs, batch size, number of layers).</p>
+<p><b>3. Data leakage.</b> Any information from validation or test data leaking into training (for example fitting a scaler on the whole dataset before splitting) makes scores look better than reality. Always split first.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A model scores 99% on its training data and 71% on held-out validation data. What is the most likely diagnosis?","opts":["Underfitting, so add more layers","Overfitting, so add regularisation or more data","Data leakage from the test set","The learning rate is too low"],"a":1,"why":"A large gap with near-perfect training performance is the signature of overfitting (high variance). Underfitting would show poor performance on both sets."},
+{"q":"Which of these is a hyperparameter?","opts":["The weights of a trained network","The bias term of a neuron","The learned embedding of a word","The learning rate"],"a":3,"why":"You choose the learning rate before training. Weights, biases and embeddings are parameters the training process learns."},
+{"q":"An LLM is pre-trained to predict the next token in unlabelled web text. Which paradigm is this?","opts":["Supervised learning with human labels","Reinforcement learning from rewards","Self-supervised learning","Unsupervised clustering"],"a":2,"why":"The label (the next token) is created from the data itself, which is the definition of self-supervised learning."}]'></div>
+
+<!-- ============================ 2. NEURAL NETWORKS ============================ -->
+<h2 id="nets" data-toc="Neural networks"><span class="num">2</span>Neural networks and training: how the knobs get turned</h2>
+<p class="sub">Objective 1.5 · NVIDIA course: Fundamentals of Deep Learning · suggested readings: Activation Function; Training Hidden Units With Back Propagation</p>
+
+<h3>One neuron</h3>
+<p>A neuron does three small things: multiply each input by a weight, add them up with a bias, then pass the total through an <b>activation function</b>. That is all. A <b>layer</b> is many neurons side by side, and a <b>neural network</b> is layers stacked so the output of one feeds the next. <b>Deep learning</b> just means many layers.</p>
+<figure class="svgbox"><svg viewBox="0 0 760 270" role="img" aria-label="One neuron: inputs, weights, sum plus bias, activation, output, loss; and the backward pass of gradients">
+  <defs><marker id="m1-ar2" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker>
+  <marker id="m1-ar3" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--red)"/></marker></defs>
+  <rect x="20" y="30" width="90" height="38" rx="9" class="sv-blue"/><text x="65" y="54" text-anchor="middle" class="md b">x1</text>
+  <rect x="20" y="95" width="90" height="38" rx="9" class="sv-blue"/><text x="65" y="119" text-anchor="middle" class="md b">x2</text>
+  <rect x="20" y="160" width="90" height="38" rx="9" class="sv-blue"/><text x="65" y="184" text-anchor="middle" class="md b">x3</text>
+  <line class="ln" x1="112" y1="49" x2="238" y2="104" marker-end="url(#m1-ar2)"/><line class="ln" x1="112" y1="114" x2="238" y2="114" marker-end="url(#m1-ar2)"/><line class="ln" x1="112" y1="179" x2="238" y2="124" marker-end="url(#m1-ar2)"/>
+  <text x="150" y="68" class="sm m">× w1</text><text x="150" y="108" class="sm m">× w2</text><text x="150" y="168" class="sm m">× w3</text>
+  <circle cx="275" cy="114" r="36" class="sv-purple"/><text x="275" y="110" text-anchor="middle" class="md b">Σ + b</text><text x="275" y="126" text-anchor="middle" class="sm m">weighted sum</text>
+  <line class="ln" x1="313" y1="114" x2="372" y2="114" marker-end="url(#m1-ar2)"/>
+  <rect x="374" y="88" width="120" height="52" rx="12" class="sv-amber"/><text x="434" y="110" text-anchor="middle" class="md b">activation</text><text x="434" y="128" text-anchor="middle" class="sm m">ReLU, sigmoid…</text>
+  <line class="ln" x1="496" y1="114" x2="548" y2="114" marker-end="url(#m1-ar2)"/>
+  <rect x="550" y="88" width="90" height="52" rx="12" class="sv-card"/><text x="595" y="110" text-anchor="middle" class="md b">output</text><text x="595" y="128" text-anchor="middle" class="sm m">prediction ŷ</text>
+  <line class="ln" x1="642" y1="114" x2="672" y2="114" marker-end="url(#m1-ar2)"/>
+  <rect x="674" y="88" width="76" height="52" rx="12" class="sv-red"/><text x="712" y="110" text-anchor="middle" class="md b">loss</text><text x="712" y="128" text-anchor="middle" class="sm m">ŷ vs label</text>
+  <path class="ln" stroke="var(--red)" stroke-dasharray="6 4" d="M712 144 L712 215 L100 215 L100 205" marker-end="url(#m1-ar3)"/>
+  <text x="380" y="236" text-anchor="middle" class="md b t-red">backward pass (backpropagation): how much did each weight contribute to the loss?</text>
+  <text x="380" y="256" text-anchor="middle" class="sm m">forward pass = compute the prediction · backward pass = compute the gradients · update = nudge every weight a little downhill</text>
+</svg><figcaption class="cap">Training repeats a four-beat loop: <b>forward</b> (predict), <b>loss</b> (how wrong?), <b>backward</b> (who is to blame?), <b>update</b> (adjust the weights).</figcaption></figure>
+
+<h3>Activation functions: why they exist and which to name</h3>
+<p>Without an activation, a stack of layers collapses into one big linear formula, no matter how deep. The activation adds the bend that lets a network learn curved, complicated patterns. Drag the slider and watch two things: the output, and the <b>slope</b> (derivative) at that point. The slope is the number backpropagation multiplies by, layer after layer.</p>
+<div class="widget"><div class="wt">&#128161; Activation explorer and the vanishing-gradient effect</div>
+<div class="m1-ctl"><label>Function <select id="m1-af"><option value="relu">ReLU</option><option value="sig" selected>Sigmoid</option><option value="tanh">tanh</option></select></label>
+<label>Input x: <b id="m1-axv">0</b> <input type="range" id="m1-ax" min="-6" max="6" step="0.1" value="0"></label>
+<label>Layers stacked: <b id="m1-anv">10</b> <input type="range" id="m1-an" min="1" max="30" value="10"></label></div>
+<figure class="svgbox" style="margin:6px 0"><svg id="m1-asv" viewBox="0 0 760 210" role="img" aria-label="Activation function curve and its slope with the current point marked"></svg></figure>
+<div id="m1-ao" class="callout note" style="margin-bottom:0"></div></div>
+<script>(function(){
+var F={relu:{f:function(x){return Math.max(0,x)},d:function(x){return x>0?1:0},r:[-1,6],n:"ReLU = max(0, x)"},
+sig:{f:function(x){return 1/(1+Math.exp(-x))},d:function(x){var s=1/(1+Math.exp(-x));return s*(1-s)},r:[-0.2,1.2],n:"sigmoid = 1/(1+e^-x), squashes to (0, 1)"},
+tanh:{f:function(x){return Math.tanh(x)},d:function(x){var t=Math.tanh(x);return 1-t*t},r:[-1.2,1.2],n:"tanh squashes to (-1, 1)"}};
+var sf=document.getElementById("m1-af"),sx=document.getElementById("m1-ax"),sn=document.getElementById("m1-an"),sv=document.getElementById("m1-asv"),ao=document.getElementById("m1-ao");
+function fmt(v){return v===0?"0":(Math.abs(v)<0.001?v.toExponential(2):v.toPrecision(3))}
+function draw(){var k=sf.value,A=F[k],x=+sx.value,n=+sn.value;document.getElementById("m1-axv").textContent=x;document.getElementById("m1-anv").textContent=n;
+ var lo=A.r[0],hi=A.r[1];if(k==="relu")hi=6;
+ function PX(t){return 40+(t+6)/12*330}function PY(y,l,h){return 190-(y-l)/(h-l)*160}
+ var h='<text x="40" y="18" class="sm b">output f(x)</text><text x="410" y="18" class="sm b">slope f′(x) (this is what gets multiplied backwards)</text>';
+ h+='<line x1="40" x2="370" y1="'+PY(0,lo,hi)+'" y2="'+PY(0,lo,hi)+'" stroke="var(--line)"/><line x1="'+PX(0)+'" x2="'+PX(0)+'" y1="30" y2="190" stroke="var(--line)"/>';
+ var p1="",p2="",i;for(i=0;i<=120;i++){var t=-6+i*0.1;p1+=PX(t).toFixed(1)+","+PY(A.f(t),lo,hi).toFixed(1)+" "}
+ h+='<polyline points="'+p1+'" fill="none" stroke="var(--blue)" stroke-width="2.5"/><circle cx="'+PX(x)+'" cy="'+PY(A.f(x),lo,hi)+'" r="6" fill="var(--red)"/>';
+ function QX(t){return 430+(t+6)/12*320}function QY(y){return 190-y*150}
+ h+='<line x1="430" x2="750" y1="'+QY(0)+'" y2="'+QY(0)+'" stroke="var(--line)"/><line x1="430" x2="750" y1="'+QY(1)+'" y2="'+QY(1)+'" stroke="var(--line)" stroke-dasharray="3 3"/><text x="752" y="'+(QY(1)+4)+'" class="sm m" text-anchor="end" dy="-8">1.0</text>';
+ for(i=0;i<=120;i++){t=-6+i*0.1;p2+=QX(t).toFixed(1)+","+QY(A.d(t)).toFixed(1)+" "}
+ h+='<polyline points="'+p2+'" fill="none" stroke="var(--amber)" stroke-width="2.5"/><circle cx="'+QX(x)+'" cy="'+QY(A.d(x))+'" r="6" fill="var(--red)"/>';
+ sv.innerHTML=h;
+ var d=A.d(x),fac=Math.pow(d,n),msg;
+ if(k==="relu")msg=d===0?'<b class="c-red">Dead ReLU zone:</b> for x ≤ 0 the slope is exactly 0, so no learning signal passes through this neuron.':'<b class="c-green">ReLU on the positive side:</b> slope is exactly 1, so the signal passes through every layer unshrunk.';
+ else msg=d<0.05?'<b class="c-red">Saturated:</b> the curve is nearly flat here, so the slope is tiny and learning almost stops.':'<b class="c-amber">Healthy zone,</b> but note the maximum slope: '+(k==="sig"?"0.25":"1")+'.';
+ ao.innerHTML='<p style="margin:0">'+msg+'</p><p style="margin:.4em 0 0">'+A.n+'. At x = '+x+': f(x) = <b>'+fmt(A.f(x))+'</b>, slope = <b>'+fmt(d)+'</b>. Multiply that slope through <b>'+n+'</b> layers and the gradient factor is about <b>'+fmt(fac)+'</b>'+(fac<1e-3?' &mdash; the early layers receive almost nothing. That is the <b>vanishing gradient</b>.':'.')+'</p>';}
+sf.onchange=draw;sx.oninput=draw;sn.oninput=draw;draw();})();</script>
+<div class="tw"><table class="t"><tr><th>Activation</th><th>Output range</th><th>Where you see it</th></tr>
+<tr><td><b>ReLU</b> (rectified linear unit): max(0, x)</td><td>0 to ∞</td><td>Default for hidden layers: cheap, and the slope is 1 for positive inputs. (Many transformers use close relatives such as GELU.)</td></tr>
+<tr><td><b>Sigmoid</b></td><td>0 to 1</td><td>Output of a <i>yes/no</i> classifier (a probability); historically in hidden layers, which caused vanishing gradients</td></tr>
+<tr><td><b>tanh</b></td><td>-1 to 1</td><td>Zero-centred cousin of sigmoid; common inside LSTMs</td></tr>
+<tr><td><b>Softmax</b></td><td>0 to 1, all outputs sum to 1</td><td>Output of a <i>multi-class</i> classifier; also turns attention scores into weights and an LLM’s final scores into next-token probabilities</td></tr></table></div>
+<p>Softmax takes raw scores (<b>logits</b>) and turns them into probabilities that add to 1. Play with it: this is the exact last step of every LLM when it picks the next token.</p>
+<div class="widget"><div class="wt">&#127922; Softmax and cross-entropy loss</div>
+<div class="m1-ctl"><label>logit “cat”: <b id="m1-s0v">2.0</b> <input type="range" id="m1-s0" min="-4" max="6" step="0.5" value="2"></label>
+<label>“dog”: <b id="m1-s1v">1.0</b> <input type="range" id="m1-s1" min="-4" max="6" step="0.5" value="1"></label>
+<label>“bird”: <b id="m1-s2v">-1.0</b> <input type="range" id="m1-s2" min="-4" max="6" step="0.5" value="-1"></label></div>
+<div id="m1-sb"></div><div id="m1-so" class="pill"></div></div>
+<script>(function(){
+var N=["cat","dog","bird"],r=[0,1,2].map(function(i){return document.getElementById("m1-s"+i)});
+function d(){var z=r.map(function(e,i){document.getElementById("m1-s"+i+"v").textContent=(+e.value).toFixed(1);return +e.value}),m=Math.max.apply(null,z),e=z.map(function(v){return Math.exp(v-m)}),s=e.reduce(function(a,b){return a+b},0),p=e.map(function(v){return v/s}),h="";
+ p.forEach(function(v,i){h+='<div class="m1-bar"><span style="width:44px">'+N[i]+'</span><i style="width:'+Math.round(v*240)+'px"></i>'+(v*100).toFixed(1)+'%</div>'});
+ document.getElementById("m1-sb").innerHTML=h;document.getElementById("m1-so").textContent="Sum = "+(p[0]+p[1]+p[2]).toFixed(3)+" · if the true label is “cat”, cross-entropy loss = −ln("+p[0].toFixed(3)+") = "+(-Math.log(p[0])).toFixed(3);}
+r.forEach(function(e){e.oninput=d});d();})();</script>
+<p>Notice the loss at the end. <b>Cross-entropy</b> is small when the model puts high probability on the right answer and grows fast when it is confidently wrong. For classification (and for LLM next-token training) it is the standard loss. For predicting a number, <b>mean squared error (MSE)</b> is the usual one. Module 4 covers metrics in depth.</p>
+
+<h3>Gradient descent: walking downhill in fog</h3>
+<p>The <b>loss</b> is one number that says how wrong the model is. Training tries to make it small. Picture the loss as a landscape over all the weights; you stand somewhere, feel which way is downhill (the <b>gradient</b>), and take a step. The step size is the <b>learning rate</b>. <b>Backpropagation</b> is the efficient bookkeeping that computes the gradient for <i>every</i> weight in one backward sweep, using the chain rule from school maths: the blame for the final error is passed back layer by layer.</p>
+<p>Prediction: for the bowl <code>loss = (w − 3)²</code>, starting at w = −2, what happens with a learning rate of 0.5? Of 1.0? Of 1.1? Try them.</p>
+<div class="widget"><div class="wt">&#9968; Learning-rate playground</div>
+<div class="m1-ctl"><label>Learning rate: <b id="m1-lv">0.10</b> <input type="range" id="m1-lr" min="0.02" max="1.2" step="0.02" value="0.1"></label>
+<label><input type="checkbox" id="m1-ln"> noisy mini-batch gradients (SGD)</label></div>
+<figure class="svgbox" style="margin:6px 0"><svg id="m1-lsv" viewBox="0 0 760 230" role="img" aria-label="Gradient descent steps on a parabola loss curve"></svg></figure>
+<div id="m1-lo" class="callout note" style="margin-bottom:0"></div></div>
+<script>(function(){
+function rng(s){return function(){s|=0;s=s+0x6D2B79F5|0;var t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+var lr=document.getElementById("m1-lr"),nz=document.getElementById("m1-ln"),sv=document.getElementById("m1-lsv"),lo=document.getElementById("m1-lo");
+function L(w){return (w-3)*(w-3)}
+function PX(w){return 40+(w+4)/14*680}function PY(l){return 205-Math.min(l,60)/60*185}
+function draw(){var a=+lr.value;document.getElementById("m1-lv").textContent=a.toFixed(2);var R=rng(5),w=-2,path=[w],i;
+ for(i=0;i<12;i++){var g=2*(w-3);if(nz.checked){var u=1-R(),v=R();g+=3*Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}w=w-a*g;path.push(w)}
+ var h='<line x1="30" x2="740" y1="205" y2="205" stroke="var(--line)"/>',p="";
+ for(i=0;i<=140;i++){var x=-4+i*0.1;p+=PX(x).toFixed(1)+","+PY(L(x)).toFixed(1)+" "}
+ h+='<polyline points="'+p+'" fill="none" stroke="var(--line-strong)" stroke-width="2"/><text x="'+PX(3)+'" y="224" text-anchor="middle" class="sm b t-green">minimum at w = 3</text>';
+ var q="";path.forEach(function(w,i){if(w>-4&&w<10){q+=PX(w).toFixed(1)+","+PY(L(w)).toFixed(1)+" ";h+='<circle cx="'+PX(w).toFixed(1)+'" cy="'+PY(L(w)).toFixed(1)+'" r="'+(i===0?7:4.5)+'" fill="'+(i===0?"var(--amber)":"var(--red)")+'"/>'}});
+ h+='<polyline points="'+q+'" fill="none" stroke="var(--red)" stroke-opacity=".5"/><text x="'+PX(-2)+'" y="'+(PY(25)-12)+'" text-anchor="middle" class="sm b t-amber">start</text>';
+ sv.innerHTML=h;var f=Math.abs(1-2*a),end=path[12],msg;
+ if(nz.checked)msg='<b class="c-amber">Mini-batch noise:</b> each step uses a noisy estimate of the gradient, so the path wobbles around the minimum instead of settling exactly. Real SGD does this because each batch is only a sample of the data.';
+ else if(f<1e-9)msg='<b class="c-green">Perfect landing:</b> with this bowl, a rate of 0.5 jumps straight to the bottom in one step. Real loss surfaces are never this kind.';
+ else if(f<1&&a<0.1)msg='<b class="c-amber">Crawling:</b> safe but slow. After 12 steps you are still short of the minimum.';
+ else if(f<1)msg='<b class="c-green">Converging:</b> each step shrinks the distance to the minimum.';
+ else if(Math.abs(f-1)<1e-9)msg='<b class="c-red">Bouncing:</b> the step is exactly big enough to hop from one side of the bowl to the mirror point on the other, forever.';
+ else msg='<b class="c-red">Diverging:</b> every step overshoots by more than it fixed, so the loss grows. Dots leave the plot. (This is what a too-large learning rate looks like when a loss curve goes up or to NaN.)';
+ lo.innerHTML='<p style="margin:0">'+msg+'</p><p style="margin:.4em 0 0">After 12 steps: w = <b>'+(Math.abs(end)>1e6?end.toExponential(2):end.toFixed(3))+'</b>, loss = <b>'+(L(end)>1e6?L(end).toExponential(2):L(end).toFixed(3))+'</b>.</p>';}
+lr.oninput=draw;nz.onchange=draw;draw();})();</script>
+
+<h3>The vocabulary of a training run</h3>
+<div class="tw"><table class="t"><tr><th>Term</th><th>Meaning</th></tr>
+<tr><td><b>Batch</b> (batch size)</td><td>How many examples are used for <i>one</i> weight update. Bigger = steadier gradient, more GPU memory.</td></tr>
+<tr><td><b>Iteration / step</b></td><td>One weight update. Steps per epoch = number of examples ÷ batch size. (10,000 examples, batch 100 → 100 steps.)</td></tr>
+<tr><td><b>Epoch</b></td><td>One full pass over the whole training set.</td></tr>
+<tr><td><b>SGD</b> (stochastic gradient descent)</td><td>Update from a small random batch rather than the whole dataset. Optionally with <b>momentum</b>, which keeps some of the previous direction to smooth the path.</td></tr>
+<tr><td><b>Adam</b></td><td>Optimiser that keeps running averages of each weight’s gradient and its square, so every parameter gets its own adaptive step size. A very common default (Kingma and Ba, 2014).</td></tr>
+<tr><td><b>Learning-rate schedule / warm-up</b></td><td>Change the rate during training, for example start small and ramp up (warm-up), then decay. The original Transformer used warm-up for 4,000 steps.</td></tr>
+<tr><td><b>Exploding gradients</b></td><td>The opposite of vanishing: gradients grow huge. Typical fix: gradient clipping.</td></tr></table></div>
+<p>A training loop is short enough that the exam may show it. Read the order of the lines:</p>
+<pre class="out" style="overflow-x:auto;white-space:pre"><code>for epoch in range(num_epochs):
+    for x, y in train_loader:        # one batch at a time
+        pred = model(x)              # forward pass
+        loss = loss_fn(pred, y)      # how wrong?
+        optimizer.zero_grad()        # clear old gradients
+        loss.backward()              # backpropagation
+        optimizer.step()             # update the weights</code></pre>
+<p><b>Vanishing gradients</b>, from the widget above: with sigmoid or tanh, every layer multiplies the signal by a slope that is at most 0.25 (sigmoid) or 1 (tanh, only at the centre). Stack enough layers and the first layers stop learning. The cures you should name: <b>ReLU-style activations</b>, <b>residual (skip) connections</b> that give the gradient a shortcut, <b>normalisation layers</b>, gated cells such as the <b>LSTM</b>, and careful weight initialisation.</p>
+
+<div class="callout story"><b>Story · the vanishing gradient and the long winter</b>
+<p>In 1969 Marvin Minsky and Seymour Papert published <i>Perceptrons</i>, showing that single-layer perceptrons cannot compute some simple functions such as XOR. Historians still argue about how much the book itself caused it, but neural-network research lost momentum for years while symbolic AI took the lead. Backpropagation for multi-layer networks was popularised by Rumelhart, Hinton and Williams in 1986. Even so, very deep networks stayed hard to train: Sepp Hochreiter’s 1991 diploma thesis analysed the vanishing-gradient problem, and the LSTM (Hochreiter and Schmidhuber, 1997) was designed to fight it in recurrent networks. What it teaches for the exam: depth was not the obstacle, <b>gradient flow</b> was, and the later fixes (ReLU, residual connections, normalisation, gating) are all ways of keeping the signal alive.</p></div>
+
+<div class="callout story"><b>Story · AlexNet and the 2012 ImageNet moment</b>
+<p>ImageNet is a dataset of over a million labelled photos in 1,000 categories, used for an annual contest. In 2012 a deep convolutional network built by Alex Krizhevsky, Ilya Sutskever and Geoffrey Hinton at the University of Toronto won it by a wide margin: a top-5 error of about 15%, more than 10 percentage points better than the runner-up. It used ReLU activations, dropout, and two consumer GPUs for training (reported as five to six days). Three ingredients came together: <b>big labelled data, GPU compute, and a few training tricks</b>. That recipe, plus the arrival of transformers five years later, is why NVIDIA hardware sits under this whole exam.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A network has an input of 784 values, one hidden layer of 128 neurons and an output layer of 10 neurons (fully connected, with biases). How many parameters does it have?","opts":["100,352","1,280","101,770","102,030"],"a":2,"why":"784×128 + 128 biases = 100,480, then 128×10 + 10 biases = 1,290. Total 101,770. The first option forgets the biases and the second forgets layer one."},
+{"q":"You train on 12,000 examples with a batch size of 200. How many weight updates happen in one epoch?","opts":["12,000","200","2,400","60"],"a":3,"why":"One update per batch: 12,000 ÷ 200 = 60 steps per epoch."},
+{"q":"A 25-layer network with sigmoid activations barely changes its first layers during training. Which change most directly attacks the cause?","opts":["Use ReLU activations and residual connections","Use a much larger test set","Increase the number of epochs only","Switch from Adam to a lower learning rate"],"a":0,"why":"Sigmoid slopes are at most 0.25, so gradients shrink layer by layer (vanishing gradient). ReLU and skip connections keep the signal alive; more epochs or a smaller rate do not fix the shrinking."},
+{"q":"Which activation turns a vector of raw scores into probabilities that sum to 1 for a multi-class output?","opts":["ReLU","Softmax","tanh","Sigmoid"],"a":1,"why":"Softmax normalises scores into a probability distribution. Sigmoid handles a single yes/no output independently."}]'></div>
+
+<!-- ============================ 3. ARCHITECTURES ============================ -->
+<h2 id="arch" data-toc="Architectures, transfer, LoRA"><span class="num">3</span>Architectures, transfer learning and LoRA</h2>
+<p class="sub">Objective 1.5 · NVIDIA course: Fundamentals of Deep Learning (data types, architectures, transfer learning) · suggested reading: LoRA</p>
+
+<h3>Match the data to the architecture</h3>
+<p>NVIDIA’s deep-learning course asks you to “gain experience with common data types and model architectures”. The exam version is a matching game: which family suits which data?</p>
+<div class="tw"><table class="t"><tr><th>Architecture</th><th>Built for</th><th>Core idea</th><th>Weak spot</th></tr>
+<tr><td><b>MLP</b> (multi-layer perceptron, “dense” layers)</td><td>Tabular or fixed-size inputs</td><td>Every neuron connects to every neuron in the next layer</td><td>No built-in notion of space or order</td></tr>
+<tr><td><b>CNN</b> (convolutional neural network)</td><td>Images, spectrograms, grid-like data</td><td>Small <b>filters</b> slide across the image, sharing the same weights everywhere; <b>pooling</b> shrinks the map. Early layers find edges, later ones find shapes</td><td>Less natural for long-range text dependencies</td></tr>
+<tr><td><b>RNN / LSTM</b> (recurrent)</td><td>Sequences: time series, older text and speech models</td><td>Process one step at a time, carrying a <b>hidden state</b> forward as memory; the LSTM adds gates to keep or forget information</td><td>Slow (inherently sequential) and forgets distant context</td></tr>
+<tr><td><b>Transformer</b></td><td>Text first; now also images, audio, code</td><td><b>Self-attention</b> lets every position look at every other position, all at once</td><td>Cost grows with the square of the sequence length</td></tr>
+<tr><td><b>Diffusion model</b></td><td>Image, video, audio generation</td><td>Learn to remove noise step by step (see section 4)</td><td>Many denoising steps make sampling slower</td></tr></table></div>
+
+<h3>Data augmentation: more examples from the ones you have</h3>
+<p><b>Data augmentation</b> creates modified copies of training examples that keep the same label: flip, crop, rotate or brighten an image; swap a word for a synonym or translate a sentence to another language and back for text. It fights overfitting because the model can no longer rely on one exact pixel pattern or phrasing. Two rules: augment <b>only the training data</b>, and keep the label valid (flipping a “6” upside down makes a “9”).</p>
+
+<h3>Transfer learning: don’t start from zero</h3>
+<p>Training a large model from scratch needs huge data and compute. <b>Transfer learning</b> starts from a model already trained on a big, general task and adapts it to yours. The early layers have learned general things (edges, grammar), so you reuse them and only teach the last part your specific task. NVIDIA’s course objective says it plainly: “achieve efficient results with less data and computation”.</p>
+<figure class="svgbox"><svg viewBox="0 0 760 250" role="img" aria-label="Transfer learning: pretrained base reused, new head trained; feature extraction freezes the base, fine-tuning also updates it">
+  <defs><marker id="m1-ar4" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <rect x="20" y="20" width="250" height="90" rx="14" class="sv-purple"/><text x="145" y="48" text-anchor="middle" class="md b t-purple">1. Pre-train</text><text x="145" y="68" text-anchor="middle" class="sm m">huge general dataset, big compute</text><text x="145" y="86" text-anchor="middle" class="sm m">done once, by someone else</text>
+  <line class="ln" x1="272" y1="65" x2="318" y2="65" marker-end="url(#m1-ar4)"/>
+  <rect x="320" y="20" width="420" height="90" rx="14" class="sv-card"/><text x="530" y="40" text-anchor="middle" class="md b">2. Adapt to your task with a small labelled dataset</text>
+  <rect x="338" y="52" width="230" height="46" rx="10" class="sv-blue"/><text x="453" y="72" text-anchor="middle" class="md b">pre-trained base</text><text x="453" y="88" text-anchor="middle" class="sm m">general features</text>
+  <rect x="580" y="52" width="140" height="46" rx="10" class="sv-green"/><text x="650" y="72" text-anchor="middle" class="md b">new head</text><text x="650" y="88" text-anchor="middle" class="sm m">always trained</text>
+  <rect x="20" y="130" width="350" height="100" rx="14" class="sv-card"/><text x="195" y="154" text-anchor="middle" class="md b">Feature extraction</text><text x="195" y="174" text-anchor="middle" class="sm m">base <tspan class="b">frozen</tspan>, train only the new head</text><text x="195" y="192" text-anchor="middle" class="sm m">cheapest, least data, can underfit a very different task</text>
+  <rect x="390" y="130" width="350" height="100" rx="14" class="sv-card"/><text x="565" y="154" text-anchor="middle" class="md b">Fine-tuning</text><text x="565" y="174" text-anchor="middle" class="sm m">also <tspan class="b">update the base</tspan>, with a small learning rate</text><text x="565" y="192" text-anchor="middle" class="sm m">more accurate, more compute, risk of forgetting</text>
+</svg><figcaption class="cap">Same recipe for images (an ImageNet CNN with a new classifier on top) and text (a pre-trained language model with a task head or instruction data).</figcaption></figure>
+
+<h3>Parameter-efficient fine-tuning and LoRA</h3>
+<p>Fully fine-tuning a model with billions of parameters means keeping a gradient and optimiser state for every one of them, and storing a complete new copy per task. <b>Parameter-efficient fine-tuning (PEFT)</b> trains only a tiny add-on instead. The best known is <b>LoRA</b> (Low-Rank Adaptation, Hu et al., 2021).</p>
+<ul>
+<li>The pre-trained weights <b>W stay frozen</b>.</li>
+<li>Next to a big weight matrix (d × d) you add two skinny matrices: <b>A</b> (r × d) and <b>B</b> (d × r), where the <b>rank r</b> is small (like 4, 8 or 16). The update is their product, <b>B·A</b>, which is also d × d but is built from far fewer numbers.</li>
+<li>Only A and B are trained. B starts at zero, so at step zero the model behaves exactly like the original.</li>
+<li>After training you can <b>merge</b> B·A into W, so there is no extra inference delay, or swap small adapters per task.</li>
+</ul>
+<div class="widget"><div class="wt">&#128295; LoRA parameter calculator</div>
+<div class="m1-ctl"><label>Matrix size d × d, d = <select id="m1-ld"><option>768</option><option>1024</option><option selected>4096</option><option>8192</option></select></label>
+<label>Rank r: <b id="m1-lrv">8</b> <input type="range" id="m1-lrk" min="1" max="64" value="8"></label></div>
+<div id="m1-lob"></div></div>
+<script>(function(){
+var sd=document.getElementById("m1-ld"),sr=document.getElementById("m1-lrk"),o=document.getElementById("m1-lob");
+function F(n){return n.toLocaleString("en-US")}
+function d(){var D=+sd.value,r=+sr.value;document.getElementById("m1-lrv").textContent=r;var full=D*D,lora=2*D*r,pct=lora/full*100,all=lora*64;
+ o.innerHTML='<div class="m1-bar"><span style="width:150px">Full: d × d</span><i style="width:240px;background:var(--red)"></i>'+F(full)+'</div>'+
+ '<div class="m1-bar"><span style="width:150px">LoRA: 2·d·r</span><i style="width:'+Math.max(2,Math.round(240*pct/100))+'px;background:var(--green)"></i>'+F(lora)+' ('+pct.toFixed(2)+'%)</div>'+
+ '<p style="margin:.6em 0 0">Illustration: adapting 2 matrices in each of 32 layers (64 matrices) needs <b>'+F(all)+'</b> trainable numbers, versus <b>'+F(full*64)+'</b> to update the same matrices fully. The saving is <b>d / (2r)</b> = <b>'+(D/(2*r)).toFixed(0)+'×</b> per matrix. Raise r and watch the saving shrink: rank is the dial between capacity and cost.</p>';}
+sd.onchange=d;sr.oninput=d;d();})();</script>
+
+<div class="callout story"><b>Story · LoRA and the 10,000× claim</b>
+<p>When GPT-3 (175 billion parameters) appeared, fully fine-tuning a separate copy for every task looked unaffordable. The 2021 LoRA paper froze the model and trained small low-rank matrices instead. Its abstract reports about <b>10,000× fewer trainable parameters</b> and about <b>3× less GPU memory</b> than fine-tuning GPT-3 175B with Adam, with no added inference latency, unlike adapter layers. Note the careful wording: the comparison is against a specific baseline (Adam on GPT-3 175B), which is exactly the kind of “claim versus evidence” detail you will practise in section 6. Variants such as <b>QLoRA</b> apply the same idea on top of a quantised base model; Module 3 covers quantisation.</p></div>
+
+<div class="widget"><div class="wt">&#127919; Pick the architecture</div>
+<p class="sub" style="margin-top:0">Eight tasks. Choose the family that fits best (the encoder/decoder variants are explained in the next section, so come back here after it).</p>
+<div id="m1-arc"></div></div>
+<script>(function(){
+m1Sorter("m1-arc",[
+{t:"Classify 50 product photos into categories using a classic image-recognition design.",a:"CNN",why:"Convolutions with shared filters are the traditional fit for images."},
+{t:"Draft a marketing email from a one-line brief, one token at a time.",a:"Decoder-only",why:"Text generation by predicting the next token is the decoder-only (GPT-style) job."},
+{t:"Turn 1 million support tickets into dense vectors for semantic search.",a:"Encoder-only",why:"Encoders (BERT-style) read the whole text in both directions and produce a representation, which is what embeddings need."},
+{t:"Translate English into German using a model with a separate reader and writer.",a:"Encoder-decoder",why:"Sequence in, different sequence out: the encoder reads the source, the decoder writes the target (T5-style, the original Transformer)."},
+{t:"Generate a picture from a text prompt by starting with noise and refining it step by step.",a:"Diffusion",why:"Iterative denoising is the defining idea of diffusion models."},
+{t:"A small pre-transformer model reads a sensor stream one reading at a time and carries a memory forward.",a:"RNN / LSTM",why:"A hidden state carried step by step is the recurrent design."},
+{t:"Fine-tune a compact model to tag each word in a sentence as person, place or organisation.",a:"Encoder-only",why:"Token-level understanding with context from both sides suits an encoder such as BERT."},
+{t:"Frame summarising, translating and classifying all as “text in, text out” with a task prefix.",a:"Encoder-decoder",why:"That is the T5 text-to-text recipe, an encoder-decoder transformer."}],
+["CNN","RNN / LSTM","Encoder-only","Decoder-only","Encoder-decoder","Diffusion"]);})();</script>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. Feature extraction vs fine-tuning.</b> Frozen base = feature extraction. Base updated = fine-tuning. LoRA is fine-tuning where the <i>original</i> weights are frozen and only small add-on matrices are trained.</p>
+<p><b>2. Augmentation is for training data only.</b> Never augment the test set.</p>
+<p><b>3. “Less data and compute”</b> in a scenario is a transfer-learning or PEFT hint. “Train a billion-parameter model from scratch” is not.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A team has 2,000 labelled medical images and a CNN pre-trained on millions of general photos. They keep the convolutional layers fixed and train only a new classification layer. What is this called?","opts":["Fine-tuning every layer","Data augmentation","Feature extraction (transfer learning)","Self-supervised pre-training"],"a":2,"why":"Freezing the pre-trained base and training only a new head is feature extraction. Fine-tuning would also update the base weights."},
+{"q":"LoRA reduces fine-tuning cost mainly because it…","opts":["Removes layers from the model","Trains small low-rank matrices while the original weights stay frozen","Replaces the loss function with a cheaper one","Quantises the training data to 4 bits"],"a":1,"why":"Only the small A and B matrices receive gradients. The huge base weights are untouched, so far fewer parameters and optimiser states are needed."},
+{"q":"Which data and architecture pairing is the most natural?","opts":["Images with a CNN","Tabular rows with a CNN filter over column names","Images with an LSTM only","Raw sensor streams with a diffusion model"],"a":0,"why":"CNNs exploit the grid structure of images with shared filters. The other pairings ignore the structure of the data."}]'></div>
+
+<!-- ============================ 4. TRANSFORMER ============================ -->
+<h2 id="transformer" data-toc="The transformer"><span class="num">4</span>The transformer: the engine inside every LLM</h2>
+<p class="sub">Objective 1.5 · NVIDIA courses: Introduction to and Building Transformer-Based NLP Applications · suggested readings: Attention Is All You Need; Autoregressive Model; What Are Foundation Models?; Demystifying Diffusion-Based Models</p>
+
+<h3>Step 1: text becomes tokens</h3>
+<p>A neural network only does arithmetic, so text must become numbers first. A <b>tokenizer</b> splits text into <b>tokens</b> and maps each to an integer ID from a fixed <b>vocabulary</b>. Whole words would need an enormous vocabulary and would fail on new words, while single characters make sequences very long. The compromise is <b>subword</b> tokens: common words stay whole, rare words are assembled from pieces. Common methods are <b>BPE</b> (byte-pair encoding), <b>WordPiece</b> (BERT) and <b>SentencePiece</b>. Try a toy WordPiece-style tokenizer with a tiny vocabulary.</p>
+<div class="widget"><div class="wt">&#9986; Tokenizer toy (greedy longest match)</div>
+<textarea id="m1-ti" rows="2" style="width:100%">Transformers learn language models. Unbelievable!</textarea>
+<div id="m1-to" style="margin-top:8px"></div><div id="m1-tp" class="pill" style="margin-top:6px"></div>
+<p class="sub" style="margin:8px 0 0">Vocabulary (<span id="m1-tn"></span> entries, lower-cased): <span id="m1-tv"></span></p></div>
+<script>(function(){
+var V=["[UNK]","the","a","cat","sat","on","mat","dog","play","##ing","##ed","##s","token","##ize","##r","##ization","un","##believ","##able","transform","##er","learn","model","large","language","is","fun","gpu","train",".",",","?","!"];
+var idx={};V.forEach(function(v,i){idx[v]=i});
+document.getElementById("m1-tn").textContent=V.length;document.getElementById("m1-tv").textContent=V.slice(1).join("  ");
+var ti=document.getElementById("m1-ti"),to=document.getElementById("m1-to"),tp=document.getElementById("m1-tp");
+function tok(w){var out=[],p=0;while(p<w.length){var e=w.length,hit=null;while(e>p){var s=(p>0?"##":"")+w.slice(p,e);if(idx[s]!==undefined){hit=s;break}e--}if(!hit)return["[UNK]"];out.push(hit);p=e}return out}
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;")}
+function d(){var W=ti.value.toLowerCase().match(/[a-z0-9]+|[^\sa-z0-9]/g)||[],h="",n=0;
+ W.forEach(function(w){tok(w).forEach(function(t){n++;h+='<span class="m1-tok'+(t==="[UNK]"?" unk":"")+'">'+esc(t)+'<small>'+idx[t]+'</small></span>'})});
+ to.innerHTML=h||"(type something)";tp.textContent=W.length+" words/symbols → "+n+" tokens. Red = not in this vocabulary. Models, context windows and API prices all count tokens, not words.";}
+ti.oninput=d;d();})();</script>
+<p>Two things to notice. <code>transformers</code> became <code>transform + ##er + ##s</code>: the <code>##</code> marks a piece that continues a word, the way BERT’s WordPiece writes it. And an unknown word like “nvidia” turns into <code>[UNK]</code> here. Production tokenizers used by GPT-style models work on bytes, so they can always spell <i>something</i> and never hit an unknown token.</p>
+
+<div class="callout story"><b>Story · Google Translate goes neural (2016)</b>
+<p>On 27 September 2016 Google announced that Google Translate was using its neural system, GNMT, for all Chinese-to-English translations in its web and mobile apps. The paper describes a deep LSTM model with 8 encoder and 8 decoder layers, residual connections, attention, and <b>wordpieces</b> to handle rare words. In human side-by-side comparisons on isolated sentences it cut translation errors substantially against the previous phrase-based system (the paper’s abstract reports an average 60% reduction on one test). Why it matters for you: it is a real-world case of <b>subword tokenisation and attention</b> reaching production, one year before the transformer removed the recurrence.</p></div>
+
+<h3>Step 2: embeddings and position</h3>
+<ul>
+<li>Each token ID selects a row of a big learned table: its <b>embedding</b>, a vector of (say) 768 or 4,096 numbers. Similar meanings end up with nearby vectors. Module 2 builds on this for search.</li>
+<li>Self-attention, unlike an RNN, has no sense of order: “dog bites man” and “man bites dog” would look identical. So the model <b>adds positional information</b> to each embedding. The original paper used fixed sine and cosine patterns; learned position embeddings work about as well.</li>
+</ul>
+
+<h3>Step 3: self-attention, the one idea to master</h3>
+<p>For every token, attention answers: <i>“Which other tokens should I pay attention to in order to understand myself?”</i> Each token produces three vectors from its embedding:</p>
+<div class="grid3">
+ <div class="card b-purple"><b class="c-purple">Query (Q)</b><p style="margin:.3em 0 0">“What am I looking for?”</p></div>
+ <div class="card b-blue"><b class="c-blue">Key (K)</b><p style="margin:.3em 0 0">“What do I offer? How should I be matched?”</p></div>
+ <div class="card b-green"><b class="c-green">Value (V)</b><p style="margin:.3em 0 0">“If you pick me, this is the content you receive.”</p></div></div>
+<p>The recipe, in plain steps: compare one token’s <b>Q</b> with every token’s <b>K</b> (a dot product, large when they match) → divide by √d<sub>k</sub> → <b>softmax</b> into weights that add to 1 → take the weighted average of the <b>V</b> vectors. In one line: <code>Attention(Q, K, V) = softmax(Q·Kᵀ / √d<sub>k</sub>) · V</code>.</p>
+<p><b>Why divide by √d<sub>k</sub>?</b> The paper’s reason: with long key vectors the dot products get large, and a softmax fed huge numbers saturates (one weight near 1, the rest near 0) where gradients are tiny. Scaling keeps the scores in a trainable range. (Same family of problem as the vanishing gradient you met earlier.)</p>
+<p>Below, the vectors are <b>hand-made</b> (real ones are learned) so you can see the mechanics. Click a row label (the <b>query</b> token) to select it. <b>Prediction:</b> when “it” looks around, which earlier words will get weight? Then switch on the <b>causal mask</b> that a decoder-only model uses.</p>
+<div class="widget"><div class="wt">&#128269; Attention heat-map (rows = who is looking, columns = who is looked at)</div>
+<div class="m1-ctl"><label><input type="checkbox" id="m1-am"> causal mask (decoder-only: a token may not look at later tokens)</label></div>
+<div id="m1-ag" class="m1-g"></div><div id="m1-ab"></div>
+<div id="m1-ai" class="callout note" style="margin-bottom:0"></div></div>
+<script>(function(){
+var T=["The","dog","chased","the","cat","because","it","was","hungry"];
+var K=[[0,0,1,0],[1,0,0,.3],[0,1,0,.2],[0,0,1,0],[1,0,0,.5],[0,.3,.3,0],[.6,0,0,0],[0,.6,0,0],[0,.4,0,.5]];
+var Q=[[2,0,0,0],[0,2,0,0],[2,0,0,.5],[2,0,0,0],[0,2,0,.3],[0,1,0,0],[3,0,0,1],[1,.5,0,0],[1.5,0,0,1.5]].map(function(r){return r.map(function(x){return x*2.5})});
+var sel=6,mk=document.getElementById("m1-am"),grid=document.getElementById("m1-ag"),bars=document.getElementById("m1-ab"),inf=document.getElementById("m1-ai");
+function W(i,mask){var s=K.map(function(k,j){if(mask&&j>i)return -Infinity;var d=0;for(var t=0;t<4;t++)d+=Q[i][t]*k[t];return d/Math.sqrt(4)}),m=Math.max.apply(null,s.filter(isFinite)),e=s.map(function(x){return isFinite(x)?Math.exp(x-m):0}),z=e.reduce(function(a,b){return a+b},0);return e.map(function(x){return x/z})}
+function draw(){var mask=mk.checked,h='<div></div>';T.forEach(function(t,j){h+='<div class="h'+(j===sel?" on":"")+'" data-c="'+j+'">'+t+'</div>'});
+ T.forEach(function(t,i){var w=W(i,mask);h+='<div class="rh'+(i===sel?" on":"")+'" data-r="'+i+'">'+t+'</div>';w.forEach(function(v,j){h+='<div style="background:color-mix(in srgb,var(--blue) '+Math.round(v*100)+'%,transparent);'+(i===sel?'outline:2px solid var(--amber);':'')+'">'+(v>=0.005?Math.round(v*100):"")+'</div>'})});
+ grid.innerHTML=h;grid.style.gridTemplateColumns="auto repeat("+T.length+",minmax(50px,1fr))";
+ grid.querySelectorAll("[data-r]").forEach(function(e){e.onclick=function(){sel=+e.getAttribute("data-r");draw()}});
+ var w=W(sel,mask),b="";w.forEach(function(v,j){b+='<div class="m1-bar"><span style="width:62px">'+T[j]+'</span><i style="width:'+Math.round(v*260)+'px;background:'+(j===sel?"var(--amber)":"var(--blue)")+'"></i>'+(v*100).toFixed(0)+'%</div>'});
+ bars.innerHTML='<p class="sub" style="margin:6px 0 2px">Attention weights for the query token <b>“'+T[sel]+'”</b> (they add up to 100%):</p>'+b;
+ var top=w.map(function(v,j){return[v,j]}).sort(function(a,b){return b[0]-a[0]}).slice(0,2);
+ inf.innerHTML='<b>Reading it:</b> “'+T[sel]+'” puts most weight on “'+T[top[0][1]]+'” ('+Math.round(top[0][0]*100)+'%) and then “'+T[top[1][1]]+'” ('+Math.round(top[1][0]*100)+'%). '+(sel===6?'The pronoun spreads its attention over <i>both</i> animals, so it gathers information from each: that is how a model starts to resolve what “it” refers to. ':'')+(mask?'With the mask on, every cell above the diagonal is exactly zero: a decoder generating text has not seen the future yet. “The” can only attend to itself.':'');}
+mk.onchange=draw;draw();})();</script>
+<p><b>Multi-head attention</b> runs several of these attention computations in parallel, each with its own learned Q, K and V projections, then concatenates the results. One head may track grammar, another may link pronouns to nouns. (The base model in the original paper used 8 heads.)</p>
+
+<h3>The transformer block</h3>
+<p>Click any part of the diagram to see what it does. A full model is the same block stacked many times.</p>
+<figure class="svgbox"><svg viewBox="0 0 760 430" id="m1-tf" role="img" aria-label="Transformer block: embeddings plus positions, multi-head attention, add and norm, feed-forward, add and norm, output softmax">
+  <defs><marker id="m1-ar5" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <text x="380" y="22" text-anchor="middle" class="md b">tokens in (IDs)</text>
+  <line class="ln" x1="380" y1="28" x2="380" y2="48" marker-end="url(#m1-ar5)"/>
+  <g data-click="emb"><rect x="190" y="50" width="200" height="44" rx="10" class="sv-blue"/><text x="290" y="77" text-anchor="middle" class="md b">Token embedding</text></g>
+  <text x="404" y="78" class="lg b">+</text>
+  <g data-click="pos"><rect x="426" y="50" width="200" height="44" rx="10" class="sv-amber"/><text x="526" y="77" text-anchor="middle" class="md b">Positional info</text></g>
+  <line class="ln" x1="380" y1="96" x2="380" y2="124" marker-end="url(#m1-ar5)"/>
+  <rect x="150" y="110" width="460" height="232" rx="16" fill="none" stroke="var(--line-strong)" stroke-dasharray="6 4"/><text x="598" y="130" text-anchor="end" class="md b m">× N stacked blocks</text>
+  <g data-click="mha"><rect x="190" y="140" width="380" height="46" rx="10" class="sv-purple"/><text x="380" y="168" text-anchor="middle" class="md b">Multi-head self-attention</text></g>
+  <g data-click="norm1"><rect x="190" y="198" width="380" height="28" rx="8" class="sv-card"/><text x="380" y="217" text-anchor="middle" class="sm b">Add (residual) &amp; layer norm</text></g>
+  <g data-click="ffn"><rect x="190" y="238" width="380" height="46" rx="10" class="sv-green"/><text x="380" y="266" text-anchor="middle" class="md b">Feed-forward network (per token)</text></g>
+  <g data-click="norm2"><rect x="190" y="296" width="380" height="28" rx="8" class="sv-card"/><text x="380" y="315" text-anchor="middle" class="sm b">Add (residual) &amp; layer norm</text></g>
+  <path class="ln dash" d="M178 134 L178 212 L186 212" marker-end="url(#m1-ar5)"/><text x="170" y="176" text-anchor="end" class="sm m">skip</text>
+  <path class="ln dash" d="M178 232 L178 310 L186 310" marker-end="url(#m1-ar5)"/><text x="170" y="274" text-anchor="end" class="sm m">skip</text>
+  <line class="ln" x1="380" y1="344" x2="380" y2="362" marker-end="url(#m1-ar5)"/>
+  <g data-click="head"><rect x="190" y="364" width="380" height="46" rx="10" class="sv-red"/><text x="380" y="385" text-anchor="middle" class="md b">Output layer + softmax</text><text x="380" y="401" text-anchor="middle" class="sm m">probability for every token in the vocabulary</text></g>
+</svg><figcaption class="cap">Decoder-style stack shown. Every block keeps the sequence length and the vector size, so blocks can be piled up as deep as you can afford.</figcaption></figure>
+<div id="m1-tfi" class="callout note"><b>Click a block</b><p>Tap any coloured box in the diagram.</p></div>
+<script>(function(){
+var D={emb:["Token embedding","A learned lookup table: token ID in, vector out. The vectors are parameters, trained with everything else."],
+pos:["Positional information","Added to the embeddings so the model knows <i>where</i> each token sits. Attention alone is order-blind."],
+mha:["Multi-head self-attention","Every token gathers information from every (allowed) token using Q, K and V, in several heads in parallel. This is the only place tokens exchange information."],
+norm1:["Add and layer norm","<b>Residual (skip) connection</b>: the block’s input is added back to its output, giving gradients a shortcut (the vanishing-gradient cure). <b>Layer normalisation</b> keeps the numbers in a stable range."],
+ffn:["Feed-forward network","A small MLP applied to each token separately. Attention mixes <i>between</i> tokens; this layer processes <i>within</i> each token. A large share of a transformer’s parameters live here."],
+norm2:["Add and layer norm","Same shortcut-and-normalise pattern after the feed-forward step."],
+head:["Output layer and softmax","Maps each position’s vector to one score per vocabulary token; softmax turns them into probabilities. In a decoder, the last position’s distribution gives the next token."]};
+document.querySelectorAll("#m1-tf [data-click]").forEach(function(g){g.addEventListener("click",function(){var d=D[g.getAttribute("data-click")];document.getElementById("m1-tfi").innerHTML="<b>"+d[0]+"</b><p>"+d[1]+"</p>";});});})();</script>
+
+<div class="callout story"><b>Story · “Attention Is All You Need” (2017)</b>
+<p>Before 2017, the best translation and language models used recurrent networks, which read a sentence one word at a time and so cannot use a GPU’s parallelism well. A team at Google proposed the <b>Transformer</b>, an architecture “based solely on attention mechanisms, dispensing with recurrence and convolutions entirely”. Their big model reached <b>28.4 BLEU</b> on the WMT 2014 English-to-German task, and training took about <b>3.5 days on eight GPUs</b>, while the smaller base model needed about 12 hours (the paper reports 8 NVIDIA P100s). Exam lesson: the breakthrough was not “smarter”, it was <b>parallel and scalable</b>. Every position is processed at once, so more hardware buys more model. That is why this architecture, and GPUs, took over.</p></div>
+
+<h3>Three families of transformer</h3>
+<p>The same block is wired three ways. The only real difference is <b>what each token is allowed to look at</b>. In the picture, a filled cell means “row may attend to column”.</p>
+<figure class="svgbox"><svg viewBox="0 0 760 330" role="img" aria-label="Encoder-only, decoder-only and encoder-decoder attention patterns">
+  <text x="130" y="30" text-anchor="middle" class="md b t-blue">Encoder-only</text><text x="130" y="48" text-anchor="middle" class="sm m">BERT-style</text>
+  <text x="380" y="30" text-anchor="middle" class="md b t-green">Decoder-only</text><text x="380" y="48" text-anchor="middle" class="sm m">GPT-style</text>
+  <text x="630" y="30" text-anchor="middle" class="md b t-purple">Encoder-decoder</text><text x="630" y="48" text-anchor="middle" class="sm m">T5-style, original Transformer</text>
+  <g data-grid="full" data-n="6" data-c="19" transform="translate(76,64)"></g>
+  <g data-grid="causal" data-n="6" data-c="19" transform="translate(326,64)"></g>
+  <g data-grid="full" data-n="5" data-c="16" transform="translate(540,70)"></g>
+  <g data-grid="causal" data-n="5" data-c="16" transform="translate(650,70)"></g>
+  <text x="580" y="166" text-anchor="middle" class="sm m">encoder</text><text x="690" y="166" text-anchor="middle" class="sm m">decoder</text>
+  <text x="630" y="184" text-anchor="middle" class="sm b">decoder also reads the encoder (cross-attention)</text>
+  <text x="130" y="196" text-anchor="middle" class="md b">sees left AND right</text>
+  <text x="380" y="196" text-anchor="middle" class="md b">sees only the past</text>
+  <text x="130" y="224" text-anchor="middle" class="sm">Best at <tspan class="b">understanding</tspan>:</text><text x="130" y="240" text-anchor="middle" class="sm">classification, NER, embeddings</text><text x="130" y="262" text-anchor="middle" class="sm">Pre-trained by <tspan class="b">masked-language</tspan></text><text x="130" y="278" text-anchor="middle" class="sm"><tspan class="b">modelling</tspan> (fill in the blank)</text>
+  <text x="380" y="224" text-anchor="middle" class="sm">Best at <tspan class="b">generation</tspan>:</text><text x="380" y="240" text-anchor="middle" class="sm">chat, writing, code, reasoning</text><text x="380" y="262" text-anchor="middle" class="sm">Pre-trained by <tspan class="b">next-token</tspan></text><text x="380" y="278" text-anchor="middle" class="sm"><tspan class="b">prediction</tspan> (autoregressive)</text>
+  <text x="630" y="224" text-anchor="middle" class="sm">Best at <tspan class="b">input → output</tspan> tasks:</text><text x="630" y="240" text-anchor="middle" class="sm">translation, summarisation</text><text x="630" y="262" text-anchor="middle" class="sm">T5 pre-trains by filling in</text><text x="630" y="278" text-anchor="middle" class="sm">corrupted <tspan class="b">spans</tspan> of text</text>
+  <text x="380" y="314" text-anchor="middle" class="sm m">Most modern chat LLMs are decoder-only. Embedding and search models are usually encoders.</text>
+</svg><figcaption class="cap">Decoder-only models are “autoregressive”: they generate one token, append it, and feed everything back in to get the next. That is why the mask hides the future.</figcaption></figure>
+<script>(function(){document.querySelectorAll("svg g[data-grid]").forEach(function(g){var n=+g.getAttribute("data-n"),c=+g.getAttribute("data-c"),k=g.getAttribute("data-grid"),h="";
+ for(var i=0;i<n;i++)for(var j=0;j<n;j++){var on=k==="full"||j<=i;h+='<rect x="'+j*c+'" y="'+i*c+'" width="'+(c-2)+'" height="'+(c-2)+'" rx="3" fill="'+(on?"var(--blue)":"var(--line)")+'" fill-opacity="'+(on?".8":".35")+'"/>'}
+ g.innerHTML=h;});})();</script>
+
+<div class="tw"><table class="t"><tr><th>Pre-training objective</th><th>Example</th><th>How it works</th></tr>
+<tr><td><b>Masked-language modelling (MLM)</b></td><td>BERT</td><td>Hide about 15% of the tokens and predict them using context from <i>both</i> sides</td></tr>
+<tr><td><b>Next-token prediction</b> (causal / autoregressive LM)</td><td>GPT family</td><td>Predict token <i>t+1</i> from tokens 1..<i>t</i>; the same objective is used to generate</td></tr>
+<tr><td><b>Span corruption / text-to-text</b></td><td>T5</td><td>Replace spans of text with placeholders; the decoder writes the missing spans. All tasks are framed as text in, text out</td></tr></table></div>
+
+<h3>Foundation models, and what makes an LLM “large”</h3>
+<ul>
+<li>A <b>foundation model</b> is a model trained on broad data at large scale that can be adapted to many downstream tasks (the term comes from Stanford researchers in 2021). One expensive pre-training, many cheap adaptations by prompting, fine-tuning or LoRA.</li>
+<li><b>Large</b> refers to the number of <b>parameters</b> (billions; GPT-3 has 175 billion), the size of the training data, and the compute spent. BERT-base has about 110 million parameters and BERT-large about 340 million, which was “large” in 2018.</li>
+<li>The usual life cycle: <b>pre-train</b> (self-supervised, general) → <b>adapt</b> (instruction tuning or fine-tuning) → <b>align</b> with human feedback (RLHF, Module 4) → <b>deploy</b> (Module 3).</li>
+<li>Scale brought a surprise: GPT-3 showed that a big enough model can do a new task from a few examples written in the prompt, with no weight updates. This is <b>few-shot (in-context) learning</b>, the subject of Module 2.</li>
+</ul>
+<div class="card b-teal"><b class="c-teal">Diffusion models in one paragraph</b>
+<p style="margin:.3em 0 0">Diffusion models generate images, audio and video differently from text LLMs. In training you take real images and add noise little by little until only static is left, and you teach a network to undo each small step (to predict the noise). To generate, you start from <b>pure random noise</b> and run the network many times, removing a little noise each time until a clean picture appears. A text prompt, turned into an embedding, steers each denoising step. NVIDIA’s technical blog “Demystifying Diffusion-Based Models” is on the reading list.</p></div>
+
+<div class="callout story"><b>Story · BERT (2018): reading in both directions</b>
+<p>Google researchers (Devlin et al.) released BERT in 2018. Earlier models read left to right; BERT hides random words and lets the model use context from <b>both sides</b> to guess them, which is why it is “bidirectional”. It was pre-trained on BooksCorpus and English Wikipedia, with a vocabulary of about 30,000 WordPiece tokens, then fine-tuned with one small extra output layer per task. The paper reported new state-of-the-art results on eleven NLP tasks, including a GLUE score of 80.5%. The lesson for the exam: <b>encoder-only + masked-language modelling = great at understanding and representation</b>, but it is not built to generate long text, which is why chat models went decoder-only.</p></div>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. BERT vs GPT.</b> BERT = encoder-only, masked-language modelling, bidirectional, for understanding and embeddings. GPT = decoder-only, next-token prediction, left-to-right, for generation. T5 = encoder-decoder, text-to-text.</p>
+<p><b>2. Where do Q, K, V come from?</b> From the same input embeddings (in <i>self</i>-attention), through three different learned weight matrices. “Self” means the tokens attend to the same sequence.</p>
+<p><b>3. Why positional encoding?</b> Because attention treats the input as a set; without positions, word order is lost.</p>
+<p><b>4. Scaling by √d<sub>k</sub></b> keeps softmax from saturating. It is not a normalisation of the weights (softmax already does that).</p></div>
+<div class="callout mnemonic"><b>Mnemonic · Q, K, V</b><p><b>Q</b>uestion asked, <b>K</b>ey matched, <b>V</b>alue delivered. And: <b>BERT Reads both ways, GPT Goes forward</b>.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"In self-attention, a token’s query is compared with every token’s…","opts":["Value vector, to decide what content to copy","Key vector, to produce attention scores","Positional encoding, to find the next token","Loss, to decide the learning rate"],"a":1,"why":"Scores come from Q·K. Those scores (after scaling and softmax) then weight the value vectors."},
+{"q":"A team needs a model to produce sentence embeddings for classification and semantic search. Which transformer family is the most natural starting point?","opts":["Decoder-only with a causal mask","Diffusion model","Encoder-decoder trained for translation","Encoder-only, BERT-style"],"a":3,"why":"Encoder-only models read the whole text in both directions and output rich representations. Decoder-only models are tuned for generation."},
+{"q":"Why does a decoder-only model apply a causal mask during training?","opts":["So each token cannot see later tokens it is supposed to predict","To reduce the vocabulary size","To remove the need for positional information","To make attention faster than a CNN"],"a":0,"why":"If a position could see the next token, predicting it would be trivial copying. The mask enforces left-to-right prediction."},
+{"q":"What did the Transformer remove that made it far easier to parallelise on GPUs?","opts":["The embedding table","The softmax","Recurrence (step-by-step processing)","The loss function"],"a":2,"why":"Recurrent networks must process tokens one after another. Attention processes all positions at once."}]'></div>
+
+<!-- ============================ 5. PYTHON TOOLBOX ============================ -->
+<h2 id="python" data-toc="Python toolbox"><span class="num">5</span>The Python toolbox and traditional ML</h2>
+<p class="sub">Objectives 1.6 and 1.10 · NVIDIA courses: Fundamentals of Accelerated Data Science; Rapid Application Development With LLMs · suggested reading: Stemming and Lemmatizing With sklearn Vectorizers</p>
+
+<p>The exam does not ask you to write long programs. It asks whether you can <b>name the right library for a job</b> and <b>recognise a few lines of code</b>. As a Java developer, think of these as the standard libraries of the field.</p>
+<div class="tw"><table class="t"><tr><th>Package</th><th>What it is for</th><th>Remember</th></tr>
+<tr><td><b>NumPy</b></td><td>N-dimensional arrays and fast vectorised maths (dot products, matrix multiply)</td><td>The foundation under almost everything else</td></tr>
+<tr><td><b>pandas</b></td><td>Tables (<b>DataFrame</b>): load CSVs, clean, filter, group, join</td><td>Spreadsheet-like data wrangling</td></tr>
+<tr><td><b>scikit-learn</b> (<code>sklearn</code>)</td><td><b>Traditional ML</b>: regression, classification, clustering, preprocessing, pipelines, metrics, cross-validation</td><td>One uniform API: <code>fit</code>, <code>predict</code>, <code>transform</code></td></tr>
+<tr><td><b>spaCy</b></td><td>Industrial-strength NLP pipelines: tokenisation, part-of-speech tags, dependency parsing, <b>named-entity recognition (NER)</b>, lemmas</td><td>Fast, production-oriented; load a trained pipeline with <code>spacy.load(...)</code></td></tr>
+<tr><td><b>NLTK</b></td><td>Classic NLP toolkit with corpora, tokenisers and <b>stemmers</b></td><td>Teaching and prototyping</td></tr>
+<tr><td><b>PyTorch</b>, <b>TensorFlow</b></td><td>Deep-learning frameworks: tensors on GPU, automatic differentiation, training loops</td><td>The engines</td></tr>
+<tr><td><b>Keras</b></td><td>High-level API for building and training neural networks (<code>Sequential</code>, <code>compile</code>, <code>fit</code>)</td><td>Recent versions can run on more than one backend; check the current docs</td></tr>
+<tr><td><b>Hugging Face Transformers</b></td><td>Thousands of pre-trained models from the Hub, with tokenizers; the one-liner <code>pipeline()</code></td><td>The usual way to try a pre-trained transformer</td></tr>
+<tr><td><b>XGBoost</b></td><td>Gradient-boosted decision trees, a top performer on tabular data</td><td>Named in NVIDIA’s accelerated data-science course</td></tr>
+<tr><td><b>RAPIDS</b> (cuDF, cuML)</td><td>GPU-accelerated versions of the pandas and scikit-learn style APIs</td><td>NVIDIA’s; Module 5 covers it</td></tr>
+<tr><td><b>Vector databases</b> (FAISS, Milvus…)</td><td>Store and search embeddings by similarity</td><td>Module 2</td></tr></table></div>
+<div class="callout note"><b>Hugging Face in two lines</b><p>The documentation shows the pattern: <code>pipeline(task="text-generation", model="...")</code> loads a pre-trained model plus its preprocessing; each task has a default model you can override with the <code>model</code> argument. Calling it on a string returns the result. That is the whole idea: pre-trained model, three lines, done.</p></div>
+
+<h3>Traditional ML in the scikit-learn style</h3>
+<p>Before (and alongside) neural networks there are the classic algorithms. They still win on small tabular data, they train in seconds, and the exam lists “traditional machine learning analyses” explicitly.</p>
+<div class="tw"><table class="t"><tr><th>Task</th><th>Typical algorithms</th><th>Output</th></tr>
+<tr><td><b>Regression</b></td><td>Linear regression, random forest, gradient boosting</td><td>A number (price, demand)</td></tr>
+<tr><td><b>Classification</b></td><td>Logistic regression, decision tree, random forest, SVM, k-nearest neighbours, gradient boosting (XGBoost)</td><td>A class (spam / not spam)</td></tr>
+<tr><td><b>Clustering</b> (unsupervised)</td><td>k-means, hierarchical, DBSCAN</td><td>Group assignments</td></tr>
+<tr><td><b>Dimensionality reduction</b> (unsupervised)</td><td>PCA (principal component analysis)</td><td>Fewer, combined features</td></tr></table></div>
+<p>Note that <b>logistic regression is a classifier</b>, in spite of its name. A <b>random forest</b> averages many decision trees trained on random subsets, which cuts overfitting compared with one deep tree. And the shape of every scikit-learn workflow is the same:</p>
+<pre class="out" style="overflow-x:auto;white-space:pre"><code>from sklearn.model_selection import train_test_split, cross_val_score
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, random_state=42)
+model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))
+print(cross_val_score(model, X_tr, y_tr, cv=5).mean())  # compare options here
+model.fit(X_tr, y_tr)
+print(model.score(X_te, y_te))                          # touch the test set once</code></pre>
+<p>Notice how it follows section 1: split first, put the scaler <i>inside</i> a pipeline so each fold fits it on its own training part only (no leakage), cross-validate on the training data, and score the test set once at the end.</p>
+
+<p>Unsupervised learning, by hand. <b>k-means</b> alternates two steps: (1) <b>assign</b> each point to its nearest centroid; (2) <b>update</b> each centroid to the mean of its points. Repeat until nothing moves. Here the three starting centroids are deliberately badly placed. Press the buttons and predict where each centroid will go next.</p>
+<div class="widget"><div class="wt">&#128308; k-means stepper (k = 3)</div>
+<div class="row"><button class="btn pri" id="m1-ka" type="button">1. Assign points</button><button class="btn pri" id="m1-ku" type="button">2. Move centroids</button><button class="btn" id="m1-kr" type="button">Reset</button></div>
+<figure class="svgbox" style="margin:6px 0"><svg id="m1-ksv" viewBox="0 0 760 300" role="img" aria-label="Scatter of 12 points and three k-means centroids"></svg></figure>
+<div id="m1-ko" class="callout note" style="margin-bottom:0"></div></div>
+<script>(function(){
+var P=[[1,2],[2,1],[2.5,3],[1.5,1.5],[8,1],[9,2.5],[7.5,3],[8.5,1.5],[4.5,8],[5.5,9],[5,7],[6,8.5]],C0=[[2,2],[3,3],[9,9]],C,A,round,phase;
+var col=["var(--blue)","var(--green)","var(--amber)"],sv=document.getElementById("m1-ksv"),ko=document.getElementById("m1-ko");
+function X(x){return 40+x/10*680}function Y(y){return 270-y/10*250}
+function sse(){var s=0;P.forEach(function(p,i){if(A[i]>=0){var c=C[A[i]];s+=(p[0]-c[0])*(p[0]-c[0])+(p[1]-c[1])*(p[1]-c[1])}});return s}
+function draw(msg){var h='<rect x="30" y="10" width="700" height="270" rx="8" fill="none" stroke="var(--line)"/>';
+ P.forEach(function(p,i){var c=A[i]>=0?col[A[i]]:"var(--muted)";if(A[i]>=0)h+='<line x1="'+X(p[0])+'" y1="'+Y(p[1])+'" x2="'+X(C[A[i]][0])+'" y2="'+Y(C[A[i]][1])+'" stroke="'+c+'" stroke-opacity=".35"/>';h+='<circle cx="'+X(p[0])+'" cy="'+Y(p[1])+'" r="7" fill="'+c+'" stroke="var(--card)" stroke-width="2"/>'});
+ C.forEach(function(c,k){h+='<path d="M'+(X(c[0])-10)+','+(Y(c[1])-10)+' l20,20 M'+(X(c[0])+10)+','+(Y(c[1])-10)+' l-20,20" stroke="'+col[k]+'" stroke-width="5" stroke-linecap="round"/><text x="'+(X(c[0])+14)+'" y="'+(Y(c[1])-10)+'" class="sm b">C'+(k+1)+'</text>'});
+ sv.innerHTML=h;ko.innerHTML='<p style="margin:0">'+msg+'</p>'}
+function reset(){C=C0.map(function(c){return c.slice()});A=P.map(function(){return -1});round=0;phase=0;draw("<b>Start.</b> Two centroids sit inside the bottom-left group and one in the far corner, so this is a poor starting point. Press <b>Assign points</b>.")}
+document.getElementById("m1-ka").onclick=function(){A=P.map(function(p){var b=0,bd=1e9;C.forEach(function(c,k){var d=(p[0]-c[0])*(p[0]-c[0])+(p[1]-c[1])*(p[1]-c[1]);if(d<bd){bd=d;b=k}});return b});phase=1;draw("<b>Assigned.</b> Each point joins its nearest centroid. Total squared distance to centroids: <b>"+sse().toFixed(1)+"</b>. Now press <b>Move centroids</b>.")};
+document.getElementById("m1-ku").onclick=function(){if(phase!==1){draw("<b>Assign first.</b> The update step needs assignments to average.");return}
+ var before=C.map(function(c){return c.slice()});C=C.map(function(c,k){var m=P.filter(function(p,i){return A[i]===k});return m.length?[m.reduce(function(s,p){return s+p[0]},0)/m.length,m.reduce(function(s,p){return s+p[1]},0)/m.length]:c});round++;phase=0;
+ var moved=C.some(function(c,k){return Math.abs(c[0]-before[k][0])>1e-9||Math.abs(c[1]-before[k][1])>1e-9});
+ draw(moved?"<b>Moved (round "+round+").</b> Every centroid is now the mean of its points. Assign again and see whether any point changes group.":"<b>Converged.</b> Nothing moved, so the clustering is stable. k-means found the three natural groups even from a bad start, but a different start can give a different answer on harder data, so real libraries run several starts.")};
+document.getElementById("m1-kr").onclick=reset;reset();})();</script>
+
+<h3>From words to roots: stemming vs lemmatising</h3>
+<p>Search and classic NLP often reduce word forms to a common base so “run”, “runs” and “running” count as one thing. There are two ways, and the exam likes the difference.</p>
+<ul><li><b>Stemming</b> chops suffixes with fixed rules (the Porter stemmer in NLTK is the classic). Fast, crude, and the result may not be a real word.</li>
+<li><b>Lemmatising</b> uses a dictionary and the word’s part of speech to return the real base form, the <b>lemma</b>. Slower, cleaner. spaCy gives you <code>token.lemma_</code>.</li></ul>
+<div class="widget"><div class="wt">&#9986; Stem or lemma? Click a word</div>
+<p class="sub" style="margin-top:0">Typical outputs of a Porter-style stemmer vs a lemmatiser (exact stems can differ slightly between stemmers).</p>
+<div class="row" id="m1-wb"></div><div id="m1-wo" class="callout note" style="margin-bottom:0"></div></div>
+<script>(function(){
+var W=[["studies","studi","study","Chopping “ies” gives a non-word. The lemma is the dictionary form."],
+["running","run","run","Both agree here: removing “ing” and the doubled letter works."],
+["flies","fli","fly","The stem is not a word. (The lemma is “fly”, whether the noun or the verb.)"],
+["was","wa","be","A rule-based stemmer cannot know “was” belongs to “be”. A lemmatiser with a dictionary can."],
+["better","better","good","Needs a dictionary plus the part of speech (adjective): only the lemmatiser links “better” to “good”."],
+["argues","argu","argue","The stemmer drops the final “e”, so “argue” and “argued” both reach “argu”. Consistent, but not a word."],
+["university","univers","university","Over-stemming: “universe” also becomes “univers”, so two different meanings collapse into one."],
+["universe","univers","universe","Same stem as “university”: a classic over-stemming collision."]];
+var b=document.getElementById("m1-wb"),o=document.getElementById("m1-wo");
+W.forEach(function(w,i){var x=document.createElement("button");x.className="btn";x.type="button";x.textContent=w[0];x.onclick=function(){b.querySelectorAll(".btn").forEach(function(e){e.classList.remove("on")});x.classList.add("on");
+ o.innerHTML='<b>'+w[0]+'</b><p style="margin:.3em 0 0">Stem: <code>'+w[1]+'</code> &nbsp;·&nbsp; Lemma: <code>'+w[2]+'</code></p><p style="margin:.3em 0 0">'+w[3]+'</p>'};b.appendChild(x);if(i===0)x.click()});})();</script>
+<p>Text also has to become numbers before scikit-learn can use it. The simplest vectorisers (<code>CountVectorizer</code> for <b>bag-of-words</b> counts, <code>TfidfVectorizer</code> for TF-IDF weights) turn each document into a row of word counts or weights. Module 5 covers these; embeddings (Module 2) are the modern replacement.</p>
+
+<div class="widget"><div class="wt">&#128269; Recognise the code</div>
+<p class="sub" style="margin-top:0">Eight snippets, each short enough to appear on the exam. What is it doing, or what is wrong with it?</p>
+<div id="m1-code"></div></div>
+<script>(function(){
+function C(s){return '<div class="out">'+s.replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</div>'}
+m1Sorter("m1-code",[
+{t:"What does <code>random_state=42</code> do here?"+C("X_tr, X_te, y_tr, y_te = train_test_split(\n    X, y, test_size=0.2, random_state=42)"),a:"Makes the shuffled split reproducible",o:["Sets the model’s learning rate","Makes the shuffled split reproducible","Selects 42 features","Uses 42% of rows for testing"],why:"A fixed seed gives the same split every run, which matters for comparing experiments. test_size=0.2 is the 20% test share."},
+{t:"What does this line do?"+C("scores = cross_val_score(model, X, y, cv=5)"),a:"Trains and scores the model 5 times on different held-out folds",o:["Trains for 5 epochs","Uses 5 GPUs in parallel","Trains and scores the model 5 times on different held-out folds","Keeps 5% of the data for testing"],why:"cv=5 is 5-fold cross-validation and returns 5 scores. An epoch is a different concept."},
+{t:"Which library is this, and what does it extract?"+C("doc = nlp(\"Apple opened a store in Paris\")\n[(e.text, e.label_) for e in doc.ents]"),a:"spaCy named entities with their types",o:["NLTK stems for each word","spaCy named entities with their types","pandas rows that match a filter","Keras layer outputs"],why:"A loaded spaCy pipeline returns a Doc, and doc.ents holds the named entities (ORG, GPE and so on)."},
+{t:"What does this Keras code define?"+C("model = keras.Sequential([\n    layers.Dense(64, activation=\"relu\"),\n    layers.Dense(10, activation=\"softmax\")])\nmodel.compile(loss=\"sparse_categorical_crossentropy\",\n              optimizer=\"adam\")"),a:"A small 10-class classifier trained with cross-entropy and Adam",o:["A 64-class regression model","A convolutional image encoder","A small 10-class classifier trained with cross-entropy and Adam","A transformer with 64 heads"],why:"A softmax output of size 10 means ten classes; categorical cross-entropy is the matching loss, and Adam is the optimiser."},
+{t:"What is wrong with this workflow?"+C("scaler = StandardScaler().fit(X)      # X = all rows\nX_s = scaler.transform(X)\nX_tr, X_te, y_tr, y_te = train_test_split(X_s, y)"),a:"The scaler saw the test rows (data leakage)",o:["transform must come before fit","StandardScaler cannot be used with train_test_split","Nothing: scaling must always happen before splitting","The scaler saw the test rows (data leakage)"],why:"Mean and variance were computed on all data, including the future test rows. Split first, fit the scaler on the training part only (or use a Pipeline)."},
+{t:"What does this give you?"+C("from transformers import pipeline\nclf = pipeline(task=\"text-classification\")"),a:"A pre-trained model with its tokenizer, ready to call",o:["A pre-trained model with its tokenizer, ready to call","A new untrained model of random weights","A spaCy pipeline for NER","A vector-database client"],why:"Hugging Face pipelines bundle preprocessing and a default pre-trained model for the task, which you can override with the model argument."},
+{t:"In transformer terms, what does this compute?"+C("scores = np.dot(Q, K.T) / np.sqrt(d_k)"),a:"Scaled attention scores, before softmax",o:["The loss of the model","Scaled attention scores, before softmax","The positional encoding","The final token probabilities"],why:"Q·Kᵀ divided by √d_k are the scaled scores. Softmax comes next to make weights, then they multiply V."},
+{t:"What does this pandas line return?"+C("df.isna().sum()"),a:"The number of missing values in each column",o:["The sum of all numeric values","The number of duplicate rows","The number of missing values in each column","The mean of each column"],why:"isna() marks missing entries as True; sum() counts them per column. A routine first check in data cleaning."}],
+[]);})();</script>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. Stem vs lemma.</b> Stem = rule-based chopping, may not be a word. Lemma = real dictionary form, needs a vocabulary (and part of speech).</p>
+<p><b>2. spaCy vs NLTK vs Hugging Face.</b> spaCy = fast production pipelines (NER, POS). NLTK = classic toolkit and stemmers. Hugging Face = pre-trained transformer models. scikit-learn = classical ML, <i>not</i> deep learning.</p>
+<p><b>3. Fit on train only.</b> <code>fit</code> learns from data (scaler statistics, a model); <code>transform</code>/<code>predict</code> applies it. Never <code>fit</code> on test data.</p>
+<p><b>4. Logistic regression is classification</b>, in spite of the name.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"Your team needs to find the people, organisations and places mentioned in a million news articles quickly, with a ready-trained pipeline. Which package fits best?","opts":["NumPy","scikit-learn KMeans","spaCy","Keras Sequential"],"a":2,"why":"spaCy ships trained pipelines with named-entity recognition. NumPy is arrays, KMeans is clustering, and Keras builds networks you would have to train yourself."},
+{"q":"Which statement about k-means is correct?","opts":["It needs labelled examples","It alternates between assigning points to the nearest centroid and recomputing centroids","It predicts a continuous value","It is a supervised algorithm"],"a":1,"why":"k-means is unsupervised: assign, update, repeat. No labels are involved and the output is cluster membership."},
+{"q":"A lemmatiser turns “was” into “be”. Which tool type did that and why could a simple stemmer not?","opts":["A stemmer, because it chops letters","A lemmatiser, because it uses a dictionary and word class","A tokenizer, because it splits words","A vectoriser, because it counts words"],"a":1,"why":"Mapping an irregular form to its base needs a dictionary. Suffix-stripping rules cannot know that “was” belongs to “be”."}]'></div>
+
+<!-- ============================ 6. READING PAPERS ============================ -->
+<h2 id="papers" data-toc="Reading papers"><span class="num">6</span>Reading research papers in 20 minutes</h2>
+<p class="sub">Objective 1.7 · job responsibility: “stay updated on new AI models and other developments” · worked examples: Attention Is All You Need, BERT, LoRA</p>
+
+<p>NVIDIA’s job description says an associate should keep up with new models, and its reading lists are mostly papers. You do not need to follow every equation. You need a <b>method for extracting the claim, judging the evidence, and deciding whether it matters to you</b>. Click each stop of the 20-minute pass.</p>
+<figure class="svgbox"><svg viewBox="0 0 760 270" id="m1-pp" role="img" aria-label="The six stops of a 20-minute paper reading pass">
+  <g data-click="s1"><rect x="20" y="20" width="230" height="100" rx="14" class="sv-blue"/><text x="40" y="48" class="lg b t-blue">1 · Title + abstract</text><text x="40" y="72" class="sm">What is claimed? Is it for me?</text><text x="40" y="104" class="md b">2 min</text></g>
+  <g data-click="s2"><rect x="265" y="20" width="230" height="100" rx="14" class="sv-purple"/><text x="285" y="48" class="lg b t-purple">2 · Figures + tables</text><text x="285" y="72" class="sm">The results, before the prose</text><text x="285" y="104" class="md b">5 min</text></g>
+  <g data-click="s3"><rect x="510" y="20" width="230" height="100" rx="14" class="sv-green"/><text x="530" y="48" class="lg b t-green">3 · Intro contributions</text><text x="530" y="72" class="sm">The authors’ own bullet list</text><text x="530" y="104" class="md b">3 min</text></g>
+  <g data-click="s4"><rect x="20" y="145" width="230" height="100" rx="14" class="sv-amber"/><text x="40" y="173" class="lg b t-amber">4 · Experiments</text><text x="40" y="197" class="sm">Baselines, data, repeats</text><text x="40" y="229" class="md b">5 min</text></g>
+  <g data-click="s5"><rect x="265" y="145" width="230" height="100" rx="14" class="sv-red"/><text x="285" y="173" class="lg b t-red">5 · Limits + conclusion</text><text x="285" y="197" class="sm">What do they admit?</text><text x="285" y="229" class="md b">3 min</text></g>
+  <g data-click="s6"><rect x="510" y="145" width="230" height="100" rx="14" class="sv-card"/><text x="530" y="173" class="lg b">6 · Method</text><text x="530" y="197" class="sm">Only if you need the details</text><text x="530" y="229" class="md b">2 min (or more)</text></g>
+</svg><figcaption class="cap">Order matters: results and limits before method. Method sections are written to be correct, not to be skimmed.</figcaption></figure>
+<div id="m1-ppi" class="callout note"><b>Click a stop</b><p>Tap any box to see what to look for.</p></div>
+<script>(function(){
+var D={s1:["Title and abstract","Write the claim in one sentence of your own. Note the task, the data and the headline number. If you cannot say what the paper claims, you are not ready to read further."],
+s2:["Figures and tables","The main results table and the key figure show what was actually measured. Check: against which baselines, on which benchmarks, with what metric, and by how much?"],
+s3:["Intro contributions","Most papers list their contributions as bullets. Treat each bullet as a claim and look for the table or figure that supports it."],
+s4:["Experiments","Is the baseline strong and fairly tuned? Same data and compute budget? Was the result repeated across random seeds, with a spread? Did they tune on the test set? Are the benchmarks ones the authors chose?"],
+s5:["Limitations and conclusion","Good papers say where the method fails: languages tested, model sizes, cost. If there is no limitations text, ask what is missing yourself."],
+s6:["Method","Read this only if you want to reproduce the work or judge a detail. Look for the architecture change in one sentence and the loss or training objective in another."]};
+document.querySelectorAll("#m1-pp [data-click]").forEach(function(g){g.addEventListener("click",function(){var d=D[g.getAttribute("data-click")];document.getElementById("m1-ppi").innerHTML="<b>"+d[0]+"</b><p>"+d[1]+"</p>";});});})();</script>
+
+<h3>Claim versus evidence: three worked examples</h3>
+<p>All three are on NVIDIA’s reading list or sit right beside it. Notice that each headline claim is attached to a <b>specific comparison</b>.</p>
+<div class="tw"><table class="t"><tr><th>Paper</th><th>Headline claim</th><th>The evidence to look for</th><th>Careful about</th></tr>
+<tr><td><b>Attention Is All You Need</b> (2017)</td><td>An attention-only model beats recurrent and convolutional ones and trains faster</td><td>28.4 BLEU on WMT14 English-to-German; about 3.5 days on 8 GPUs for the big model</td><td>Translation benchmarks only, at that time. BLEU has limits (Module 4)</td></tr>
+<tr><td><b>BERT</b> (2018)</td><td>Deep bidirectional pre-training plus a tiny task-specific layer gives state-of-the-art understanding</td><td>GLUE score 80.5% (7.7 points absolute improvement), results on eleven tasks</td><td>An encoder: it does not generate text. Compare against the best baselines of its day</td></tr>
+<tr><td><b>LoRA</b> (2021)</td><td>Freezing the model and training low-rank updates matches full fine-tuning at a fraction of the cost</td><td>About 10,000× fewer trainable parameters and 3× less GPU memory than Adam fine-tuning of GPT-3 175B; no added inference latency</td><td>Read the quality tables: cheaper only matters if accuracy holds up</td></tr></table></div>
+
+<div class="widget"><div class="wt">&#128270; Claim, evidence, limitation or red flag?</div>
+<p class="sub" style="margin-top:0">Sentences from a made-up paper about “TurboFormer”. Classify each one the way a careful reader would.</p>
+<div id="m1-pap"></div></div>
+<script>(function(){
+m1Sorter("m1-pap",[
+{t:"“TurboFormer is a breakthrough that makes all earlier models obsolete.”",a:"Red flag",why:"Sweeping language with no number, no comparison and no conditions. Hype is a signal to check the tables, not a result."},
+{t:"“Averaged over 5 random seeds, TurboFormer scores 2.1 points above the baseline on 3 benchmarks (standard deviation 0.3).”",a:"Evidence",why:"A specific comparison, repeated runs and a spread. This is what supports a claim."},
+{t:"“We only evaluated English text and models up to 1 billion parameters.”",a:"Limitation",why:"An honest scope statement. It tells you where you cannot assume the result holds."},
+{t:"“TurboFormer is more accurate than the baseline.”",a:"Claim",why:"A claim with no numbers attached. Your next move is to find the table that backs it."},
+{t:"“The baseline was trained on a smaller dataset than TurboFormer.”",a:"Red flag",why:"An unfair comparison: part of the gain may come from extra data, not from the new method."},
+{t:"“Code, checkpoints and the exact hyperparameters are released; training took 8 GPUs for 2 days.”",a:"Evidence",why:"Reproducibility details let others check the result, which is evidence of openness and strengthens trust."}],
+["Claim","Evidence","Limitation","Red flag"]);})();</script>
+
+<h3>Spotting trends without drowning</h3>
+<p>You do not track every paper. You notice <b>what keeps recurring</b> in titles, abstracts and vendor blogs. Themes you will meet across this exam (and across the field): <b>scale</b> (bigger models, more data), <b>efficiency</b> (LoRA, quantisation, distillation, faster inference), <b>retrieval</b> (RAG), <b>alignment</b> (RLHF), <b>multimodality</b> (text plus images, audio), <b>longer context</b> and <b>agents that use tools</b>. When a new paper appears, place it on that map first.</p>
+<ul>
+<li><b>Preprints</b> on arXiv are posted <i>before</i> peer review. Peer-reviewed venues (for example NeurIPS, ICML, ICLR, ACL, EMNLP) add some filtering, but not a guarantee.</li>
+<li><b>Vendor blogs</b> such as NVIDIA’s Technical Blog explain methods well and showcase their own stack. Useful, but read benchmark claims with the same checklist.</li>
+<li>Keep a one-line note per paper: <i>claim · evidence · limit · would I use it?</i> That habit is the skill the objective is testing.</li>
+</ul>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. Claim ≠ evidence.</b> A scenario that quotes only a bold statement usually wants you to ask for the benchmark, baseline or repeated runs.</p>
+<p><b>2. Unfair baselines.</b> Different data, compute or tuning effort between the new method and the baseline is a flaw.</p>
+<p><b>3. Preprint ≠ peer reviewed.</b> arXiv is a server for early copies, not a journal.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"You have ten minutes to decide whether a new paper is relevant. Which reading order is best?","opts":["Method section first, then the appendix","Abstract, then figures and tables, then limitations","References first, then the conclusion","The full introduction, then related work"],"a":1,"why":"Results and limits tell you quickly whether the claim holds and fits your needs. The method is read last, and only if needed."},
+{"q":"A paper claims its new model beats the previous best but was trained on twice as much data, and reports one run per benchmark. What is the main concern?","opts":["The benchmark names are too short","Nothing, one run is the standard","The comparison is not like for like and shows no run-to-run spread","The paper should have used a decoder-only model"],"a":2,"why":"More data confounds the comparison, and a single run hides random variation. Both weaken the claim."},
+{"q":"Which statement about a paper on arXiv is correct?","opts":["It has passed peer review","It may be a preprint that has not been peer reviewed","It is always reproducible","It is endorsed by the vendor"],"a":1,"why":"arXiv hosts preprints posted before or alongside review, so treat claims with the evidence checklist."}]'></div>
+
+<!-- ============================ 7. CHEAT SHEET ============================ -->
+<h2 id="cheat" data-toc="Cheat sheet"><span class="num">7</span>Module 1 cheat sheet</h2>
+<div class="tw"><table class="t"><tr><th>If you see…</th><th>Think…</th></tr>
+<tr><td>Labels are part of the data</td><td><b>Supervised</b> (classification or regression)</td></tr>
+<tr><td>No labels, find groups</td><td><b>Unsupervised</b> (k-means, PCA)</td></tr>
+<tr><td>Predict masked or next token from raw text</td><td><b>Self-supervised</b> (LLM pre-training)</td></tr>
+<tr><td>Reward signal, trial and error</td><td><b>Reinforcement</b> learning</td></tr>
+<tr><td>Tune hyperparameters / final unbiased score</td><td><b>Validation</b> / <b>test</b> set</td></tr>
+<tr><td>Train error low, validation error high</td><td><b>Overfitting</b> (high variance): regularise, dropout, more data, early stopping</td></tr>
+<tr><td>Both errors high</td><td><b>Underfitting</b> (high bias): bigger or better model</td></tr>
+<tr><td>Same data averaged over k held-out folds</td><td><b>k-fold cross-validation</b></td></tr>
+<tr><td>Gradients vanish in a deep net</td><td>ReLU, <b>residual connections</b>, normalisation, LSTM gates</td></tr>
+<tr><td>Loss goes up or to NaN right after raising the rate</td><td>Learning rate too high</td></tr>
+<tr><td>Adaptive per-parameter step sizes</td><td><b>Adam</b> (vs plain <b>SGD</b> with momentum)</td></tr>
+<tr><td>Probabilities over many classes / next token</td><td><b>Softmax</b> + cross-entropy</td></tr>
+<tr><td>Images / sequences in order / everything at once</td><td><b>CNN</b> / <b>RNN-LSTM</b> / <b>Transformer</b></td></tr>
+<tr><td>Less data and compute, reuse a pre-trained model</td><td><b>Transfer learning</b> (feature extraction or fine-tuning)</td></tr>
+<tr><td>Freeze the base, train tiny low-rank matrices</td><td><b>LoRA</b> (parameter-efficient fine-tuning)</td></tr>
+<tr><td>Q·Kᵀ / √d<sub>k</sub>, softmax, times V</td><td><b>Scaled dot-product attention</b></td></tr>
+<tr><td>Both directions, masked words, embeddings</td><td><b>Encoder-only</b> (BERT)</td></tr>
+<tr><td>Left to right, next token, chat</td><td><b>Decoder-only</b> (GPT)</td></tr>
+<tr><td>Text in, text out, translation</td><td><b>Encoder-decoder</b> (T5)</td></tr>
+<tr><td>Start from noise, remove it step by step</td><td><b>Diffusion</b> model</td></tr>
+<tr><td>Fast production NER and POS pipeline / pre-trained transformers / classic ML</td><td><b>spaCy</b> / <b>Hugging Face Transformers</b> / <b>scikit-learn</b></td></tr>
+<tr><td>Rule-based chop / dictionary base form</td><td><b>Stemming</b> / <b>lemmatising</b></td></tr>
+<tr><td>Bold claim, no baseline, no spread</td><td>Ask for the <b>evidence</b></td></tr></table></div>
+<div class="callout mnemonic"><b>Mnemonic · the three splits</b><p><b>Train fits, Validate tunes, Test tells.</b> And for the architectures: <b>BERT Reads both ways, GPT Goes forward, T5 Translates</b>.</p></div>
+<div class="callout say"><b>Say it simply</b><p>A model is a function with knobs, and training turns the knobs to shrink a loss: predict, measure the error, pass the blame backwards, adjust a little downhill. You keep honest with separate train, validation and test data, and you watch for overfitting. Neural networks stack neurons with bends (activations); the transformer replaced step-by-step reading with attention, where every token asks a question (query), matches against keys, and collects values. Encoders understand, decoders generate, and encoder-decoders translate. Big pre-trained foundation models are reused through fine-tuning or small add-ons like LoRA instead of being trained again from zero. The Python tools each have a job (NumPy, pandas, scikit-learn, spaCy, Keras, Hugging Face). And when you read a paper, find the claim, then find the evidence.</p></div>
+<section class="quiz" id="quiz"></section><nav class="daynav"><a class="r" href="module-2.html"><small>Next &rarr;</small><b>Module 2 · Prompting, Embeddings and LLM Applications</b></a></nav></main><aside class="toc"></aside></div><script id="quiz-data" type="application/json">{"title": "Module 1 · Machine Learning and Deep Learning Foundations", "note": "Objectives 1.5, 1.6, 1.7, 1.10. Original items.", "questions": [{"tag": "1.5", "q": "A team trains an image classifier for 60 epochs. Training accuracy reaches 98%, but validation accuracy peaked at 76% around epoch 15 and has fallen since. What should they do FIRST?", "opts": ["Add more layers to raise the model’s capacity", "Stop near epoch 15 (early stopping) and add regularisation such as dropout", "Train for another 60 epochs so validation catches up", "Merge the validation set into the training set and keep going"], "ans": [1], "why": "Validation accuracy falling while training accuracy climbs is textbook overfitting, so stop where validation was best and regularise. More epochs or more capacity make it worse, and merging the validation set removes your only warning signal.", "src": "Original item (objective 1.5)", "id": "m1q01"}, {"tag": "1.5", "q": "Which TWO observations together indicate that a model is overfitting? (Select TWO.)", "opts": ["Validation error is much higher than training error", "Test error exactly equals training error", "Training and validation errors are both high and similar", "Validation error is lower than training error", "Training error is very low"], "ans": [0, 4], "why": "Overfitting is a model memorising noise: tiny training error plus a large gap to validation error. Both errors high and similar describes underfitting.", "src": "Original item (objective 1.5)", "id": "m1q02"}, {"tag": "1.5", "q": "An engineer wants to compare learning rates of 0.1, 0.01 and 0.001. Which data should she use to decide which is best?", "opts": ["The test set, since it is the most reliable", "The training set, since the model fits it directly", "The training and test sets combined", "The validation set"], "ans": [3], "why": "Choices about hyperparameters belong to the validation set. Using the test set to choose turns it into a second validation set, and the training set rewards memorisation.", "src": "Original item (objective 1.5)", "id": "m1q03"}, {"tag": "1.5", "q": "A team tunes dropout and layer count by checking test accuracy after every run, then reports the best test accuracy (91%) as the expected production accuracy. What is the problem?", "opts": ["The test set should have been larger than the training set", "Nothing, as long as the final model was retrained once", "The test set influenced the choices, so 91% is optimistically biased", "Dropout cannot be tuned on any dataset"], "ans": [2], "why": "Repeatedly picking the best configuration by test score fits the test set indirectly. The reported number is no longer an unbiased estimate, which is why a separate untouched test set (or validation set for tuning) is needed.", "src": "Original item (objective 1.5)", "id": "m1q04"}, {"tag": "1.5", "q": "A simple linear model is fitted to data that clearly follows a curve. Both training error and validation error are high and close together. What is the best diagnosis?", "opts": ["High bias (underfitting): use a more expressive model or better features", "Data leakage: the validation rows were also used during training", "A learning rate that is too low for the Adam optimiser here", "High variance (overfitting): add dropout and stronger regularisation"], "ans": [0], "why": "A model too simple to capture the pattern is wrong on every set equally, which is high bias. Dropout and more regularisation would make a too-simple model even worse.", "src": "Original item (objective 1.5)", "id": "m1q05"}, {"tag": "1.5", "q": "Which statement about regularisation penalties is correct?", "opts": ["L2 forces most weights to exactly zero", "L1 can push some weights to exactly zero, giving a sparse model", "Both L1 and L2 increase the model’s capacity to memorise", "Regularisation is applied to the test set only"], "ans": [1], "why": "L1 penalises absolute values and tends to zero out weights, while L2 shrinks all weights toward zero without removing them. Both limit capacity during training and have no role on the test set.", "src": "Original item (objective 1.5)", "id": "m1q06"}, {"tag": "1.5", "q": "Why would a data scientist with only 800 labelled rows use 5-fold cross-validation instead of one 80/20 split?", "opts": ["It removes the need for a final held-out test set entirely", "It trains five models that are averaged into one final model", "It guarantees that the model will not overfit the training folds", "Every row is validated once, giving a steadier estimate and a spread"], "ans": [3], "why": "With little data a single split can be lucky or unlucky; k-fold uses all rows for validation across folds and shows the variation. It neither prevents overfitting nor replaces a held-out test set.", "src": "Original item (objective 1.5)", "id": "m1q07"}, {"tag": "1.5", "q": "Cross-validated accuracy over 5 folds: Model A 0.86 ± 0.01, Model B 0.87 ± 0.05. What is the most reasonable conclusion?", "opts": ["The one-point gap is within B’s spread, so there is no clear evidence B is better", "A is definitively better because its spread is much smaller", "B is definitively better because its mean accuracy is higher", "The comparison is invalid because both models used the same folds"], "ans": [0], "why": "Compare means against run-to-run variation: a 0.01 difference with a 0.05 spread is likely noise. Smaller spread alone does not make A better, and using the same folds is how a fair comparison is done.", "src": "Original item (objective 1.5)", "id": "m1q08"}, {"tag": "1.5", "q": "A company trains a language model on 2 million unlabelled support chats by hiding random words and predicting them. Which learning paradigm is this?", "opts": ["Reinforcement learning", "Supervised learning with human labels", "Self-supervised learning", "Unsupervised clustering"], "ans": [2], "why": "The hidden words are the labels, created automatically from the text itself. That is self-supervised learning. No human labelling, reward signal or grouping is involved.", "src": "Original item (objective 1.5)", "id": "m1q09"}, {"tag": "1.5", "q": "A model must pick exactly one of eight mutually exclusive customer intents. Which output-layer activation fits best?", "opts": ["Softmax", "Sigmoid on each output independently", "Linear with no activation", "ReLU"], "ans": [0], "why": "Softmax turns the eight scores into probabilities that sum to 1, ideal for one-of-N choices. Independent sigmoids do not compete with each other, and ReLU is meant for hidden layers.", "src": "Original item (objective 1.5)", "id": "m1q10"}, {"tag": "1.5", "q": "After a colleague multiplies the learning rate by ten, the training loss shoots up and then becomes NaN. What is the most likely cause?", "opts": ["The batch size is too small to compute a gradient", "The softmax has too few classes", "The validation set is leaking into training", "The step size is so large that updates overshoot and diverge"], "ans": [3], "why": "Too large a learning rate makes each step overshoot the minimum by more than it corrects, so loss grows until numbers overflow. The other options do not explain the change that followed a learning-rate edit.", "src": "Original item (objective 1.5)", "id": "m1q11"}, {"tag": "1.5", "q": "A training set has 50,000 examples and the batch size is 250. How many weight updates occur in 10 epochs?", "opts": ["500,000", "200", "2,000", "20,000"], "ans": [2], "why": "One epoch has 50,000 ÷ 250 = 200 updates, so 10 epochs give 2,000. The option 200 is only one epoch.", "src": "Original item (objective 1.5)", "id": "m1q12"}, {"tag": "1.5", "q": "A recurrent network on long documents forgets what appeared at the start. Which design was created specifically to keep information over long ranges using gates?", "opts": ["Plain tanh RNN", "LSTM", "Max pooling", "Dropout"], "ans": [1], "why": "The LSTM adds gated memory to fight vanishing gradients over long sequences. A plain RNN is the architecture that suffers from the problem, and pooling and dropout address other concerns.", "src": "Original item (objective 1.5)", "id": "m1q13"}, {"tag": "1.5", "q": "Which statement best describes the Adam optimiser?", "opts": ["It is a regulariser that randomly drops neurons at each training step", "It always uses one fixed learning rate for every parameter throughout training", "It tracks running averages of gradients to adapt each parameter’s step size", "It solves for the best weights analytically without any iterations"], "ans": [2], "why": "Adam’s per-parameter adaptive steps come from moving averages of the gradient and its square. Dropping neurons is dropout, and a single fixed step size describes plain SGD.", "src": "Original item (objective 1.5)", "id": "m1q14"}, {"tag": "1.5", "q": "What does backpropagation compute?", "opts": ["The next training batch drawn from the shuffled dataset in memory", "Each weight’s gradient of the loss, via the chain rule, from output to input", "The final prediction for a new input at inference time", "The best learning rate for the chosen optimiser and dataset"], "ans": [1], "why": "Backpropagation passes the error backwards to measure each weight’s contribution to the loss. The optimiser then uses those gradients to update the weights. Predicting is the forward pass.", "src": "Original item (objective 1.5)", "id": "m1q15"}, {"tag": "1.5", "q": "A startup has 3,000 labelled product photos, a small GPU budget and needs a good classifier quickly. Which approach is the best fit?", "opts": ["Wait until they can label three million more images before starting", "Use an LSTM that reads the image pixels one row at a time", "Train a large CNN from random weights using several weeks of compute", "Start from a pre-trained CNN and fine-tune it or replace its final layer"], "ans": [3], "why": "Transfer learning reuses general visual features learned elsewhere, so little data and compute are needed. Training from scratch needs far more of both, and LSTMs are not the natural choice for images.", "src": "Original item (objective 1.5)", "id": "m1q16"}, {"tag": "1.5", "q": "Which TWO statements correctly describe LoRA? (Select TWO.)", "opts": ["The pre-trained weights stay frozen", "It requires re-training the full model on a new dataset", "It permanently adds extra layers that slow every inference", "It trains small low-rank matrices whose product is added to a layer’s weights", "It converts the model to 4-bit integers by design"], "ans": [0, 3], "why": "LoRA freezes the base weights and learns small low-rank matrices (the update is their product), which can be merged afterwards with no extra latency. Quantisation is a separate technique, as in QLoRA, and full re-training is what LoRA avoids.", "src": "Original item (objective 1.5)", "id": "m1q17"}, {"tag": "1.5", "q": "In self-attention, how are the attention weights for one token produced?", "opts": ["Query-key scores are scaled and softmaxed, then used to average the values", "Its embedding passes through a ReLU and is then layer-normalised", "Its position index is multiplied by the size of the vocabulary", "Value-query scores are compared and only the single largest one wins"], "ans": [0], "why": "Weights come from query-key similarity (scaled, softmaxed) and are then used to average the value vectors. Values are what get mixed, not what is compared.", "src": "Original item (objective 1.5)", "id": "m1q18"}, {"tag": "1.5", "q": "A transformer with no positional information receives “dog bites man” and “man bites dog”. What goes wrong?", "opts": ["It cannot tell the word orders apart, because attention alone is order-blind", "It refuses to process any sentence shorter than 512 tokens", "It treats every word as an unknown token in the vocabulary", "It can only generate text and can never understand it"], "ans": [0], "why": "Self-attention treats tokens as a set; positional encodings are added so that word order carries information. Without them these two sentences are indistinguishable to the model.", "src": "Original item (objective 1.5)", "id": "m1q19"}, {"tag": "1.5", "q": "A team needs a compact model that reads whole sentences in both directions to produce embeddings for semantic search. Which family fits best?", "opts": ["Diffusion model", "Decoder-only with a causal mask", "A plain feed-forward MLP over word counts", "Encoder-only (BERT-style)"], "ans": [3], "why": "Encoder-only models see context on both sides and output rich representations. A causal decoder only sees the past and is built for generation.", "src": "Original item (objective 1.5)", "id": "m1q20"}, {"tag": "1.5", "q": "Which statement about BERT’s pre-training is correct?", "opts": ["It denoises images step by step starting from random noise", "It masks about 15% of tokens and predicts them using context from both sides", "It predicts the next token using only the tokens that came before it", "It is trained only with a reward model and human preferences"], "ans": [1], "why": "BERT’s masked-language modelling hides a fraction of the input and uses left and right context to fill it in. Next-token prediction is the GPT objective.", "src": "Original item (objective 1.5)", "id": "m1q21"}, {"tag": "1.5", "q": "A model is trained so that every task, translation, summarisation or classification, is expressed as text in and text out, using prefixes such as “translate English to German:”. Which model family is this?", "opts": ["Encoder-only (BERT-style)", "Diffusion model", "Encoder-decoder (T5-style)", "Convolutional neural network"], "ans": [2], "why": "That is the T5 text-to-text recipe, an encoder-decoder transformer. BERT outputs representations and class labels via a small head, not free text.", "src": "Original item (objective 1.5)", "id": "m1q22"}, {"tag": "1.5", "q": "Why did transformers overtake recurrent networks for training on very large text corpora?", "opts": ["They remove the need for tokenisation of the input text", "They need no training data because attention is built in", "They use no matrix multiplications, only simple table lookups", "They process all positions in parallel, so extra GPUs translate into faster training"], "ans": [3], "why": "Recurrence forces step-by-step processing, while attention handles a whole sequence at once, which fits GPUs well. They still need tokenisation and plenty of data.", "src": "Original item (objective 1.5)", "id": "m1q23"}, {"tag": "1.5", "q": "The word “hyperquantization” is not in a subword tokenizer’s vocabulary. How does the tokenizer handle it?", "opts": ["It asks the model to invent a new vocabulary entry", "It replaces the whole sentence with an unknown token", "It splits it into smaller known pieces", "It skips the word and shortens the input"], "ans": [2], "why": "Subword tokenizers (BPE, WordPiece) assemble rare words from known fragments, which keeps the vocabulary small and avoids unknown words. Skipping a word would silently lose information.", "src": "Original item (objective 1.5)", "id": "m1q24"}, {"tag": "1.5", "q": "Which description of a diffusion model’s generation process is correct?", "opts": ["It predicts the next pixel from left to right like a language model", "It starts from random noise and removes noise over many steps, guided by the prompt", "It averages the weights of several separately trained CNNs", "It retrieves the nearest stored image from a vector database"], "ans": [1], "why": "Diffusion models are trained to undo noise, so sampling begins with noise and denoises iteratively, steered by a text embedding. Retrieval would return an existing image rather than generate a new one.", "src": "Original item (objective 1.5)", "id": "m1q25"}, {"tag": "1.5", "q": "Why does the original attention formula divide the query-key scores by √d_k?", "opts": ["To stop large dot products saturating the softmax and shrinking gradients", "To add positional information to every attention score", "To make the attention weights add up to exactly 1 across tokens", "To reduce the vocabulary size used by the tokenizer"], "ans": [0], "why": "For long key vectors dot products grow large and push softmax into flat regions with vanishing gradients; scaling prevents that. Making weights sum to 1 is the softmax’s own job.", "src": "Original item (objective 1.5)", "id": "m1q26"}, {"tag": "1.6", "q": "A news-monitoring team needs a fast, production-ready pipeline that tags people, organisations and places in text and returns word lemmas. Which package fits best?", "opts": ["spaCy", "NumPy", "Matplotlib", "XGBoost"], "ans": [0], "why": "spaCy provides trained NLP pipelines with named-entity recognition, part-of-speech tags and lemmas. NumPy handles arrays, Matplotlib draws plots, and XGBoost works on tabular features.", "src": "Original item (objective 1.6)", "id": "m1q27"}, {"tag": "1.6", "q": "A developer wants to try a pre-trained sentiment model from a public hub with just a few lines of code. Which tool is the most direct?", "opts": ["pandas read_csv to load a table", "NLTK’s Porter stemmer for word roots", "scikit-learn’s KMeans clustering class", "Hugging Face Transformers pipeline"], "ans": [3], "why": "The Transformers pipeline function bundles a pre-trained model with its preprocessing. KMeans is clustering, read_csv loads tables and a stemmer only normalises words.", "src": "Original item (objective 1.6)", "id": "m1q28"}, {"tag": "1.6", "q": "A data scientist must load a CSV, clean missing values, then train a tree-based classifier with cross-validation. Which TWO packages would she use? (Select TWO.)", "opts": ["Matplotlib only", "Hugging Face Transformers", "scikit-learn", "pandas", "spaCy"], "ans": [2, 3], "why": "pandas handles the tabular loading and cleaning, and scikit-learn provides tree-based classifiers and cross-validation. spaCy and Transformers are language tools, which are not needed for a plain tabular task.", "src": "Original item (objective 1.6)", "id": "m1q29"}, {"tag": "1.6", "q": "An engineer must compute cosine similarity between thousands of vectors quickly in plain Python code. Which library supplies the fast vectorised array and matrix operations?", "opts": ["Keras", "NumPy", "NLTK", "spaCy"], "ans": [1], "why": "NumPy is the array foundation with vectorised dot products and matrix operations. Keras builds neural networks and NLTK and spaCy process language.", "src": "Original item (objective 1.6)", "id": "m1q30"}, {"tag": "1.6", "q": "A team’s pandas and scikit-learn style analysis is too slow on a large dataset, and they have NVIDIA GPUs. Which NVIDIA toolkit offers GPU-accelerated equivalents with similar APIs?", "opts": ["NCCL", "NVIDIA NeMo Guardrails", "RAPIDS (cuDF and cuML)", "TensorRT only"], "ans": [2], "why": "RAPIDS cuDF mirrors pandas and cuML mirrors scikit-learn on the GPU. Guardrails controls LLM behaviour, TensorRT optimises inference and NCCL handles multi-GPU communication.", "src": "Original item (objective 1.6)", "id": "m1q31"}, {"tag": "1.7", "q": "You have ten minutes to decide whether a new LLM paper is worth a deeper read. What is the most efficient order?", "opts": ["The whole text from the first line to the very last", "References first, then the acknowledgements and appendix", "Method section and equations first, then the abstract", "Abstract, then results figures and tables, then limitations"], "ans": [3], "why": "Claims and results tell you quickly whether the work matters to you; the method is read last, only if you need it. Starting with equations spends time before you know the payoff.", "src": "Original item (objective 1.7)", "id": "m1q32"}, {"tag": "1.7", "q": "A paper reports that its new model beats the previous best by 3 points, but the baseline was trained on half the data and each result is a single run. What is the main concern?", "opts": ["The comparison is not like for like and shows no run-to-run variation", "The new model should have been an encoder instead", "Using two baselines is the usual minimum for papers", "The benchmark names are too long to compare easily"], "ans": [0], "why": "Different data and a single run mean the gain may come from the data or luck rather than the method. A fair comparison matches data, compute and tuning and reports spread over several runs.", "src": "Original item (objective 1.7)", "id": "m1q33"}, {"tag": "1.7", "q": "An abstract says a method needs about 10,000 times fewer trainable parameters than fully fine-tuning a very large model. What should an informed reader check next?", "opts": ["Nothing at all, since abstract numbers are independently verified", "How many authors the paper lists on its first page", "The comparison baseline, and whether quality holds up in the results tables", "Whether the paper was posted on a weekday or a weekend"], "ans": [2], "why": "A big ratio only matters against a specific baseline and if accuracy holds up. Abstracts are the authors’ own summary and are not independently verified.", "src": "Original item (objective 1.7)", "id": "m1q34"}, {"tag": "1.7", "q": "Over a year you notice papers on 4-bit weights, LoRA variants and knowledge distillation. Which trend do they share?", "opts": ["Making large models cheaper to adapt and serve", "Removing the need for GPUs entirely", "Replacing neural networks with rule-based systems", "Moving from text to purely tabular data"], "ans": [0], "why": "Quantisation, parameter-efficient fine-tuning and distillation are all efficiency techniques that cut the memory and compute needed. None of them removes neural networks or GPUs.", "src": "Original item (objective 1.7)", "id": "m1q35"}, {"tag": "1.10", "q": "A retailer wants to group 100,000 customers by buying behaviour. It has no predefined segments or labels. Which approach fits?", "opts": ["Logistic regression", "k-means clustering", "A decision tree trained on churn labels", "Linear regression on revenue"], "ans": [1], "why": "With no labels, an unsupervised method such as k-means is the right tool. Logistic regression, linear regression and a labelled decision tree all require target values.", "src": "Original item (objective 1.10)", "id": "m1q36"}, {"tag": "1.10", "q": "A lender wants to predict the dollar amount of next month’s loan demand from past data. Which type of model fits?", "opts": ["Clustering", "Classification", "Dimensionality reduction", "Regression"], "ans": [3], "why": "Predicting a continuous number is regression. Classification outputs categories, clustering finds groups and dimensionality reduction compresses features.", "src": "Original item (objective 1.10)", "id": "m1q37"}, {"tag": "1.10", "q": "A script standardises all features with <code>StandardScaler().fit(X)<\/code> on the full dataset and then calls <code>train_test_split<\/code>. What is the flaw?", "opts": ["StandardScaler cannot be combined with any scikit-learn split", "The scaler used statistics from the test rows, which leaks information", "Scaling can only ever be applied to the label column", "The split should always happen after tokenisation of the labels"], "ans": [1], "why": "Mean and variance from all rows include the test data, so the test set has influenced training. Split first and fit the scaler on the training part only, ideally inside a Pipeline.", "src": "Original item (objective 1.10)", "id": "m1q38"}, {"tag": "1.10", "q": "What does <code>cross_val_score(model, X, y, cv=5)<\/code> return?", "opts": ["A single trained model", "The best of five random seeds", "Five scores, one per held-out fold", "The number of epochs used"], "ans": [2], "why": "Five-fold cross-validation trains and scores the model five times on different folds, and the function returns the five scores so you can look at their mean and spread.", "src": "Original item (objective 1.10)", "id": "m1q39"}, {"tag": "1.10", "q": "A search-quality engineer needs every inflected word mapped to a real dictionary form (for example “was” to “be”). Which technique is required?", "opts": ["Lemmatisation", "Porter stemming", "Stop-word removal", "Whitespace tokenisation"], "ans": [0], "why": "Lemmatisation uses a dictionary and part of speech to return the true base form. A rule-based stemmer chops suffixes and could not link “was” to “be”.", "src": "Original item (objective 1.10)", "id": "m1q40"}, {"tag": "1.10", "q": "A company wants to predict whether a customer will churn (yes or no) and a colleague suggests scikit-learn’s LogisticRegression. Is that appropriate?", "opts": ["No, it only works for images", "Yes, but only after converting the task to regression on the test set", "No, it only predicts continuous values", "Yes, logistic regression is a classification algorithm despite its name"], "ans": [3], "why": "Logistic regression outputs class probabilities and is a standard binary classifier. The name suggests regression, which is a common exam trap.", "src": "Original item (objective 1.10)", "id": "m1q41"}, {"tag": "1.10", "q": "A single deep decision tree overfits a tabular dataset. Which scikit-learn model reduces variance by averaging many trees trained on random subsets?", "opts": ["k-nearest neighbours", "Random forest", "PCA", "k-means"], "ans": [1], "why": "A random forest averages many decorrelated trees, which lowers variance compared with one deep tree. k-means and PCA are unsupervised, and k-NN is a different supervised method.", "src": "Original item (objective 1.10)", "id": "m1q42"}, {"tag": "1.10", "q": "A dataset has 300 highly correlated numeric features. Before clustering, the team wants to compress them into about 20 combined features while keeping most of the variation. Which technique fits?", "opts": ["Logistic regression classifier", "Dropout on the hidden layers", "PCA (principal component analysis)", "Porter stemming of the text"], "ans": [2], "why": "PCA builds new uncorrelated features that capture most of the variance, a standard dimensionality-reduction step. Stemming is text normalisation and dropout is a neural-network regulariser.", "src": "Original item (objective 1.10)", "id": "m1q43"}]}</script><p class="foot">Unofficial study aid, not affiliated with or endorsed by NVIDIA. Structure follows NVIDIA's public NCA-GENL exam study guide and exam blueprint. All explanations and quiz items are original; they are practice material, not real exam questions. Product names belong to their owners.</p><script src="assets/sy.js"></script></body></html>
