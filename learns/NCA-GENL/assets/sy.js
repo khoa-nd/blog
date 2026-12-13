@@ -172,7 +172,42 @@
     render();
   }
 
-  buildToc(); wireReveal(); buildMinis(); buildQuiz();
+
+  /* ---------- labs: rubric checklists + saved notes (<div class="lab" data-lab="L2">) ---------- */
+  function wireLabs() {
+    $$('.lab[data-lab]').forEach(function (lab) {
+      var id = lab.getAttribute('data-lab'), key = 'nca-lab-' + id;
+      var boxes = $$('input[type=checkbox]', lab), notes = $$('textarea[data-note]', lab);
+      var st = store.get(key) || { c: [], n: {} };
+      boxes.forEach(function (b, i) { b.checked = !!(st.c && st.c[i]); });
+      notes.forEach(function (t) { var k = t.getAttribute('data-note'); if (st.n && st.n[k]) t.value = st.n[k]; });
+      var out = $('.lab-status', lab);
+      function update(save) {
+        var tot = boxes.length, got = boxes.filter(function (b) { return b.checked; }).length;
+        var core = boxes.filter(function (b) { return b.hasAttribute('data-core'); });
+        var coreOk = core.every(function (b) { return b.checked; });
+        var pass = tot > 0 && coreOk && got / tot >= 0.85;
+        if (out) {
+          out.textContent = pass ? 'Lab passed (' + got + '/' + tot + ')' : got + '/' + tot + ' ticked · ' + (coreOk ? 'core met, need 85% overall' : 'core items (★) still open');
+          out.classList.toggle('ok', pass);
+        }
+        if (save) {
+          var n = {}; notes.forEach(function (t) { n[t.getAttribute('data-note')] = t.value; });
+          store.set(key, { c: boxes.map(function (b) { return b.checked; }), n: n });
+          store.set('nca-labsum-' + id, { got: got, tot: tot, pass: pass });
+        }
+      }
+      boxes.forEach(function (b) { b.addEventListener('change', function () { update(true); }); });
+      notes.forEach(function (t) { t.addEventListener('input', function () { update(true); }); });
+      update(false);
+    });
+    $$('[data-lab-sum]').forEach(function (n) {
+      var s = store.get('nca-labsum-' + n.getAttribute('data-lab-sum'));
+      if (s) { n.textContent = s.pass ? 'Passed' : s.got + '/' + s.tot; n.classList.toggle('ok', !!s.pass); }
+    });
+  }
+
+  buildToc(); wireReveal(); buildMinis(); buildQuiz(); wireLabs();
   var sc = store.get('nca-score-' + DAY), chip = $('#scorechip');
   if (sc && chip) { chip.textContent = 'Quiz ' + sc.pct + '%'; chip.classList.add('ok'); }
   /* index page: show saved scores */

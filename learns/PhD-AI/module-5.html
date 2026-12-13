@@ -1,0 +1,804 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Module 5 · Experiments and Research Engineering — PhD-AI</title><meta name="description" content="Hypotheses and baselines, ablations, variance and statistics, reproducibility, compute budgets, debugging and AI-assisted engineering"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="light dark"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/sy.css"></head><body data-day="5"><header class="topbar"><div class="topbar-in"><a class="brand" href="index.html"><span class="logo">&#127891;</span>PhD-AI readiness path</a><div class="tb-right"><span class="pill" id="scorechip">Module 5 / 6</span><a class="pill" href="module-4.html">&larr; Module 4</a><a class="pill" href="module-6.html">Module 6 &rarr;</a></div></div></header><div class="layout"><main class="article"><section class="hero"><div class="eyebrow">Module 5 of 6 · Experimentation and Research Engineering</div><h1>Experiments and Research Engineering</h1><p class="lede">How to tell whether an idea works, how not to fool yourself, how to run serious experiments on a small budget, and which parts of the engineering you hand to an AI and which you never do.</p><div class="chips"><span class="chip">20% of the blueprint</span><span class="chip">Objectives 5.1, 5.2, 5.3, 5.4, 5.5, 5.6</span><span class="chip">~3 h + Lab 5</span></div></section><style>
+.m5-card{font-weight:600;font-size:1.02rem;margin:8px 0;line-height:1.5}
+.m5-card code{font-weight:500;font-size:.82rem;display:inline-block;margin:2px 0;white-space:pre-wrap}
+.m5-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:6px 0}
+.m5-ctl label{font-size:.9rem;min-width:0}
+.m5-ctl input[type=number]{width:6.2em}
+.m5-ctl select{max-width:100%}
+.m5-ctl label{max-width:100%}
+.m5-ck{display:flex;gap:10px;align-items:flex-start;padding:6px 2px;border-top:1px solid var(--line);cursor:pointer;line-height:1.45;font-size:.93rem}
+.m5-ck:first-of-type{border-top:0}
+.m5-ck input{margin-top:.3em;flex:none;width:1.05rem;height:1.05rem;accent-color:var(--accent)}
+.m5-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}
+.m5-kv div{background:color-mix(in srgb,var(--ink) 5%,transparent);border-radius:10px;padding:7px 10px;font-size:.86rem;line-height:1.35}
+.m5-kv b{display:block;font-size:1.15rem}
+.m5-tpl{border-left:4px solid var(--blue);padding:6px 14px;margin:10px 0;background:var(--blue-bg);border-radius:0 10px 10px 0}
+.m5-det{min-height:3.2em}
+.m5-tbl td.n,.m5-tbl th.n{text-align:right;white-space:nowrap}
+</style>
+
+<div class="recap"><b>Recap of Module 4 in 30 seconds</b>
+<ul>
+<li>You read a paper for its <b>claim</b> first and its <b>evidence</b> second, and you write one doubt about the evidence plus an experiment that would test it.</li>
+<li>The suspicious-paper checklist: weak or untuned baselines, one seed, only the proposed method tuned, leakage, a metric that does not measure the claim, causal wording the data cannot carry.</li>
+<li>Reviewers weigh soundness, significance, novelty and clarity. Unsupported claims are the commonest reason for a rejection that is fair.</li>
+</ul>
+<p style="margin:.4em 0 0">This module is the same checklist seen from the other side: how to run experiments so that <i>your</i> paper survives a reader who applies it. <a href="module-4.html">Back to Module 4</a>.</p></div>
+
+<div class="callout note"><b>Plan for this module (about 3 hours, plus the lab)</b>
+<p>1&nbsp;·&nbsp;Hypotheses, baselines and controls (30 min) &nbsp;2&nbsp;·&nbsp;Variance, seeds, ablations and statistics (40 min) &nbsp;3&nbsp;·&nbsp;Reproducibility (25 min) &nbsp;4&nbsp;·&nbsp;Compute and budget (25 min) &nbsp;5&nbsp;·&nbsp;Debugging and sanity checks (30 min) &nbsp;6&nbsp;·&nbsp;AI-assisted engineering (20 min) &nbsp;7&nbsp;·&nbsp;Lab L5 (2 to 6 hours, on top) &nbsp;8&nbsp;·&nbsp;Cheat sheet (5 min), then the quiz (35 min).</p></div>
+
+<p>Most beginners think research is having ideas. Most of the work is finding out, cheaply and honestly, which ideas are wrong. A machine-learning experiment is awkward for that job: results are noisy, the knobs are many, and a bug usually lowers the score by a point instead of crashing. This module is the craft of not fooling yourself. It is the part of research that an AI assistant can speed up but cannot do for you, so the last section draws the line between what to hand over and what to keep.</p>
+
+<script>
+/* shared helper: a small multiple-choice "sorter" used by several widgets in this module */
+window.m5Sorter=function(id,items,defOpts){
+ var root=document.getElementById(id),i=-1,ok=0,n=0,done=false;
+ root.innerHTML='<div class="m5-card"></div><div class="row"></div><div class="why"></div><div class="row" style="margin-top:8px;justify-content:space-between"><span class="pill">0 / 0</span><button class="btn" type="button">Next item &rarr;</button></div>';
+ var card=root.children[0],row=root.children[1],why=root.children[2],sc=root.children[3].children[0],nx=root.children[3].children[1];
+ function show(){i=(i+1)%items.length;done=false;var it=items[i];card.innerHTML=it.t;row.innerHTML="";why.className="why";
+  (it.o||defOpts).forEach(function(o){var b=document.createElement("button");b.className="btn";b.type="button";b.textContent=o;
+   b.onclick=function(){if(done)return;done=true;n++;if(o===it.a){ok++;b.classList.add("on");}else{b.style.borderColor="var(--red)";b.style.color="var(--red)";}
+    why.innerHTML="<b>"+it.a+".</b> "+it.why;why.className="why show";sc.textContent=ok+" / "+n;};row.appendChild(b);});}
+ nx.onclick=show;show();};
+/* shared seeded random numbers */
+window.m5Rng=function(s){return function(){s|=0;s=s+0x6D2B79F5|0;var t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
+window.m5Gauss=function(R){var u=1-R(),v=R();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+/* two-sided 95% t critical values (checked by numerical integration), interpolated in 1/df */
+window.m5T=function(df){var T=[[1,12.706],[2,4.303],[3,3.182],[4,2.776],[5,2.571],[6,2.447],[7,2.365],[8,2.306],[9,2.262],[10,2.228],[11,2.201],[12,2.179],[13,2.160],[14,2.145],[15,2.131],[16,2.120],[17,2.110],[18,2.101],[19,2.093],[20,2.086],[25,2.060],[30,2.042],[40,2.021],[60,2.000],[120,1.980]];
+ if(df>=120)return 1.96;for(var k=0;k<T.length-1;k++){if(df>=T[k][0]&&df<=T[k+1][0]){if(df===T[k][0])return T[k][1];var a=1/T[k][0],b=1/T[k+1][0],x=1/df;return T[k][1]+(T[k+1][1]-T[k][1])*(a-x)/(a-b);}}return 1.96;};
+</script>
+
+<!-- ============================ 1. HYPOTHESES, BASELINES, CONTROLS ============================ -->
+<h2 id="hypo" data-toc="Hypotheses and baselines"><span class="num">1</span>Hypotheses, baselines and controls: an experiment you can lose</h2>
+<p class="sub">Objective 5.1 · research methodology, plus the reproducibility literature named below</p>
+
+<p>An experiment is a question put to the world in a form that allows a clear &ldquo;no&rdquo;. If every possible result would leave your idea standing, you have not run an experiment, you have made a demo. The discipline is simple to state and hard to keep: <b>decide what would change your mind before you see the numbers</b>.</p>
+
+<h3>The shape of a hypothesis</h3>
+<div class="m5-tpl"><b>Template.</b> If we change <b>X</b>, then <b>metric M on data D</b> will change by <b>at least d</b> compared with <b>baseline B, tuned as hard as X</b>, because <b>mechanism R</b>. We drop the idea if <b>kill criterion K</b>.</div>
+<p><b>Example.</b> &ldquo;Label smoothing of 0.1 raises CIFAR-10 test accuracy by at least 0.3 points over the tuned baseline (mean of 5 seeds), because it stops the network becoming over-confident. If the gain is under 0.1 points I stop working on it.&rdquo; Each clause can be checked, and the last one makes you decide <i>now</i> how much evidence you will need to quit.</p>
+<p>Two companions to the hypothesis. A <b>prediction</b> is the number you expect to see, written and dated before the run (it measures how well you understand the system, which is the real skill). A <b>kill criterion</b> is the result that ends the line of work. Without one, every disappointing result becomes &ldquo;maybe the learning rate was wrong&rdquo;.</p>
+
+<figure class="svgbox"><svg viewBox="0 0 760 250" role="img" aria-label="Experiment lifecycle: question, hypothesis with prediction, kill criterion, run with frozen protocol, interpret, then next question">
+  <defs><marker id="m5-ar1" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <rect x="12" y="52" width="130" height="62" rx="12" class="sv-blue"/><text x="77" y="78" text-anchor="middle" class="md b">1 Question</text><text x="77" y="96" text-anchor="middle" class="sm m">what do I not know?</text>
+  <rect x="160" y="52" width="140" height="62" rx="12" class="sv-purple"/><text x="230" y="78" text-anchor="middle" class="md b">2 Hypothesis +</text><text x="230" y="96" text-anchor="middle" class="md b">prediction</text>
+  <rect x="318" y="52" width="140" height="62" rx="12" class="sv-red"/><text x="388" y="78" text-anchor="middle" class="md b">3 Kill criterion</text><text x="388" y="96" text-anchor="middle" class="sm m">what ends this?</text>
+  <rect x="476" y="52" width="140" height="62" rx="12" class="sv-amber"/><text x="546" y="78" text-anchor="middle" class="md b">4 Run</text><text x="546" y="96" text-anchor="middle" class="sm m">protocol frozen</text>
+  <rect x="634" y="52" width="116" height="62" rx="12" class="sv-green"/><text x="692" y="78" text-anchor="middle" class="md b">5 Interpret</text><text x="692" y="96" text-anchor="middle" class="sm m">vs prediction</text>
+  <line class="ln" x1="144" y1="83" x2="158" y2="83" marker-end="url(#m5-ar1)"/><line class="ln" x1="302" y1="83" x2="316" y2="83" marker-end="url(#m5-ar1)"/><line class="ln" x1="460" y1="83" x2="474" y2="83" marker-end="url(#m5-ar1)"/><line class="ln" x1="618" y1="83" x2="632" y2="83" marker-end="url(#m5-ar1)"/>
+  <path class="ln dash" d="M12 40 L12 22 L616 22 L616 40"/><text x="314" y="16" text-anchor="middle" class="sm b t-red">written and dated BEFORE the run: no edits afterwards</text>
+  <path class="ln dash" d="M692 116 L692 168 L77 168 L77 118" marker-end="url(#m5-ar1)"/><text x="385" y="188" text-anchor="middle" class="md b t-green">the next question comes from the surprise, not from the success</text>
+  <text x="380" y="222" text-anchor="middle" class="sm m">If the result matches the prediction you learned little; if it does not, you found out where your mental model is wrong.</text>
+</svg><figcaption class="cap">Steps 1 to 3 are written down first. Step 5 compares the result with <i>that</i> text, so you cannot quietly rewrite what you expected.</figcaption></figure>
+
+<div class="widget"><div class="wt">&#127919; Can this hypothesis fail?</div>
+<p class="sub" style="margin-top:0">Six statements from imaginary project notes. Classify each one.</p>
+<div id="m5-hyp"></div></div>
+<script>(function(){
+m5Sorter("m5-hyp",[
+{t:"“Our regulariser improves generalisation.”",a:"Cannot fail",why:"No metric, no dataset, no size of effect, no comparison. Any outcome can be read as support, which is exactly what makes it unscientific as written."},
+{t:"“Label smoothing 0.1 raises CIFAR-10 test accuracy by at least 0.3 points over the tuned baseline, mean of 5 seeds. Under 0.1 points and I drop it.”",a:"Can fail",why:"Metric, data, minimum effect, baseline, number of seeds and a kill criterion are all stated. A clear result in either direction is possible."},
+{t:"“Our new optimiser reaches 94% accuracy on the benchmark.”",a:"Weak or missing baseline",why:"94% against what? Without a tuned reference trained in the same pipeline, the number says nothing about the optimiser."},
+{t:"“The model learns useful representations.”",a:"Cannot fail",why:"“Useful” for what? Name a downstream task and a number, otherwise no result could contradict the sentence."},
+{t:"“Removing data augmentation lowers accuracy by more than 1 point. If it changes less than 0.3, the augmentation is not doing the work I claim.”",a:"Can fail",why:"A specific direction, size and threshold, with a stated reading for the opposite result."},
+{t:"“We beat the baseline, which we trained for 3 epochs with default settings; our method got 40 tuning runs.”",a:"Weak or missing baseline",why:"The comparison is unequal in tuning effort. The gain may come from the 40 runs, not from the idea."}],
+["Can fail","Cannot fail","Weak or missing baseline"]);})();</script>
+
+<h3>Baselines: the comparison that gives a number its meaning</h3>
+<p>A result is a <i>difference</i>. The baseline decides how impressive the difference is, so it is where honest and dishonest papers part ways. Build a ladder and climb it:</p>
+<div class="tw"><table class="t"><thead><tr><th>Rung</th><th>Example</th><th>What it tells you</th></tr></thead><tbody>
+<tr><td><b>Trivial</b></td><td>Majority class, random guess, predict the mean, all-zeros input</td><td>The floor. If you barely beat it, the metric or the task is the problem. With 90% of examples in one class, &ldquo;90% accuracy&rdquo; is free.</td></tr>
+<tr><td><b>Simple</b></td><td>Logistic regression, nearest neighbour, a small tuned network, a well-tuned classic method</td><td>Whether the problem needs your method at all. Simple methods are often hard to beat once tuned.</td></tr>
+<tr><td><b>Standard</b></td><td>The usual architecture for the task, trained with the usual recipe</td><td>What a practitioner would do on Monday morning.</td></tr>
+<tr><td><b>Prior best</b></td><td>The strongest published method, <i>reproduced by you</i> in your pipeline</td><td>The honest comparison. Copying a number from another paper mixes in their data handling, budget and luck.</td></tr></tbody></table></div>
+<p><b>The tuning rule:</b> give the baseline the same tuning budget, the same data and the same number of seeds as your method. A new method has usually had dozens of runs of care from its authors, so an untouched baseline is a handicapped opponent.</p>
+
+<p><b>A documented case.</b> Dacrema et al. (RecSys 2019) could reproduce only 7 of 18 recently published neural recommender methods, and most of those 7 were beaten by simple, well-tuned baselines; <a href="module-4.html">Module 4</a> tells that story in full. The point for this module: the weak link was often the baseline, so choose strong simple baselines, tune them as hard as your own method, and be ready for them to win.</p>
+
+<div class="widget"><div class="wt">&#9878; Tuning budget: who wins depends on how much each side was tuned</div>
+<p class="sub" style="margin-top:0">An <b>invented</b> toy, built to show the mechanism. Each method has one hyperparameter (the log of a learning rate) and gets a number of random-search trials; the score you report is the <i>best</i> validation score found. The new method has a slightly higher peak (90.5 vs 90.0) but a narrow good region; the baseline has a lower peak and a wide forgiving one. Scores include a little run noise. Predict first: with 3 trials each, who wins most often? With 20 for the new method against 3 for the baseline?</p>
+<div class="m5-ctl"><label>Trials for the NEW method: <b id="m5-tba">5</b> <input type="range" id="m5-tbar" min="1" max="50" value="5"></label>
+<label>Trials for the BASELINE: <b id="m5-tbb">5</b> <input type="range" id="m5-tbbr" min="1" max="50" value="5"></label></div>
+<figure class="svgbox" style="margin:6px 0"><svg id="m5-tsv" viewBox="0 0 760 270" role="img" aria-label="Expected best score against number of tuning trials for the new method and the baseline"></svg></figure>
+<div id="m5-tbo" class="callout note" style="margin-bottom:0"></div></div>
+<script>(function(){
+var R=m5Rng(2024),G=function(){return m5Gauss(R)},REP=2000,MAXB=50;
+var P={A:{peak:90.5,k:3.0,opt:-3.0},B:{peak:90.0,k:0.8,opt:-3.4}};
+function trial(p){var x=-5+4*R();return p.peak-p.k*(x-p.opt)*(x-p.opt)+0.3*G();}
+function sim(p){var best=[],r,b,m,out=[];for(r=0;r<REP;r++){m=-1e9;var row=new Float32Array(MAXB);for(b=0;b<MAXB;b++){var s=trial(p);if(s>m)m=s;row[b]=m;}out.push(row);}return out;}
+var SA=sim(P.A),SB=sim(P.B);
+function mean(S,b){var s=0;for(var r=0;r<REP;r++)s+=S[r][b-1];return s/REP;}
+var MA=[],MB=[];for(var b=1;b<=MAXB;b++){MA.push(mean(SA,b));MB.push(mean(SB,b));}
+function pwin(a,b){var w=0;for(var r=0;r<REP;r++)if(SA[r][a-1]>SB[r][b-1])w++;return w/REP;}
+window.m5tune={MA:MA,MB:MB,pwin:pwin};
+var sa=document.getElementById("m5-tbar"),sb=document.getElementById("m5-tbbr"),sv=document.getElementById("m5-tsv"),o=document.getElementById("m5-tbo");
+function X(b){return 60+(Math.log(b)/Math.log(50))*660}function Y(v){return 240-(v-84)/(91-84)*210}
+function draw(){var a=+sa.value,b=+sb.value;document.getElementById("m5-tba").textContent=a;document.getElementById("m5-tbb").textContent=b;
+ var h='<rect x="50" y="14" width="700" height="240" rx="10" fill="none" stroke="var(--line)"/>';
+ [84,86,88,90].forEach(function(v){h+='<line x1="50" x2="750" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--line)"/><text x="46" y="'+(Y(v)+4)+'" text-anchor="end" class="sm m">'+v+'</text>'});
+ [1,2,5,10,20,50].forEach(function(t){h+='<text x="'+X(t)+'" y="268" text-anchor="middle" class="sm m">'+t+'</text>'});
+ var pa="",pb="";for(var i=1;i<=MAXB;i++){pa+=X(i).toFixed(1)+","+Y(MA[i-1]).toFixed(1)+" ";pb+=X(i).toFixed(1)+","+Y(MB[i-1]).toFixed(1)+" "}
+ h+='<polyline points="'+pa+'" fill="none" stroke="var(--red)" stroke-width="2.5"/><polyline points="'+pb+'" fill="none" stroke="var(--blue)" stroke-width="2.5"/>';
+ h+='<circle cx="'+X(a)+'" cy="'+Y(MA[a-1])+'" r="7" fill="var(--red)"/><circle cx="'+X(b)+'" cy="'+Y(MB[b-1])+'" r="7" fill="var(--blue)"/>';
+ h+='<text x="70" y="34" class="sm b t-red">new method: expected best score</text><text x="300" y="34" class="sm b t-blue">baseline: expected best score</text><text x="740" y="252" text-anchor="end" class="sm m">trials (log scale)</text>';
+ sv.innerHTML=h;
+ var p=pwin(a,b),ma=MA[a-1],mb=MB[b-1];
+ var msg;if(a===b)msg='<b class="c-green">Equal budgets.</b> This is the fair comparison.';else msg='<b class="c-red">Unequal budgets.</b> Any gap now mixes the idea with the effort spent.';
+ o.innerHTML='<p style="margin:0">'+msg+'</p><p style="margin:.4em 0 0">Reported best score, averaged over '+REP+' simulated studies: new method <b>'+ma.toFixed(2)+'</b> ('+a+' trials), baseline <b>'+mb.toFixed(2)+'</b> ('+b+' trials). The new method “wins” in <b>'+(p*100).toFixed(0)+'%</b> of studies. Its true peak is only 0.5 points above the baseline&rsquo;s. Try 3 vs 3, then 30 vs 3, then 50 vs 50.</p>';}
+sa.oninput=draw;sb.oninput=draw;draw();})();</script>
+<p>That is the mechanism behind a famous large-scale study of generative adversarial networks (GANs). Lucic et al. (2018) tuned and restarted many GAN variants under a shared budget and reported that most reached similar scores, so published gaps could come from budget and tuning more than from algorithmic change. We tell their story in the next section, where it fits the variance theme.</p>
+
+<h3>Controls: change one thing, keep everything else equal</h3>
+<ul>
+<li><b>Same everything else:</b> data, splits, preprocessing, number of tuning trials, training length, evaluation code and seeds for the compared methods. Whatever differs is a suspect.</li>
+<li><b>Negative control:</b> a run that <i>should</i> fail. Shuffle the training labels: accuracy must fall to chance. If it does not, you have leakage or a bug.</li>
+<li><b>Positive control:</b> a run that should work. Reproduce a published number with a standard model; if your pipeline cannot, a failure on your own idea tells you nothing.</li>
+<li><b>Input-independent baseline:</b> zero out the inputs. It should do clearly worse than the real thing, proving the model uses the data.</li>
+</ul>
+
+<h3>Test-set discipline, leakage and the garden of forking paths</h3>
+<p>You already know the three splits (train, validation, test). Here they are research habits: you tune on validation data and look at the test set <b>once</b>, at the end. Every time you glance at the test score and then change something, the test set quietly becomes a validation set and your final number is optimistic.</p>
+<p><b>Researcher degrees of freedom</b> is the name for the many choices you make after seeing data: which metric, which seeds, which subset, when to stop, which baseline. Each is a fork in the path. Try enough forks and something will look good by chance. The arithmetic is plain: with m independent comparisons where no real effect exists, the chance that at least one passes a 5% significance test is 1 &minus; 0.95<sup>m</sup>.</p>
+<div class="tw"><table class="t m5-tbl"><thead><tr><th>Variants tried (no real effect)</th><th class="n">1</th><th class="n">5</th><th class="n">10</th><th class="n">20</th></tr></thead><tbody>
+<tr><td>Chance at least one looks &ldquo;significant&rdquo; at 5%</td><td class="n">5.0%</td><td class="n">22.6%</td><td class="n">40.1%</td><td class="n">64.2%</td></tr></tbody></table></div>
+<p>The remedies are modest and practical. Write the analysis plan before the run. Report how many variants you tried, not just the winner. When you test many things, tighten the threshold (the simplest rule divides 5% by the number of tests, so 20 tests means 0.25% each) or treat a lone winner as a hypothesis for a fresh confirmation run on new seeds.</p>
+
+<div class="widget"><div class="wt">&#128269; Leakage spotter</div>
+<p class="sub" style="margin-top:0">Leakage means information from the data you evaluate on has reached training or tuning. Name the kind, or say it is clean.</p>
+<div id="m5-leak"></div></div>
+<script>(function(){
+m5Sorter("m5-leak",[
+{t:"You compute the mean and standard deviation over the whole dataset, standardise every column, and only then split into train and test.",a:"Preprocessing leak",why:"The statistics now contain test information. Split first, fit the scaler on the training part only, then apply it to the rest."},
+{t:"Hourly sensor readings, predicting failure in the next hour. You shuffle all rows randomly into 80% train and 20% test.",a:"Split leak",why:"Neighbouring hours are nearly copies of each other, so the test rows have twins in training. Split by time (train on the past, test on the future)."},
+{t:"You keep the 20 features most correlated with the label, computed over all rows, then run cross-validation on those 20.",a:"Selection leak",why:"The label has already shaped which features survive. Feature selection has to happen inside each training fold."},
+{t:"You fit the scaler on the training fold only and apply it unchanged to the validation fold.",a:"No leak",why:"This is the correct pattern: every statistic is learned from training data alone."},
+{t:"A photo dataset holds five near-identical crops of each photo. You split the crops at random into train and test.",a:"Split leak",why:"Crops of the same photo land on both sides. Group by the source photo (or patient, or user) before splitting."},
+{t:"You save the checkpoint with the best accuracy on the test set and report that test accuracy.",a:"Selection leak",why:"The test set chose the checkpoint, so it is optimistic. Pick on validation, then test once."},
+{t:"Random flips and crops are applied to training images only; validation images are left untouched.",a:"No leak",why:"Augmentation is a training-time device. Evaluating on untouched data is the right protocol."}],
+["Preprocessing leak","Split leak","Selection leak","No leak"]);})();</script>
+
+<div class="callout story"><b>Story · leakage across 17 research fields (Kapoor and Narayanan, 2022)</b>
+<p>Sayash Kapoor and Arvind Narayanan surveyed papers in fields that had adopted machine learning and found 17 fields where leakage errors had been reported, together affecting 329 papers, in some cases producing wildly over-optimistic conclusions. They proposed a taxonomy of eight leakage types and &ldquo;model info sheets&rdquo; as a reporting remedy. In a case study of civil-war prediction, they report that the papers claiming complex ML models beat logistic regression failed to reproduce because of data leakage, and that the complex models did not perform substantively better than decades-old logistic regression.</p>
+<p><b>Lesson for objective 5.1:</b> leakage is not an exotic bug, it is the usual way a good-looking number goes wrong, and it cannot be caught by reading a paper. It is caught by a pipeline you can audit and a trivial baseline you are willing to lose to.</p></div>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. Baseline tuned less than the method.</b> The gain is then partly effort, not idea.</p>
+<p><b>2. Cited number vs reproduced number.</b> A figure copied from another paper is not a controlled comparison.</p>
+<p><b>3. Test set used for choices.</b> Looking and then changing turns it into a validation set, however few times you did it.</p>
+<p><b>4. Best of many variants, reported as one.</b> Report how many you tried.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"You write a prediction and a kill criterion before a run. What is the main benefit?","opts":["It lets you adjust the claim to fit the result","It stops you rewriting what you expected after seeing the result","It guarantees the experiment will succeed","It removes the need for seeds"],"a":1,"why":"Writing the expectation first turns the result into a real test. Without it, any outcome can be explained after the fact."},
+{"q":"You compare your method (40 tuning runs) with a baseline at default settings. Which statement is right?","opts":["The gap shows your method is better","The comparison is unfair; the gap mixes the idea with tuning effort","The baseline should never be tuned","Seeds do not matter here"],"a":1,"why":"Equal tuning effort is the fair design. Unequal effort can create a gap that vanishes under equal budgets."},
+{"q":"A model trained on shuffled labels still scores 85% on test data. What is the most likely cause?","opts":["Leakage or a bug in the pipeline","Great generalisation","The learning rate is too small","The seed was wrong"],"a":0,"why":"With labels shuffled there is nothing to learn, so accuracy must fall to chance. High accuracy means test information reaches the model somehow."}]'></div>
+
+<!-- ============================ 2. VARIANCE, ABLATIONS, STATISTICS ============================ -->
+<h2 id="var" data-toc="Variance and ablations"><span class="num">2</span>Variance, seeds, ablations and statistics: is the difference real?</h2>
+<p class="sub">Objective 5.2 · Henderson et al. 2018, Lucic et al. 2018, Bouthillier et al. 2021</p>
+
+<p>Train the same model twice with the same settings and different random seeds and you get two different scores. That spread is not a defect of your code, it is a property of the method. Any claim that A beats B has to be bigger than that spread, or it is a claim about luck.</p>
+
+<h3>Where the spread comes from</h3>
+<figure class="svgbox"><svg viewBox="0 0 760 330" role="img" aria-label="Five sources of variation feeding one reported number; click a source for details">
+  <defs><marker id="m5-ar2" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <g data-click="init" tabindex="0"><rect x="20" y="14" width="290" height="46" rx="10" class="sv-blue"/><text x="165" y="42" text-anchor="middle" class="md b">Initial weights (the seed)</text></g>
+  <g data-click="order" tabindex="0"><rect x="20" y="72" width="290" height="46" rx="10" class="sv-purple"/><text x="165" y="100" text-anchor="middle" class="md b">Data order and augmentation</text></g>
+  <g data-click="split" tabindex="0"><rect x="20" y="130" width="290" height="46" rx="10" class="sv-amber"/><text x="165" y="158" text-anchor="middle" class="md b">Which examples are in each split</text></g>
+  <g data-click="hyper" tabindex="0"><rect x="20" y="188" width="290" height="46" rx="10" class="sv-teal"/><text x="165" y="216" text-anchor="middle" class="md b">Hyperparameter search outcome</text></g>
+  <g data-click="hw" tabindex="0"><rect x="20" y="246" width="290" height="46" rx="10" class="sv-red"/><text x="165" y="274" text-anchor="middle" class="md b">Hardware and library non-determinism</text></g>
+  <line class="ln" x1="312" y1="37" x2="498" y2="140" marker-end="url(#m5-ar2)"/><line class="ln" x1="312" y1="95" x2="498" y2="150" marker-end="url(#m5-ar2)"/><line class="ln" x1="312" y1="153" x2="498" y2="160" marker-end="url(#m5-ar2)"/><line class="ln" x1="312" y1="211" x2="498" y2="170" marker-end="url(#m5-ar2)"/><line class="ln" x1="312" y1="269" x2="498" y2="180" marker-end="url(#m5-ar2)"/>
+  <rect x="500" y="100" width="240" height="100" rx="14" class="sv-card"/><text x="620" y="132" text-anchor="middle" class="lg b">One reported number</text><text x="620" y="154" text-anchor="middle" class="md">&ldquo;accuracy 91.2%&rdquo;</text><text x="620" y="178" text-anchor="middle" class="sm m">carries the spread of all five</text>
+  <text x="380" y="316" text-anchor="middle" class="sm m">Click a source to see what it is and how to vary it. A comparison that re-draws only the first understates the spread.</text>
+</svg><figcaption class="cap">Every box adds noise to the same score. Which of them you re-draw between runs decides what your error bar means.</figcaption></figure>
+<div id="m5-vdet" class="callout note m5-det"><b>Pick a source</b><p style="margin:0">Click any box in the diagram.</p></div>
+<script>(function(){
+var D={init:["Initial weights (the seed)","Random starting weights (and dropout masks). Vary it by changing the global seed. It is the source everyone knows, and often not the largest one."],
+order:["Data order and augmentation","The order of minibatches and the random crops or flips. Many libraries seed this separately from the weights, so one global seed may not vary it. Check what your seed controls."],
+split:["Which examples are in each split","A different train/validation/test split can move a score by more than a new seed does, especially on small datasets. Repeat the split (or use cross-validation) when the data is small."],
+hyper:["Hyperparameter search outcome","The best setting found by random search is itself a random draw. Lucic et al. argue you should compare the distribution of results for a fixed budget, not the single best run."],
+hw:["Hardware and library non-determinism","Some GPU kernels, library versions and the order of floating-point additions change results slightly even with identical seeds. Small, but it means one reproduced run is still one sample."]};
+var det=document.getElementById("m5-vdet");
+Array.prototype.forEach.call(document.querySelectorAll('[data-click="init"],[data-click="order"],[data-click="split"],[data-click="hyper"],[data-click="hw"]'),function(g){
+ function go(){var d=D[g.getAttribute("data-click")];det.innerHTML="<b>"+d[0]+"</b><p style=\"margin:0\">"+d[1]+"</p>";}
+ g.addEventListener("click",go);g.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();go();}});});})();</script>
+<div class="callout story"><b>Story · modelling the whole benchmark (Bouthillier et al., 2021)</b>
+<p>Xavier Bouthillier and colleagues asked what it takes to show that algorithm A beats B when the learning pipeline has many sources of variation: data sampling, data augmentation, parameter initialisation and hyperparameter choices. Running that fully is prohibitively expensive, so corners get cut. They modelled the whole benchmarking process and report that variance from data sampling, initialisation and hyperparameter choice all impact results markedly. They also report a counter-intuitive finding: adding more sources of variation to an imperfect estimator approaches the ideal estimator better, at a 51 times reduction in compute cost.</p>
+<p><b>Lesson for objective 5.2:</b> a comparison that re-draws only the init seed understates the real uncertainty. Vary what actually varies (the split, the order, the tuning) and your error bar becomes honest.</p></div>
+
+<h3>Reporting variability: sd, standard error and confidence interval</h3>
+<p>Run each method with <b>n</b> seeds. The <b>mean</b> is your estimate. Then say how far to trust it. Take five seeds with accuracy 91.2, 90.8, 91.9, 90.5 and 91.4:</p>
+<div class="tw"><table class="t m5-tbl"><thead><tr><th>Quantity</th><th>Formula</th><th>It answers</th><th class="n">The 5 seeds</th></tr></thead><tbody>
+<tr><td><b>Mean</b></td><td>sum / n</td><td>What is the typical score?</td><td class="n">91.16</td></tr>
+<tr><td><b>Standard deviation (sd)</b></td><td>spread of single runs, using n&minus;1</td><td>How much does one run vary?</td><td class="n">0.54</td></tr>
+<tr><td><b>Standard error (SE)</b></td><td>sd / &radic;n</td><td>How uncertain is the <i>mean</i>?</td><td class="n">0.24</td></tr>
+<tr><td><b>95% confidence interval</b></td><td>mean &plusmn; t &times; SE (t = 2.776 for 4 degrees of freedom)</td><td>Which true means are plausible?</td><td class="n">90.49 to 91.83</td></tr></tbody></table></div>
+<p>Notice that &ldquo;91.16 &plusmn; 0.54&rdquo; and &ldquo;91.16 &plusmn; 0.24&rdquo; describe the same data. Always write which one you mean and what n is. More seeds shrink the standard error (by &radic;n), but not the sd, which is a property of the method. Never report the best seed alone, and do not quietly drop a run that looks bad.</p>
+
+<div class="widget"><div class="wt">&#127922; Seed-variance simulator: is B really better than A?</div>
+<p class="sub" style="margin-top:0">An <b>invented</b> world: method A averages 90.0 points; method B averages 90.0 + the true gap you choose. Each run adds random noise with the seed-to-seed sd you choose. Everything is computed live, with a real 95% t-interval. <b>Predict first:</b> true gap 0.5, sd 0.6, 5 seeds. How often will one experiment give a confident &ldquo;B is better&rdquo;?</p>
+<div class="m5-ctl"><label>True gap (B minus A): <b id="m5-sgv">0.5</b> <input type="range" id="m5-sg" min="0" max="2" step="0.1" value="0.5"></label>
+<label>Seed-to-seed sd: <b id="m5-ssv">0.6</b> <input type="range" id="m5-ss" min="0.1" max="1.5" step="0.1" value="0.6"></label>
+<label>Seeds per method: <b id="m5-snv">5</b> <input type="range" id="m5-sn" min="2" max="30" step="1" value="5"></label>
+<label>Design <select id="m5-sd"><option value="u">Unpaired (independent runs)</option><option value="p">Paired (same data order per seed)</option></select></label></div>
+<div class="row"><button class="btn pri" type="button" id="m5-s1">Run one experiment</button><button class="btn" type="button" id="m5-s1k">Repeat 1,000 experiments</button></div>
+<figure class="svgbox" style="margin:8px 0"><svg id="m5-ssvg" viewBox="0 0 760 300" role="img" aria-label="Per-seed scores for A and B, and the 95% confidence interval of the difference"></svg></figure>
+<div id="m5-so" class="callout note" style="margin-bottom:0"></div></div>
+<script>(function(){
+var R=m5Rng(7),G=function(){return m5Gauss(R)},RHO=0.6;
+var $=function(i){return document.getElementById(i)};
+var sg=$("m5-sg"),ss=$("m5-ss"),sn=$("m5-sn"),sd=$("m5-sd"),svg=$("m5-ssvg"),out=$("m5-so");
+function stats(v){var n=v.length,m=0,i;for(i=0;i<n;i++)m+=v[i];m/=n;var q=0;for(i=0;i<n;i++)q+=(v[i]-m)*(v[i]-m);return {m:m,s:Math.sqrt(q/(n-1))};}
+function experiment(gap,sdv,n,paired){var a=[],b=[],i,z,ea,eb;
+ for(i=0;i<n;i++){if(paired){z=sdv*Math.sqrt(RHO)*G();ea=sdv*Math.sqrt(1-RHO)*G();eb=sdv*Math.sqrt(1-RHO)*G();a.push(90+z+ea);b.push(90+gap+z+eb);}else{a.push(90+sdv*G());b.push(90+gap+sdv*G());}}
+ var A=stats(a),B=stats(b),diff=B.m-A.m,se,df;
+ if(paired){var d=[];for(i=0;i<n;i++)d.push(b[i]-a[i]);se=stats(d).s/Math.sqrt(n);df=n-1;}else{se=Math.sqrt((A.s*A.s+B.s*B.s)/n);df=2*(n-1);}
+ var t=m5T(df);return {a:a,b:b,A:A,B:B,diff:diff,se:se,df:df,lo:diff-t*se,hi:diff+t*se};}
+window.m5seed={experiment:experiment,rng:function(s){R=m5Rng(s);}};
+function X(v){return 40+(Math.max(86,Math.min(96,v))-86)/10*680}
+function XD(v){return 40+(Math.max(-3,Math.min(3,v))+3)/6*680}
+function params(){return [+sg.value,+ss.value,+sn.value,sd.value==="p"];}
+function labels(){$("m5-sgv").textContent=sg.value;$("m5-ssv").textContent=ss.value;$("m5-snv").textContent=sn.value;}
+function show(e,paired){var h='<text x="40" y="16" class="sm b">Scores per seed (dots), mean and one sd (bar)</text>';
+ [86,88,90,92,94,96].forEach(function(v){h+='<line x1="'+X(v)+'" x2="'+X(v)+'" y1="26" y2="150" stroke="var(--line)"/><text x="'+X(v)+'" y="164" text-anchor="middle" class="sm m">'+v+'</text>'});
+ var i;if(paired)for(i=0;i<e.a.length;i++)h+='<line x1="'+X(e.a[i])+'" y1="60" x2="'+X(e.b[i])+'" y2="115" stroke="var(--line-strong)" stroke-width="1"/>';
+ e.a.forEach(function(v){h+='<circle cx="'+X(v)+'" cy="60" r="5" fill="var(--blue)" fill-opacity=".8"/>'});
+ e.b.forEach(function(v){h+='<circle cx="'+X(v)+'" cy="115" r="5" fill="var(--red)" fill-opacity=".8"/>'});
+ h+='<line x1="'+X(e.A.m-e.A.s)+'" x2="'+X(e.A.m+e.A.s)+'" y1="82" y2="82" stroke="var(--blue)" stroke-width="3"/><line x1="'+X(e.A.m)+'" x2="'+X(e.A.m)+'" y1="74" y2="90" stroke="var(--blue)" stroke-width="3"/><text x="30" y="64" text-anchor="end" class="sm b t-blue">A</text>';
+ h+='<line x1="'+X(e.B.m-e.B.s)+'" x2="'+X(e.B.m+e.B.s)+'" y1="137" y2="137" stroke="var(--red)" stroke-width="3"/><line x1="'+X(e.B.m)+'" x2="'+X(e.B.m)+'" y1="129" y2="145" stroke="var(--red)" stroke-width="3"/><text x="30" y="119" text-anchor="end" class="sm b t-red">B</text>';
+ h+='<text x="40" y="196" class="sm b">Difference B minus A with its 95% interval (zero line = no difference)</text>';
+ [-3,-2,-1,0,1,2,3].forEach(function(v){h+='<line x1="'+XD(v)+'" x2="'+XD(v)+'" y1="206" y2="262" stroke="'+(v===0?"var(--ink)":"var(--line)")+'"/><text x="'+XD(v)+'" y="278" text-anchor="middle" class="sm m">'+v+'</text>'});
+ var good=e.lo>0,bad=e.hi<0,col=good?"var(--green)":(bad?"var(--red)":"var(--amber)");
+ h+='<line x1="'+XD(e.lo)+'" x2="'+XD(e.hi)+'" y1="234" y2="234" stroke="'+col+'" stroke-width="5"/><circle cx="'+XD(e.diff)+'" cy="234" r="7" fill="'+col+'"/>';
+ svg.innerHTML=h;
+ var v;if(good)v='<b class="c-green">The interval is entirely above zero:</b> a confident “B is better”.';else if(bad)v='<b class="c-red">The interval is entirely below zero:</b> a confident but WRONG-DIRECTION result if B is truly better.';else v='<b class="c-amber">The interval includes zero:</b> this experiment cannot tell A and B apart.';
+ out.innerHTML='<p style="margin:0">'+v+'</p><p style="margin:.4em 0 0">A: '+e.A.m.toFixed(2)+' &plusmn; '+e.A.s.toFixed(2)+' (sd) · B: '+e.B.m.toFixed(2)+' &plusmn; '+e.B.s.toFixed(2)+' (sd) · difference <b>'+e.diff.toFixed(2)+'</b>, 95% interval <b>'+e.lo.toFixed(2)+' to '+e.hi.toFixed(2)+'</b> (t with '+e.df+' degrees of freedom). A person who ran this once and compared the two means would say “B '+(e.diff>=0?"wins":"loses")+' by '+Math.abs(e.diff).toFixed(2)+'”.</p>';}
+function one(){labels();var p=params(),e=experiment(p[0],p[1],p[2],p[3]);show(e,p[3]);}
+function many(){labels();var p=params(),up=0,sig=0,wrong=0,k,e;
+ for(k=0;k<1000;k++){e=experiment(p[0],p[1],p[2],p[3]);if(e.diff>0)up++;if(e.lo>0)sig++;if(e.hi<0)wrong++;}
+ var s=(p[0]===0?"The true gap is 0, so every “B better” verdict is a false alarm: ":"The true gap is "+p[0]+". ");
+ out.innerHTML='<p style="margin:0"><b>1,000 repeated experiments</b> ('+p[2]+' seeds each, '+(p[3]?"paired":"unpaired")+'):</p><div class="m5-kv"><div><b>'+(up/10).toFixed(1)+'%</b>B&rsquo;s mean came out higher than A&rsquo;s</div><div><b>'+(sig/10).toFixed(1)+'%</b>interval entirely above 0 (“B better”)</div><div><b>'+(wrong/10).toFixed(1)+'%</b>interval entirely below 0 (wrong way)</div></div><p style="margin:.2em 0 0">'+s+'With a true gap of 0 the “B better” rate sits near 2.5% (one tail of a 95% interval). Raise the seeds, lower the sd, or switch to paired, and watch the confident-correct rate (the power) climb.</p>';}
+[sg,ss,sn].forEach(function(c){c.oninput=function(){labels();};});sd.onchange=function(){labels();};
+$("m5-s1").onclick=one;$("m5-s1k").onclick=many;one();})();</script>
+
+<p><b>A documented case.</b> Henderson et al. (AAAI 2018) split 10 same-hyperparameter runs of one deep-RL algorithm into two groups of five and found the two averaged curves differed significantly (t = &minus;9.09, p = 0.0016), so seed noise alone can fake a difference. <a href="module-4.html">Module 4</a> tells that story; here you will reproduce the effect in the simulator above and see why an interval, not two means, is the unit of comparison.</p>
+
+<div class="callout story"><b>Story · &ldquo;Are GANs Created Equal?&rdquo; (Lucic et al., 2018)</b>
+<p>Mario Lucic and co-authors ran a large neutral comparison of GAN variants under a fixed computational budget for hyperparameter search and many random restarts. They report that most models can reach similar scores with enough tuning and restarts, which suggests that improvements can come from a higher computational budget and more tuning rather than fundamental algorithmic change, and that they found no evidence that any tested algorithm consistently beat the original non-saturating GAN. They also argued for reporting the <i>distribution</i> of the best score achievable for a given budget (they bootstrapped it from 100 runs) instead of the single best run.</p>
+<p><b>Lesson for objective 5.2:</b> a leaderboard entry is a maximum over unreported effort. Report how much search produced it, compare equal budgets, and show spread.</p></div>
+
+<h3>Paired comparisons and the bootstrap</h3>
+<p>If both methods are run on the same seeds, meaning the same data order and splits for seed i, then much of the noise is shared and cancels in the difference. Compute the <b>difference per seed</b> and give an interval for the mean difference. A paired comparison needs fewer seeds for the same power, which you can see by flipping the design in the simulator above.</p>
+<p>When you cannot assume the differences look like a bell curve, the <b>bootstrap</b> gives an interval with few assumptions: draw n values <i>with replacement</i> from your n observed differences, take the mean, repeat a few thousand times, then read the middle 95% of those means. Try it on eight invented paired differences.</p>
+<div class="widget"><div class="wt">&#127922; Bootstrap confidence interval, one resample at a time</div>
+<p class="sub" style="margin-top:0">Eight <b>invented</b> per-seed differences (B minus A, in accuracy points): <b>0.9, &minus;0.3, 1.4, 0.2, 0.8, 1.1, &minus;0.5, 0.6</b>. Their mean is 0.525. Each click draws resamples of 8 values with replacement and records the resample mean.</p>
+<div class="row"><button class="btn pri" type="button" id="m5-b1">One resample</button><button class="btn" type="button" id="m5-b100">+100</button><button class="btn" type="button" id="m5-b2k">+2,000</button><button class="btn" type="button" id="m5-b0">Reset</button></div>
+<div id="m5-bpick" class="m5-card" style="font-weight:500;font-size:.92rem"></div>
+<figure class="svgbox" style="margin:6px 0"><svg id="m5-bsv" viewBox="0 0 760 240" role="img" aria-label="Histogram of bootstrap resample means with the percentile interval and the t interval"></svg></figure>
+<div id="m5-bo" class="callout note" style="margin-bottom:0"></div></div>
+<script>(function(){
+var d=[0.9,-0.3,1.4,0.2,0.8,1.1,-0.5,0.6],R=m5Rng(99),means=[],last=null,$=function(i){return document.getElementById(i)};
+var T_LO=-0.036,T_HI=1.086; /* t-interval for these 8 values: mean 0.525, sd 0.671, SE 0.237, t(7)=2.365 */
+function draw1(){var s=0,pick=[];for(var i=0;i<8;i++){var v=d[Math.floor(R()*8)];pick.push(v);s+=v;}means.push(s/8);last={p:pick,m:s/8};}
+function X(v){return 50+(v+0.4)/1.8*680}
+function render(){var h='<rect x="40" y="10" width="700" height="190" rx="10" fill="none" stroke="var(--line)"/>',B=36,cnt=[],k;
+ for(k=0;k<B;k++)cnt.push(0);means.forEach(function(m){var j=Math.floor((m+0.4)/1.8*B);if(j>=0&&j<B)cnt[j]++});
+ var mx=Math.max.apply(null,cnt.concat([1])),bw=680/B;
+ cnt.forEach(function(c,j){var ht=c/mx*160;h+='<rect x="'+(50+j*bw+1)+'" y="'+(196-ht)+'" width="'+(bw-2)+'" height="'+ht+'" fill="var(--blue)" fill-opacity=".7"/>'});
+ [-0.4,0,0.4,0.8,1.2,1.4].forEach(function(v){h+='<text x="'+X(v)+'" y="218" text-anchor="middle" class="sm m">'+v+'</text>'});
+ h+='<line x1="'+X(0)+'" x2="'+X(0)+'" y1="14" y2="198" stroke="var(--ink)" stroke-dasharray="3 3"/><text x="'+(X(0)+4)+'" y="26" class="sm b">zero</text>';
+ h+='<line x1="'+X(0.525)+'" x2="'+X(0.525)+'" y1="14" y2="198" stroke="var(--green)" stroke-width="2"/><text x="'+(X(0.525)+4)+'" y="40" class="sm b t-green">observed mean 0.525</text>';
+ h+='<line x1="'+X(T_LO)+'" x2="'+X(T_HI)+'" y1="206" y2="206" stroke="var(--amber)" stroke-width="4"/><text x="'+X(T_HI)+'" y="232" text-anchor="end" class="sm b t-amber">t interval (&minus;0.04 to 1.09)</text>';
+ var o=$("m5-bo"),msg="";
+ if(means.length>=100){var s=means.slice().sort(function(a,b){return a-b}),lo=s[Math.floor(0.025*s.length)],hi=s[Math.floor(0.975*s.length)-1];
+  h+='<line x1="'+X(lo)+'" x2="'+X(hi)+'" y1="190" y2="190" stroke="var(--red)" stroke-width="5"/><text x="'+X(lo)+'" y="182" text-anchor="end" class="sm b t-red">'+lo.toFixed(2)+'</text><text x="'+X(hi)+'" y="182" class="sm b t-red">'+hi.toFixed(2)+'</text>';
+  msg='<p style="margin:0">After <b>'+means.length+'</b> resamples the middle 95% of the resample means runs from <b>'+lo.toFixed(2)+'</b> to <b>'+hi.toFixed(2)+'</b> (red bar). With many thousands it settles near 0.08 to 0.94.</p><p style="margin:.4em 0 0">Look at the amber t interval: it reaches slightly below zero, the percentile bootstrap does not. Both are honest, and with only 8 seeds the percentile bootstrap is known to run a little narrow. The sensible reading is <b>“suggestive, run more seeds”</b>, not a verdict.</p>';}
+ else msg='<p style="margin:0">'+means.length+' resample'+(means.length===1?"":"s")+' so far. The interval appears after 100. Each resample mean is one dot of information about how much the mean would wobble if you could rerun the seeds.</p>';
+ o.innerHTML=msg;$("m5-bsv").innerHTML=h;
+ $("m5-bpick").innerHTML=last?'Last resample: '+last.p.map(function(v){return '<span class="pill">'+v+'</span>'}).join(" ")+' &rarr; mean <b>'+last.m.toFixed(3)+'</b>':'Press a button to draw a resample.';}
+$("m5-b1").onclick=function(){draw1();render();};
+$("m5-b100").onclick=function(){for(var i=0;i<100;i++)draw1();render();};
+$("m5-b2k").onclick=function(){for(var i=0;i<2000;i++)draw1();render();};
+$("m5-b0").onclick=function(){means=[];last=null;render();};render();})();</script>
+
+<h3>Is a significant difference an important one?</h3>
+<p>Two questions, never confuse them. <b>Is it real?</b> (the interval excludes zero) and <b>does it matter?</b> (the size is large enough to care about, such as 0.05 points of accuracy versus 2 points). With lots of runs, trivial differences become &ldquo;significant&rdquo;. With few runs, large differences can hide inside the interval. Report the <b>effect size and its interval</b>, and say whether it is bigger than the improvement you would call useful.</p>
+
+<h3>Ablations: remove one thing, expect a change</h3>
+<p>An ablation takes a working system and removes or replaces one component, to test whether that component is what produces the result. Do it as a hypothesis test, not a decoration:</p>
+<ul>
+<li><b>Predict the size of the drop</b> before you run it. If a component you were sure about changes nothing, that is a finding.</li>
+<li><b>Same seeds and budget</b> for every row, with the spread shown. A drop of 0.2 inside a sd of 0.5 shows nothing.</li>
+<li><b>Re-tune after removing</b> when the removed part interacts with a setting (a learning rate chosen for the full model may punish the ablated one).</li>
+<li><b>Watch interactions.</b> Two components that do the same job can each look useless alone; remove both together to find out.</li>
+<li><b>Leave-one-out and add-one-in</b> answer different questions: &ldquo;is it necessary?&rdquo; and &ldquo;is it sufficient on top of the baseline?&rdquo;</li>
+</ul>
+<div class="widget"><div class="wt">&#128200; Ablation-table reader</div>
+<p class="sub" style="margin-top:0">Full model: <b>92.4 &plusmn; 0.3</b> accuracy (mean &plusmn; sd, n = 5 seeds). Each ablation also has n = 5 seeds. With 5 vs 5 seeds, a difference more than about 2.3 standard errors of the difference (2.306 is the 95% cut-off for 8 degrees of freedom) is outside noise. Judge each row. (This is five tests at once, so treat the borderline row with extra care, as you learned above.)</p>
+<div id="m5-abl"></div></div>
+<script>(function(){
+m5Sorter("m5-abl",[
+{t:"Without data augmentation: <code>90.1 ± 0.4</code>",a:"Component matters",why:"Difference −2.3 points against a standard error of the difference of 0.22: about 10 standard errors. Clearly outside noise, so augmentation is doing real work."},
+{t:"Without warm-up of the learning rate: <code>92.2 ± 0.5</code>",a:"Within noise",why:"Difference −0.2 against a standard error of 0.26: under 1 standard error. The data show no effect of warm-up at this setup, so you cannot claim it matters."},
+{t:"Without label smoothing: <code>92.9 ± 0.3</code>",a:"Component hurts",why:"Removing it raises accuracy by 0.5 (about 2.6 standard errors of 0.19). Modest evidence, and one of five tests, but the component may be hurting. Confirm with fresh seeds before you drop it."},
+{t:"Without weight averaging (EMA): <code>92.0 ± 0.6</code>",a:"Within noise",why:"Difference −0.4 against a standard error of 0.30: about 1.3 standard errors. Possibly a small effect, but not distinguishable from seed noise with five runs. More seeds would help."},
+{t:"Without dropout: <code>91.5 ± 0.3</code>",a:"Component matters",why:"Difference −0.9 against a standard error of 0.19: about 4.7 standard errors. Outside noise, and in the direction you would predict."}],
+["Component matters","Within noise","Component hurts"]);})();</script>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. Best seed reported.</b> The maximum over seeds is not the method&rsquo;s performance. Report mean and spread, with n.</p>
+<p><b>2. sd vs standard error.</b> sd describes single runs; SE (sd over &radic;n) describes the mean. A &plusmn; with no label is ambiguous.</p>
+<p><b>3. Overlapping error bars.</b> Compare the <i>difference</i> and its interval. Paired runs can show a clear difference even when the individual bars overlap.</p>
+<p><b>4. Significant is not important.</b> Check the size of the effect, not just whether it excludes zero.</p>
+<p><b>5. Ablation without spread.</b> A one-run drop of a few tenths of a point is noise until shown otherwise.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"Five seeds of method A average 91.2 with sd 0.5; five of B average 91.5 with sd 0.5. What is the best reading?","opts":["B is better, since 91.5 is higher","The gap of 0.3 is well inside the noise; more seeds or a paired design are needed","A is better because its sd is lower","The gap is exactly significant"],"a":1,"why":"The standard error of the difference is about 0.32 (0.5 times the square root of 2 over 5), so 0.3 is under one standard error. It is indistinguishable from seed noise."},
+{"q":"What does running both methods on the same seeds (same data order and splits) buy you?","opts":["Larger effect sizes","Cancelled shared noise, so a smaller interval for the difference","Immunity from leakage","No need to report n"],"a":1,"why":"Pairing removes the variation common to both runs, so the difference per seed is less noisy. It does not change the true effect or fix leakage."},
+{"q":"Which description of the bootstrap used for a confidence interval.","opts":["Resample the observed values with replacement many times and read the spread of the statistic","Remove the largest value from the sample, then average","Train the model on the test data","Report the minimum over resamples"],"a":0,"why":"The bootstrap uses resampling with replacement to approximate how the statistic would vary across reruns, with few distributional assumptions."}]'></div>
+
+<!-- ============================ 3. REPRODUCIBILITY ============================ -->
+<h2 id="repro" data-toc="Reproducibility"><span class="num">3</span>Reproducibility: configs, determinism, tracking, data and environment</h2>
+<p class="sub">Objective 5.3 · PyTorch reproducibility notes, Henderson et al. 2018</p>
+
+<p>The first person who needs to reproduce your result is you, in six months, when a reviewer asks for one more baseline. If you cannot rerun your own experiment, nobody else can. Reproducibility is mostly bookkeeping, and the bookkeeping is easiest when you automate it from the first run.</p>
+<p>Words differ between communities, so here is the sense used on this page. To <b>rerun</b> is to repeat your own experiment from your own artifacts. To <b>reproduce</b> is for someone else to get the same conclusion with your code and data. To <b>replicate</b> is to test the same claim with independent code or new data. Each is a stronger and more valuable check than the last.</p>
+
+<h3>What a run record must contain</h3>
+<figure class="svgbox"><svg viewBox="0 0 760 320" role="img" aria-label="Five inputs to a run (code version, config, data version, environment, seed) and the outputs stored with the run record">
+  <defs><marker id="m5-ar3" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <rect x="14" y="14" width="250" height="42" rx="10" class="sv-blue"/><text x="139" y="39" text-anchor="middle" class="md b">Code: git commit hash</text>
+  <rect x="14" y="68" width="250" height="42" rx="10" class="sv-purple"/><text x="139" y="93" text-anchor="middle" class="md b">Config: every hyperparameter</text>
+  <rect x="14" y="122" width="250" height="42" rx="10" class="sv-amber"/><text x="139" y="147" text-anchor="middle" class="md b">Data: version, hash, split indices</text>
+  <rect x="14" y="176" width="250" height="42" rx="10" class="sv-teal"/><text x="139" y="201" text-anchor="middle" class="md b">Environment: libraries, GPU, driver</text>
+  <rect x="14" y="230" width="250" height="42" rx="10" class="sv-red"/><text x="139" y="255" text-anchor="middle" class="md b">Seeds: every random source</text>
+  <line class="ln" x1="266" y1="35" x2="326" y2="130" marker-end="url(#m5-ar3)"/><line class="ln" x1="266" y1="89" x2="326" y2="140" marker-end="url(#m5-ar3)"/><line class="ln" x1="266" y1="143" x2="326" y2="150" marker-end="url(#m5-ar3)"/><line class="ln" x1="266" y1="197" x2="326" y2="160" marker-end="url(#m5-ar3)"/><line class="ln" x1="266" y1="251" x2="326" y2="170" marker-end="url(#m5-ar3)"/>
+  <rect x="328" y="110" width="100" height="80" rx="14" class="sv-card"/><text x="378" y="146" text-anchor="middle" class="lg b">RUN</text><text x="378" y="168" text-anchor="middle" class="sm m">one command</text>
+  <line class="ln" x1="430" y1="132" x2="486" y2="76" marker-end="url(#m5-ar3)"/><line class="ln" x1="430" y1="150" x2="486" y2="150" marker-end="url(#m5-ar3)"/><line class="ln" x1="430" y1="168" x2="486" y2="224" marker-end="url(#m5-ar3)"/>
+  <rect x="488" y="48" width="258" height="56" rx="10" class="sv-green"/><text x="617" y="72" text-anchor="middle" class="md b">Raw metrics and logs</text><text x="617" y="90" text-anchor="middle" class="sm m">per step, per seed; plots come later</text>
+  <rect x="488" y="122" width="258" height="56" rx="10" class="sv-green"/><text x="617" y="146" text-anchor="middle" class="md b">Checkpoints</text><text x="617" y="164" text-anchor="middle" class="sm m">best and last, with optimizer state</text>
+  <rect x="488" y="196" width="258" height="56" rx="10" class="sv-green"/><text x="617" y="220" text-anchor="middle" class="md b">Notebook entry</text><text x="617" y="238" text-anchor="middle" class="sm m">prediction, result, surprise, next step</text>
+  <text x="380" y="304" text-anchor="middle" class="sm m">If any one of the five boxes on the left is missing, the run cannot be repeated exactly. Store them together under one run id.</text>
+</svg><figcaption class="cap">A run is a function of five inputs. The record is the inputs plus the outputs, kept together under one identifier.</figcaption></figure>
+
+<div class="widget"><div class="wt">&#9989; Could you rerun this in six months?</div>
+<p class="sub" style="margin-top:0">Tick what your last experiment actually stored. Be honest: the verdict is only as good as the ticks.</p>
+<div id="m5-rck"></div>
+<div id="m5-rout" class="callout note" style="margin-bottom:0"></div></div>
+<script>(function(){
+var items=[
+["code","The exact commit hash of the code (and no uncommitted changes)","You cannot say which version of the code produced the number. “It was the version from around March” is not a version."],
+["cfg","Every hyperparameter saved in a config file written with the run","Hyperparameters live in someone&rsquo;s memory or shell history, so you will rerun with slightly different values and not know it."],
+["seed","All seeds (Python, NumPy, framework, data-loader workers)","Even identical code gives different numbers, and you cannot tell noise from a real change."],
+["data","Dataset version or hash, plus the saved train/validation/test indices","A silently changed dataset or a reshuffled split makes comparisons between runs meaningless."],
+["env","Library versions, Python version, GPU model and driver recorded","A routine upgrade changes defaults or numerical behaviour, and you cannot recreate the old environment."],
+["cmd","The single command that launches the run","Reproducing becomes archaeology: which script, in which order, with which flags?"],
+["logs","Raw per-step and per-seed metrics saved as files, not only plots","You cannot recompute a mean, an interval or a different plot, and a figure is a lossy summary."],
+["ckpt","Final and best checkpoints saved, with optimiser state if you may resume","A crash, or a request to evaluate something new, means starting again from zero."],
+["note","A dated note of what you expected and what happened","You forget why the run existed, and the prediction-versus-result habit never forms."]];
+var L={"code": "commit hash", "cfg": "config file", "seed": "seeds", "data": "data version and splits", "env": "environment", "cmd": "launch command", "logs": "raw logs", "ckpt": "checkpoints", "note": "dated note"};
+var root=document.getElementById("m5-rck"),out=document.getElementById("m5-rout");
+root.innerHTML=items.map(function(it,i){return '<label class="m5-ck"><input type="checkbox" data-i="'+i+'"> <span>'+it[1]+'</span></label>'}).join("");
+function upd(){var boxes=root.querySelectorAll("input"),got=0,miss=[];Array.prototype.forEach.call(boxes,function(b,i){if(b.checked)got++;else miss.push(items[i]);});
+ var v=got>=8?'<b class="c-green">Rerunnable.</b> Someone (you) could redo this.':(got>=5?'<b class="c-amber">Partly rerunnable.</b> Expect to spend a day guessing.':'<b class="c-red">Archaeology.</b> A rerun would be a new experiment.');
+ out.innerHTML='<p style="margin:0">'+v+' You ticked <b>'+got+' of '+items.length+'</b>.</p>'+(miss.length?'<ul style="margin:.4em 0 0">'+miss.map(function(m){return '<li><b>Missing: '+L[m[0]]+'.</b> '+m[2]+'</li>'}).join("")+'</ul>':'<p style="margin:.4em 0 0">Nothing missing. Keep the habit automatic so it survives deadline week.</p>');}
+root.addEventListener("change",upd);upd();})();</script>
+
+<h3>Seeds and determinism: what you can and cannot get</h3>
+<p>Setting seeds fixes the <i>pseudo-random streams</i>. It does not by itself make a GPU program deterministic. The PyTorch reproducibility notes are explicit: completely reproducible results are not guaranteed across releases, individual commits or platforms, nor between CPU and GPU, even with identical seeds. Some operations choose faster algorithms that are not deterministic, and floating-point addition depends on the order of summation. A typical setup looks like this:</p>
+<pre class="out" style="white-space:pre-wrap">def seed_everything(s):
+    random.seed(s); np.random.seed(s); torch.manual_seed(s)
+
+torch.backends.cudnn.benchmark = False          # no run-time algorithm search
+torch.use_deterministic_algorithms(True)        # error if an op has no deterministic version
+# DataLoader workers: pass worker_init_fn=seed_worker and a seeded generator</pre>
+<p>Two facts about this matter more than the flags. First, deterministic modes are often slower, so use them for <b>debugging and regression tests</b>, where identical numbers make a change traceable. Second, one deterministic run is still <b>one sample</b>: a fixed seed that happens to be lucky is not evidence. For claims, you need several seeds and the spread (section 2), and for the final table you want to know how much the number moves when the seed changes. Check the documentation of your framework version for the current list of flags and which operations are affected.</p>
+
+<h3>Configs, tracking, data, environment</h3>
+<div class="grid2">
+  <div class="card b-purple"><b class="c-purple">Configs and tracking</b>
+  <ul style="margin-bottom:0"><li>Put every setting in a file (YAML, JSON or a dataclass), pass it to the program, and copy it into the run folder. No hyperparameters hard-coded or passed only on the command line.</li>
+  <li>An <b>experiment tracker</b> is any tool that records config, metrics, code version and artifacts for each run and lets you compare runs. Several exist (hosted and self-hosted); choose one your lab uses. A folder per run with a config, a log file and a git hash does the same job for free.</li></ul></div>
+  <div class="card b-teal"><b class="c-teal">Data and environment</b>
+  <ul style="margin-bottom:0"><li><b>Data:</b> record where the dataset came from and which version, store a hash of the files, and save the split indices rather than regenerating the split. Data-versioning tools exist, but plain checksums go a long way.</li>
+  <li><b>Environment:</b> a lock file pins Python packages; a container pins the operating-system libraries too. Also record the GPU model and driver, since they affect numerics.</li></ul></div>
+</div>
+<p><b>A lab notebook</b> (a text file per day is enough) completes the record: the date, the hypothesis, the prediction, the run id, the result, the surprise and the next step. It is what lets you write the paper&rsquo;s method section without guessing, and what you show a supervisor who asks &ldquo;what did you try last week?&rdquo;.</p>
+<p>Implementation details matter too. Henderson et al. compared implementations of the same named algorithm from different codebases, with the same hyperparameters, and found that results differed. So &ldquo;we used algorithm X&rdquo; is not a full description; say which code, and release it.</p>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. Seed fixed = reproducible.</b> Not on a GPU without deterministic settings, and not across library versions or hardware.</p>
+<p><b>2. One reproducible run = a reliable claim.</b> Determinism fixes the number; it does not measure variance.</p>
+<p><b>3. Saved plots instead of saved logs.</b> You cannot recompute intervals from a PNG.</p>
+<p><b>4. Regenerating splits.</b> A new random split each run changes the test set, so runs are not comparable. Save the indices.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"You seed every random generator and rerun a GPU training script twice. The loss differs in the 5th decimal place. What is the most likely cause?","opts":["A non-deterministic GPU algorithm or floating-point summation order","The seed was ignored by the operating system","A leakage bug","The learning rate changed by itself"],"a":0,"why":"Seeds fix pseudo-random streams, but some GPU operations are non-deterministic and floating-point addition is order dependent. Deterministic modes exist but are often slower."},
+{"q":"Which single record most directly lets you recompute a confidence interval for last month’s experiment?","opts":["The final accuracy in a slide","A PNG of the learning curve","Raw per-seed metric files","A description of the model in prose"],"a":2,"why":"Raw metrics let you recompute any statistic. A figure or a single number is a summary from which the interval cannot be recovered."},
+{"q":"When is it most sensible to switch on slow deterministic algorithms?","opts":["Every benchmark sweep","Debugging and regression tests","Never, they ruin accuracy","Only after publication"],"a":1,"why":"Identical numbers make a code change traceable. The slowdown is not worth paying in large sweeps where you average over seeds anyway."}]'></div>
+
+<!-- ============================ 4. COMPUTE AND BUDGET ============================ -->
+<h2 id="compute" data-toc="Compute and budget"><span class="num">4</span>Compute and budget: scaling down on purpose</h2>
+<p class="sub">Objective 5.4 · memory and compute arithmetic, with sources named in the text</p>
+
+<p>Compute is the budget that most limits an independent researcher. The craft is not complaining about it. It is choosing questions whose answers fit your budget, and asking of every experiment: <i>what is the cheapest run that could prove me wrong?</i></p>
+
+<h3>The scale-down toolbox</h3>
+<ul>
+<li><b>Smaller model, smaller data, shorter schedule, lower resolution:</b> each cuts cost roughly in proportion. Prototype on a tiny version that runs in minutes, even on a laptop CPU.</li>
+<li><b>Pilot, then confirm:</b> explore cheaply with one seed, then spend the real budget once, on the final comparison with several seeds.</li>
+<li><b>Analysis instead of training:</b> probe, visualise or stress-test released pretrained models. Many good papers start from someone else&rsquo;s checkpoint.</li>
+<li><b>Check that the proxy transfers.</b> A ranking found at small scale may flip at large scale. Test your claim at two or three sizes. If the ordering holds across sizes, trust it more; if it changes, you have found a scale-dependent effect, and your claim must say so.</li>
+</ul>
+
+<h3>What a small budget can and cannot do</h3>
+<div class="tw"><table class="t"><thead><tr><th>Setup</th><th>Realistic research</th></tr></thead><tbody>
+<tr><td><b>A laptop</b> (CPU or a small GPU)</td><td>Small networks on MNIST or CIFAR-scale data, classic ML on tabular or small text data, debugging a whole pipeline, analysis of small released models, toy settings where theory and experiment meet.</td></tr>
+<tr><td><b>A laptop plus rented GPUs</b> (a few hundred dollars a month, as an example budget)</td><td>Many-seed comparisons at CIFAR scale, replications of smaller papers, ablation sweeps on small transformers, parameter-efficient fine-tuning of small-to-mid pretrained models, careful evaluation studies.</td></tr>
+<tr><td><b>Out of reach</b> at that budget</td><td>Pretraining large language models, big hyperparameter sweeps on big models, claims about behaviour at frontier scale, very long reinforcement-learning runs. You can still study them through released checkpoints and small proxies.</td></tr></tbody></table></div>
+<p>Prices, free tiers and academic credit programmes change often. Every dollar figure on this page is an <b>example for the arithmetic</b>; check current prices before you plan.</p>
+
+<h3>The arithmetic you should be able to do on a napkin</h3>
+<ul>
+<li><b>Memory for training with the Adam optimiser in mixed precision</b> is about 16 bytes per parameter for the model states: 2 for the 16-bit weights, 2 for the gradients and 12 for the optimiser (a 32-bit copy of the weights plus two moving averages). This is the accounting in the ZeRO paper (Rajbhandari et al., 2019). Activations, which depend on batch size and sequence length, come on top.</li>
+<li><b>Memory for inference</b> is about 2 bytes per parameter at 16-bit precision and about 0.5 at 4-bit, weights only. Caches and overheads come on top.</li>
+<li><b>Compute for training</b> a dense transformer is roughly <b>6 &times; N &times; D</b> floating-point operations (FLOPs), for N parameters and D training tokens (Kaplan et al., 2020, estimate C &asymp; 6NBS, which is 6 per parameter per token). A forward pass alone is about 2 per parameter per token. For other architectures, time a short real run instead.</li>
+<li><b>Time</b> = FLOPs / (peak speed &times; utilisation). Utilisation, often called model FLOPs utilisation, is the fraction of the hardware&rsquo;s peak you actually achieve and is usually well below 100%. For example, NVIDIA lists 312 teraFLOPS of dense BF16 for the A100; at an assumed 40% utilisation that is about 1.25 &times; 10<sup>14</sup> FLOP/s.</li>
+<li><b>Cost</b> = GPU-hours &times; price per hour, and <b>runs</b> = methods &times; (tuning runs + final seeds). The multiplier surprises everyone once.</li>
+</ul>
+<p><b>Worked example.</b> A 50-million-parameter model on 1 billion tokens needs 6 &times; 5&times;10<sup>7</sup> &times; 10<sup>9</sup> = 3&times;10<sup>17</sup> FLOPs. At 1.248&times;10<sup>14</sup> FLOP/s that is 2,404 seconds, or about 0.67 GPU-hours. Two methods, 10 tuning runs and 5 seeds each makes 30 runs, so 20 GPU-hours, which at an example $2 per GPU-hour is about $40. The same plan with a 7-billion-parameter model would need 112 GB for the model states alone.</p>
+
+<div class="widget"><div class="wt">&#128176; GPU memory and budget calculator</div>
+<p class="sub" style="margin-top:0">Edit the numbers; every field is a placeholder you should replace with your own hardware and current prices. The formulas are the ones above. <b>Predict first:</b> does a 7-billion-parameter full fine-tune with Adam fit on an 80 GB GPU?</p>
+<div class="row" style="margin-bottom:6px"><span class="pill">Presets</span><button class="btn" type="button" id="m5-p1">50M params, 1B tokens</button><button class="btn" type="button" id="m5-p2">1B full fine-tune</button><button class="btn" type="button" id="m5-p3">7B full fine-tune</button></div>
+<div class="m5-ctl"><label>Parameters (billions) <input type="number" id="m5-cn" value="0.05" min="0.001" step="0.01"></label>
+<label>Tokens (billions) <input type="number" id="m5-cd" value="1" min="0.001" step="0.1"></label>
+<label>Mode (bytes per parameter, FLOPs per parameter per token) <select id="m5-cm"><option value="t">Train with Adam, mixed precision (16 B, 6 FLOPs)</option><option value="i16">Inference, 16-bit (2 B, 2 FLOPs)</option><option value="i4">Inference, 4-bit (0.5 B, 2 FLOPs)</option></select></label></div>
+<div class="m5-ctl"><label>GPU memory (GB) <input type="number" id="m5-cg" value="24" min="4" step="4"></label>
+<label>Peak TFLOPS <input type="number" id="m5-cp" value="312" min="1" step="1"></label>
+<label>Utilisation % <input type="number" id="m5-cu" value="40" min="1" max="100" step="1"></label>
+<label>Example price $/GPU-hour <input type="number" id="m5-cc" value="2" min="0" step="0.1"></label></div>
+<div class="m5-ctl"><label>Methods compared <input type="number" id="m5-cme" value="2" min="1" step="1"></label>
+<label>Tuning runs each <input type="number" id="m5-ct" value="10" min="0" step="1"></label>
+<label>Final seeds each <input type="number" id="m5-cs" value="5" min="1" step="1"></label>
+<label>Monthly budget ($) <input type="number" id="m5-cb" value="300" min="1" step="10"></label></div>
+<div id="m5-co" class="callout note" style="margin-bottom:0"></div></div>
+<script>(function(){
+var $=function(i){return document.getElementById(i)};
+var ids=["cn","cd","cm","cg","cp","cu","cc","cme","ct","cs","cb"];
+function v(k){return +$("m5-"+k).value}
+function calc(){var N=v("cn"),D=v("cd"),G=v("cg"),P=v("cp"),U=v("cu")/100,C=v("cc"),M=v("cme"),T=v("ct"),S=v("cs"),B=v("cb"),m=$("m5-cm").value;
+ var bpp=m==="t"?16:(m==="i16"?2:0.5),fpp=m==="t"?6:2;
+ var mem=N*bpp;/* billions of params x bytes = GB */
+ var flops=fpp*N*1e9*D*1e9,sec=flops/(P*1e12*U),hrs=sec/3600,runs=M*(T+S),tot=hrs*runs,cost=tot*C;
+ var fit=mem/G,fv=fit>1?'<b class="c-red">does not fit</b>':(fit>0.7?'<b class="c-amber">very tight</b> once activations and overhead are added':'<b class="c-green">likely fits</b>, with room for activations');
+ return {mem:mem,flops:flops,hrs:hrs,runs:runs,tot:tot,cost:cost,fit:fit,fv:fv,B:B,G:G};}
+window.m5calc=calc;
+function draw(){var r=calc();
+ $("m5-co").innerHTML='<div class="m5-kv"><div><b>'+r.mem.toFixed(1)+' GB</b>weights or model states</div><div><b>'+(r.fit*100).toFixed(0)+'%</b>of a '+r.G+' GB GPU</div><div><b>'+r.flops.toExponential(2)+'</b>FLOPs per run</div><div><b>'+(r.hrs<1?(r.hrs*60).toFixed(1)+' min':r.hrs.toFixed(2)+' h')+'</b>per run</div><div><b>'+r.runs+'</b>runs in the plan</div><div><b>$'+r.cost.toFixed(0)+'</b>'+r.tot.toFixed(1)+' GPU-hours in total</div></div><p style="margin:.2em 0 0">Model states '+r.fv+'. The plan costs <b>'+(r.cost/r.B*100).toFixed(0)+'%</b> of a $'+r.B+' monthly budget.'+(r.cost>r.B?' Over budget: cut seeds or tuning runs, shrink the model or the data, or use a smaller proxy for the tuning stage.':'')+' Utilisation is a guess: time a short real run and use the measured value.</p>';}
+ids.forEach(function(k){var e=$("m5-"+k);e.oninput=draw;e.onchange=draw;});
+function pre(n,d,g){$("m5-cn").value=n;$("m5-cd").value=d;$("m5-cm").value="t";$("m5-cg").value=g;draw();}
+$("m5-p1").onclick=function(){pre(0.05,1,24)};$("m5-p2").onclick=function(){pre(1,0.2,24)};$("m5-p3").onclick=function(){pre(7,0.1,80)};draw();})();</script>
+
+<h3>Renting GPUs without regret</h3>
+<ul>
+<li><b>An idle GPU costs as much as a busy one.</b> Script the shutdown, set billing alerts, and keep a one-line spend log.</li>
+<li><b>Develop cheap, rent for the final runs.</b> Debug on CPU or a small GPU, then rent for the sweeps.</li>
+<li><b>Cheaper interruptible instances</b> exist at many providers, but they can be taken away mid-run, so save checkpoints often enough that a preemption costs minutes, not hours.</li>
+<li><b>Count storage and data transfer</b> as well as GPU time.</li>
+<li>Look for free or discounted academic and research credits and for compute offered by labs, schools and programmes. Availability changes, so check current offers.</li>
+</ul>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. Costing one run.</b> The budget is runs &times; seeds &times; tuning, not a single training.</p>
+<p><b>2. Parameters × 2 bytes as training memory.</b> That is inference-weights memory. Adam training needs about 16 bytes per parameter before activations.</p>
+<p><b>3. Peak FLOPs as real speed.</b> Divide by utilisation; measure it.</p>
+<p><b>4. Assuming a small-scale ranking carries over.</b> Test at more than one size or label the claim as small-scale.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"A model has 3 billion parameters. Roughly how much memory do the model states need for mixed-precision Adam training, before activations?","opts":["About 6 GB","About 48 GB","About 12 GB","About 3 GB"],"a":1,"why":"Sixteen bytes per parameter gives 3 billion times 16 = 48 GB. Six GB (2 bytes per parameter) is only the 16-bit weights."},
+{"q":"You plan 2 methods, 8 tuning runs each and 5 final seeds each. Each run takes 1.5 GPU-hours. How many GPU-hours is the plan?","opts":["15","19.5","78","39"],"a":3,"why":"Runs = 2 x (8 + 5) = 26, and 26 x 1.5 = 39 GPU-hours. Forgetting the second method gives 19.5; forgetting the tuning runs gives 15."},
+{"q":"Your small-model experiments show method X beating Y at 10M parameters. What is the safest statement?","opts":["X beats Y at this scale; test whether the ordering holds at larger sizes","X beats Y at all scales","Y must be better at large scale","Scale never matters"],"a":0,"why":"Rankings can flip with scale. Report the result at the scale you tested and, if you can, check two more sizes."}]'></div>
+
+<!-- ============================ 5. DEBUGGING AND SANITY CHECKS ============================ -->
+<h2 id="debug" data-toc="Debugging and sanity"><span class="num">5</span>Debugging ML code: the recipe and the sanity checks</h2>
+<p class="sub">Objective 5.5 · Karpathy, &ldquo;A Recipe for Training Neural Networks&rdquo; (2019)</p>
+
+<p>In ordinary software a bug crashes, or a test fails. In machine learning, a bug usually lets the program run and the loss go down while the model quietly works a bit worse. That is the single most important fact in this section, and it is why disciplined people debug <i>before</i> they train, not after.</p>
+
+<div class="callout story"><b>Story · the bug that still trains (Karpathy, 2019)</b>
+<p>In a widely read 2019 blog post, Andrej Karpathy describes neural-net training as a &ldquo;leaky abstraction&rdquo; that &ldquo;fails silently&rdquo;, and lists bugs that raise no error. Perhaps you forgot to flip the labels when you flipped the image during data augmentation, and the net may still work fairly well because it learns to detect flipped images and flips its predictions. Perhaps an autoregressive model accidentally takes the thing it is predicting as an input because of an off-by-one error. Perhaps you clipped the loss instead of the gradients, so outlier examples are ignored. His conclusion is that a &ldquo;fast and furious&rdquo; approach leads to suffering, and the qualities that correlate with success are patience and attention to detail.</p>
+<p><b>Lesson for objective 5.5:</b> a falling loss is not evidence of a correct program. You need checks that can fail, run before the expensive run.</p></div>
+
+<h3>The recipe in one picture</h3>
+<p>Karpathy&rsquo;s process builds from simple to complex and, at every step, makes a concrete prediction and checks it, so unverified complexity never piles up. His six stages, climbed in order:</p>
+<figure class="svgbox"><svg viewBox="0 0 760 372" role="img" aria-label="Six-step staircase: become one with the data, skeleton and dumb baselines, overfit, regularise, tune, squeeze out the juice, each with its key check">
+  <rect x="20" y="10" width="340" height="48" rx="10" class="sv-blue"/><text x="32" y="30" class="md b">1 Become one with the data</text><text x="32" y="48" class="sm m">read thousands of examples; look for duplicates, noise, bias</text>
+  <rect x="80" y="68" width="340" height="48" rx="10" class="sv-purple"/><text x="92" y="88" class="md b">2 Skeleton and dumb baselines</text><text x="92" y="106" class="sm m">fixed seed · loss at init · overfit one batch · trivial baseline</text>
+  <rect x="140" y="126" width="340" height="48" rx="10" class="sv-amber"/><text x="152" y="146" class="md b">3 Overfit</text><text x="152" y="164" class="sm m">a model big enough to drive training loss to nearly zero</text>
+  <rect x="200" y="184" width="340" height="48" rx="10" class="sv-teal"/><text x="212" y="204" class="md b">4 Regularise</text><text x="212" y="222" class="sm m">more data, augmentation, weight decay, dropout, early stopping</text>
+  <rect x="260" y="242" width="340" height="48" rx="10" class="sv-green"/><text x="272" y="262" class="md b">5 Tune</text><text x="272" y="280" class="sm m">random search beats grid search; one change at a time</text>
+  <rect x="320" y="300" width="340" height="48" rx="10" class="sv-red"/><text x="332" y="320" class="md b">6 Squeeze out the juice</text><text x="332" y="338" class="sm m">ensembles and longer training, only at the very end</text>
+  <text x="620" y="40" class="sm b t-red">Do not start step 3 until</text><text x="620" y="56" class="sm b t-red">step 2&rsquo;s checks pass.</text>
+  <text x="20" y="366" class="sm m">Order of the stages and the quoted checks follow the post; the one-line summaries are paraphrases.</text>
+</svg><figcaption class="cap">The reason for the order: if a tiny model cannot overfit one batch, no amount of tuning will fix what is a bug.</figcaption></figure>
+
+<h3>The sanity-check toolkit</h3>
+<div class="tw"><table class="t"><thead><tr><th>Check</th><th>What to do</th><th>What you should see</th></tr></thead><tbody>
+<tr><td><b>Look at the data</b></td><td>Print or plot a batch <i>immediately before</i> it enters the model, with its labels and after all augmentation.</td><td>Images, text and labels that make sense to you. Catches misaligned labels, duplicates, broken preprocessing.</td></tr>
+<tr><td><b>Loss at initialisation</b></td><td>Compute the loss before any training.</td><td>For a softmax over C classes, about ln C (2.30 for 10 classes). Anything far off points to bad initialisation or a wrong loss.</td></tr>
+<tr><td><b>Input-independent baseline</b></td><td>Train with all inputs set to zero.</td><td>Clearly worse than the real run. If equal, the model is ignoring the input.</td></tr>
+<tr><td><b>Overfit one batch</b></td><td>Train on a handful of examples (even two).</td><td>Training loss reaches essentially zero and predictions match the labels. If not, there is a bug; stop.</td></tr>
+<tr><td><b>Trivial and human baselines</b></td><td>Majority class, a simple model, your own accuracy on a sample.</td><td>Your model must beat the first and approach the last. Gives the number meaning.</td></tr>
+<tr><td><b>Dependency test</b></td><td>Set the loss to the sum of outputs for example i and back-propagate to the input.</td><td>Non-zero gradient only on example i. Catches information mixing across the batch dimension.</td></tr>
+<tr><td><b>Learning-rate sanity</b></td><td>Try several rates spread over orders of magnitude (1e-4, 1e-3, 1e-2&hellip;).</td><td>Too high: loss diverges or goes to NaN. Too low: barely moves. Do not trust another project&rsquo;s decay schedule defaults.</td></tr>
+<tr><td><b>One change at a time</b></td><td>Add components one by one and confirm each gives the effect you predicted.</td><td>When something breaks you know which change did it.</td></tr>
+<tr><td><b>Shape and invariant tests</b></td><td>Assert tensor shapes; check that your metric gives 1.0 on perfect predictions and about 1/C on random ones.</td><td>Cheap unit tests for the non-silent half of the error surface.</td></tr></tbody></table></div>
+
+<div class="widget"><div class="wt">&#129514; Loss-at-initialisation checker</div>
+<p class="sub" style="margin-top:0">The first number your training run prints is a test you can predict. Choose a task, enter the loss you observe at step 0, and compare it with the loss a sensible initialisation would give. Losses here are in nats (natural logarithm), the usual default.</p>
+<div class="m5-ctl"><label>Task <select id="m5-lt"><option value="s">Softmax over C classes</option><option value="b">Yes/no with a positive rate p</option></select></label>
+<label id="m5-lcw">Classes C <input type="number" id="m5-lc" value="10" min="2" step="1"></label>
+<label id="m5-lpw" style="display:none">Positive rate p <input type="number" id="m5-lp" value="0.1" min="0.01" max="0.99" step="0.01"></label>
+<label>Observed loss at step 0 <input type="number" id="m5-lo" value="14.7" min="0" step="0.01"></label></div>
+<div id="m5-lout" class="callout note" style="margin-bottom:0"></div></div>
+<script>(function(){
+var $=function(i){return document.getElementById(i)};
+function draw(){var t=$("m5-lt").value,obs=+$("m5-lo").value,exp,txt;
+ $("m5-lcw").style.display=t==="s"?"":"none";$("m5-lpw").style.display=t==="b"?"":"none";
+ if(t==="s"){var C=Math.max(2,+$("m5-lc").value);exp=Math.log(C);txt="With a uniform guess over "+C+" classes the cross-entropy is ln("+C+") = <b>"+exp.toFixed(3)+"</b>.";}
+ else{var p=Math.min(0.99,Math.max(0.01,+$("m5-lp").value)),h=-(p*Math.log(p)+(1-p)*Math.log(1-p));exp=h;
+  txt="If the final bias is set so the net starts by predicting p = "+p+", the binary cross-entropy is <b>"+h.toFixed(3)+"</b>. With the default bias (predicting 0.5) it would start at ln 2 = <b>0.693</b> and waste early steps just learning the base rate. The matching bias is the logit ln(p/(1&minus;p)) = "+Math.log(p/(1-p)).toFixed(3)+".";}
+ var r=obs/exp,v;
+ if(r>1.5)v='<b class="c-red">Far above expectation ('+r.toFixed(1)+'&times;).</b> The net starts confidently wrong: suspect large initial logits or a badly scaled last layer, a wrong loss function or reduction, or inputs with an unexpected scale.';
+ else if(r<0.5)v='<b class="c-red">Far below expectation ('+r.toFixed(2)+'&times;).</b> Too good to be true at step 0: suspect labels leaking into the inputs, or a loss averaged over the wrong dimension.';
+ else if(r>=0.85&&r<=1.15)v='<b class="c-green">Consistent with a sane initialisation.</b> This check passed; it does not prove the rest is right.';
+ else v='<b class="c-amber">Somewhat off ('+r.toFixed(2)+'&times;).</b> Not alarming alone, but check the last-layer initialisation and whether the classes are balanced.';
+ $("m5-lout").innerHTML='<p style="margin:0">'+txt+'</p><p style="margin:.4em 0 0">Observed '+obs+' versus expected '+exp.toFixed(3)+'. '+v+'</p>';}
+["m5-lt","m5-lc","m5-lp","m5-lo"].forEach(function(i){$(i).oninput=draw;$(i).onchange=draw;});draw();})();</script>
+
+<div class="widget"><div class="wt">&#128200; Learning-rate sanity: three behaviours on a tiny loss surface</div>
+<p class="sub" style="margin-top:0">Plain gradient descent on f(x, y) = &frac12;(10x&sup2; + y&sup2;), starting at (1, 1), for 60 steps. The surface is steep in x and shallow in y (condition number 10, see Module 2). Each step moves by the learning rate times the gradient. The exact rule for this surface: it converges only when the rate is below 2/10 = 0.2. <b>Predict first:</b> what happens at 0.25?</p>
+<div class="m5-ctl"><label>Learning rate: <b id="m5-lrv">0.05</b> <input type="range" id="m5-lr" min="-3" max="-0.5" step="0.01" value="-1.3"></label></div>
+<figure class="svgbox" style="margin:6px 0"><svg id="m5-lsv" viewBox="0 0 760 250" role="img" aria-label="Loss against step on a log scale for the chosen learning rate"></svg></figure>
+<div id="m5-lo2" class="callout note" style="margin-bottom:0"></div></div>
+<script>(function(){
+var $=function(i){return document.getElementById(i)};
+function run(lr,steps){var x=1,y=1,L=[],i;for(i=0;i<=steps;i++){L.push(0.5*(10*x*x+y*y));var gx=10*x,gy=y;x-=lr*gx;y-=lr*gy;}return L;}
+window.m5lr={run:run};
+function draw(){var lr=Math.pow(10,+$("m5-lr").value),L=run(lr,60);$("m5-lrv").textContent=lr.toFixed(lr<0.01?4:3);
+ function X(i){return 50+i/60*680}function Y(v){var l=Math.log10(Math.max(v,1e-9));l=Math.max(-8,Math.min(3,l));return 220-(l+8)/11*200}
+ var h='<rect x="40" y="10" width="700" height="220" rx="10" fill="none" stroke="var(--line)"/>';
+ [-6,-3,0,3].forEach(function(e){h+='<line x1="40" x2="740" y1="'+Y(Math.pow(10,e))+'" y2="'+Y(Math.pow(10,e))+'" stroke="var(--line)"/><text x="36" y="'+(Y(Math.pow(10,e))+4)+'" text-anchor="end" class="sm m">1e'+e+'</text>'});
+ [0,20,40,60].forEach(function(i){h+='<text x="'+X(i)+'" y="246" text-anchor="middle" class="sm m">'+i+'</text>'});
+ var pts="";L.forEach(function(v,i){pts+=X(i).toFixed(1)+","+Y(isFinite(v)?v:1e30).toFixed(1)+" "});
+ var col=lr>0.2?"var(--red)":(lr>0.19?"var(--amber)":"var(--blue)");
+ h+='<polyline points="'+pts+'" fill="none" stroke="'+col+'" stroke-width="2.6"/><text x="740" y="246" text-anchor="end" class="sm m">step</text><text x="48" y="26" class="sm m">loss (log scale, clipped at 1e3 and 1e-8)</text>';
+ $("m5-lsv").innerHTML=h;
+ var last=L[60],v;
+ if(lr>0.2)v='<b class="c-red">Diverges.</b> The rate is above 2/10 = 0.2, so the steep direction overshoots more each step (each x is multiplied by '+(1-10*lr).toFixed(2)+', which is larger than 1 in size). This is the NaN you see after raising the rate too far.';
+ else if(lr>0.19)v='<b class="c-amber">Right at the edge.</b> Near 0.2 the steep direction flips sign nearly each step and barely shrinks. Real networks often have such a ridge.';
+ else if(last>0.05)v='<b class="c-amber">Too small.</b> Stable but the shallow direction shrinks by only a factor '+(1-lr).toFixed(3)+' per step, so after 60 steps the loss is still '+last.toFixed(2)+'.';
+ else v='<b class="c-green">Healthy.</b> Both directions shrink. The slow one decays like '+(1-lr).toFixed(3)+' per step, so the steep direction is not the bottleneck: the shallow one is.';
+ $("m5-lo2").innerHTML='<p style="margin:0">'+v+'</p><p style="margin:.4em 0 0">Loss after 60 steps: <b>'+(isFinite(last)?last.toExponential(2):"overflow")+'</b>. In practice you cannot compute 2 over the curvature, so you sweep the rate over orders of magnitude and look at the curves.</p>';}
+$("m5-lr").oninput=draw;draw();})();</script>
+
+<div class="widget"><div class="wt">&#128295; Which sanity check first?</div>
+<p class="sub" style="margin-top:0">Symptoms from imaginary training runs. Choose the single most informative check to do next.</p>
+<div id="m5-san"></div></div>
+<script>(function(){
+m5Sorter("m5-san",[
+{t:"A 10-class classifier prints a loss of 14.7 at step 0.",a:"Check loss at init",why:"A sane start is ln 10 ≈ 2.30. A value this far off means an initialisation or loss-scaling problem, and nothing after it can be trusted."},
+{t:"A new architecture with six interacting parts reaches a training loss of 0.9 and stalls. You have no idea which part is at fault.",a:"Overfit one batch",why:"If it cannot memorise a few examples, there is a bug, and a one-batch run is cheap. Then add components one at a time."},
+{t:"Accuracy is 91% and you cannot tell whether that is good. About 90% of the examples belong to one class.",a:"Trivial baseline",why:"Always predicting the majority class scores about 90%. Compare with the floor before you celebrate."},
+{t:"The loss turns to NaN within 20 steps after you raised the learning rate tenfold.",a:"Learning-rate sweep",why:"The rate crossed the stability edge. Sweep it across orders of magnitude and look at the curves."},
+{t:"You added flip augmentation yesterday. Test accuracy dropped and some predictions look mirrored.",a:"Look at the data",why:"Visualise a batch right before the model, with labels, after augmentation. A label that should have been flipped with the image is exactly what this catches."},
+{t:"The loss sits at 2.30 for a 10-class problem after 500 steps, whatever learning rate you try.",a:"Overfit one batch",why:"A model that cannot move off the initial loss, even on one batch, suggests a training-loop bug such as the optimiser not stepping or parameters not registered."}],
+["Look at the data","Check loss at init","Overfit one batch","Trivial baseline","Learning-rate sweep"]);})();</script>
+
+<h3>Silent bugs worth knowing by name</h3>
+<div class="tw"><table class="t"><thead><tr><th>Bug</th><th>Typical symptom</th><th>How you catch it</th></tr></thead><tbody>
+<tr><td>Dropout or batch-norm left in training mode at evaluation</td><td>Noisy, lower validation scores</td><td>Evaluate twice: identical outputs means eval mode is on.</td></tr>
+<tr><td>Gradients never zeroed, or the optimiser does not hold the parameters</td><td>Unstable loss, or loss stuck at its initial value</td><td>Overfit one batch; print the gradient norm and whether weights change.</td></tr>
+<tr><td>Labels misaligned with inputs after shuffling or augmenting</td><td>Weak accuracy that no tuning fixes</td><td>Plot a batch with labels right before the model.</td></tr>
+<tr><td>A softmax applied before a loss that already applies one</td><td>Slow, flat learning</td><td>Read the loss function&rsquo;s documentation for whether it expects logits.</td></tr>
+<tr><td>Different preprocessing at train and test time</td><td>Test far worse than validation</td><td>One shared preprocessing function, unit-tested.</td></tr>
+<tr><td>Information mixing across the batch (a view where a permute was needed)</td><td>Trains, but a little worse</td><td>The dependency test from the table.</td></tr></tbody></table></div>
+<p>Debug the way you would bisect a regression in software. Make a minimal failing case, change one thing, keep a log of what you tried, and say your prediction aloud before each run. If the result surprises you, the surprise is a clue about your mental model.</p>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. Falling loss means it works.</b> Silent bugs still train. Only checks that can fail count.</p>
+<p><b>2. Tune before the pipeline is trusted.</b> Overfit one batch and check the initial loss first; tuning a broken pipeline wastes the budget.</p>
+<p><b>3. Many changes at once.</b> If it breaks, you cannot tell which change did it.</p>
+<p><b>4. Grid search for many hyperparameters.</b> Random search usually samples the important ones more thoroughly (Bergstra and Bengio, 2012, cited in the recipe).</p></div>
+
+<div class="mini" data-mini='[
+{"q":"What initial cross-entropy loss should a correctly initialised 100-class softmax classifier show (nats)?","opts":["About 0.69","About 100","About 4.6","About 1.0"],"a":2,"why":"A uniform guess over 100 classes gives ln 100, which is about 4.6. 0.69 is ln 2, the binary case."},
+{"q":"You cannot overfit a single batch of 4 examples, even with a large model and many steps. What is the right conclusion?","opts":["The model needs more regularisation","There is almost certainly a bug in the data, loss or training loop","The dataset is too small to train on","You should tune the learning-rate schedule"],"a":1,"why":"Memorising four examples is the easiest task there is. Failure points to a bug, so stop and find it before adding regularisation or tuning."},
+{"q":"Why does the recipe say to turn data augmentation off in the first baseline runs?","opts":["Augmentation never helps","It makes the loss negative","It removes the need for a test set","It is one more place to introduce a bug before the basics are trusted"],"a":3,"why":"Augmentation is a regulariser to add later. At the skeleton stage you want as few moving parts as possible."}]'></div>
+
+<!-- ============================ 6. AI-ASSISTED ENGINEERING ============================ -->
+<h2 id="ai" data-toc="AI-assisted engineering"><span class="num">6</span>AI-assisted research engineering: delegate, draft-verify, own</h2>
+<p class="sub">Objective 5.6 · a working rule for this track, built on the failure modes above</p>
+
+<p>An AI coding assistant is fast, fluent and usually plausible. For research that is exactly the danger, because the failures that hurt you in sections 1 to 5 (leakage, a wrong metric, a subtly different baseline) are the ones that look fine. The assistant will not tell you a number is too good. So you need a rule for what to hand over and what to keep, one you can apply in ten seconds.</p>
+
+<h3>The rule</h3>
+<div class="grid3">
+  <div class="card b-green"><b class="c-green">Delegate</b>
+  <p style="margin:.3em 0">The AI does it. You can check the whole output by running it or looking at it, and a mistake cannot silently change a scientific number.</p>
+  <p style="margin:0;font-size:.9rem"><i>Examples:</i> environment and container set-up, plotting code, config scaffolding, renaming and refactoring with tests passing, formatting, shell scripts, fetching links to papers.</p></div>
+  <div class="card b-amber"><b class="c-amber">Draft-verify</b>
+  <p style="margin:.3em 0">The AI drafts; you read it and test it before it counts. An error here would be silent and would move a result.</p>
+  <p style="margin:0;font-size:.9rem"><i>Examples:</i> data loading and splitting, metrics, the training loop, baseline re-implementations, statistics code, summaries of papers, unit tests themselves.</p></div>
+  <div class="card b-purple"><b class="c-purple">Own</b>
+  <p style="margin:.3em 0">Only you. This is the research itself, and the part you will be asked to defend aloud.</p>
+  <p style="margin:0;font-size:.9rem"><i>Examples:</i> the question, the hypothesis, the prediction, the kill criterion, the definition of &ldquo;matches&rdquo;, the choice of baselines, the interpretation, what the paper is allowed to claim, what to do next.</p></div>
+</div>
+<figure class="svgbox"><svg viewBox="0 0 760 250" role="img" aria-label="Decision flow: question, prediction, kill criterion or interpretation means Own; otherwise could a silent error change a number means Draft-verify; otherwise Delegate">
+  <defs><marker id="m5-ar4" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="var(--line-strong)"/></marker></defs>
+  <rect x="14" y="80" width="210" height="76" rx="14" class="sv-card"/><text x="119" y="108" text-anchor="middle" class="md b">Is it the question, the</text><text x="119" y="126" text-anchor="middle" class="md b">prediction, the kill</text><text x="119" y="144" text-anchor="middle" class="md b">criterion or the meaning?</text>
+  <rect x="290" y="80" width="210" height="76" rx="14" class="sv-card"/><text x="395" y="108" text-anchor="middle" class="md b">Could a silent error</text><text x="395" y="126" text-anchor="middle" class="md b">change a number or</text><text x="395" y="144" text-anchor="middle" class="md b">a claim in the paper?</text>
+  <rect x="566" y="80" width="180" height="76" rx="14" class="sv-green"/><text x="656" y="114" text-anchor="middle" class="lg b t-green">Delegate</text><text x="656" y="136" text-anchor="middle" class="sm m">run it, look at it</text>
+  <rect x="24" y="12" width="190" height="42" rx="12" class="sv-purple"/><text x="119" y="38" text-anchor="middle" class="lg b t-purple">Own</text>
+  <rect x="300" y="170" width="190" height="62" rx="12" class="sv-amber"/><text x="395" y="196" text-anchor="middle" class="lg b t-amber">Draft-verify</text><text x="395" y="216" text-anchor="middle" class="sm m">read it, test it on a known number</text>
+  <line class="ln" x1="119" y1="78" x2="119" y2="56" marker-end="url(#m5-ar4)"/><text x="130" y="70" class="sm b">yes</text>
+  <line class="ln" x1="226" y1="118" x2="288" y2="118" marker-end="url(#m5-ar4)"/><text x="240" y="110" class="sm b">no</text>
+  <line class="ln" x1="395" y1="158" x2="395" y2="168" marker-end="url(#m5-ar4)"/><text x="404" y="166" class="sm b">yes</text>
+  <line class="ln" x1="502" y1="118" x2="564" y2="118" marker-end="url(#m5-ar4)"/><text x="516" y="110" class="sm b">no</text>
+</svg><figcaption class="cap">Two questions, in this order. Notice that the AI never gets the first box, and that &ldquo;Delegate&rdquo; is narrow on purpose.</figcaption></figure>
+<p><b>Why keep the first box.</b> There are three reasons that do not depend on how good the tools get. You are the one who will answer a committee or a reviewer, and you can only defend what you understand. A fluent interpretation from a tool tends to sound right whether or not it is, so it is a poor referee of your own idea. And what you create, you remember: the reasoning you outsource is the reasoning you do not build. The code you can hand over; the judgement you cannot.</p>
+
+<div class="widget"><div class="wt">&#128230; Delegate, draft-verify or own?</div>
+<p class="sub" style="margin-top:0">Ten tasks from a typical week of a replication project. Apply the two questions above.</p>
+<div id="m5-dvo"></div></div>
+<script>(function(){
+m5Sorter("m5-dvo",[
+{t:"Write the Dockerfile and pin the library versions for the project.",a:"Delegate",why:"It builds or it does not, and you see that by running it. A mistake cannot silently move a number (record the resulting versions in the run record, which you check)."},
+{t:"Write the data-loading and train/validation/test splitting code.",a:"Draft-verify",why:"The classic place for silent leakage. Read it, assert the splits are disjoint, check the counts and label balance, and look at a batch."},
+{t:"Decide what result would make you abandon the idea.",a:"Own",why:"The kill criterion is part of the hypothesis. A tool can suggest wording, but the commitment has to be yours."},
+{t:"Plot loss curves from a CSV you already trust.",a:"Delegate",why:"You can see at once if the plot is wrong. (Check that a shaded band means what you think: sd or standard error.)"},
+{t:"Re-implement the baseline described in the paper.",a:"Draft-verify",why:"A baseline that is subtly weaker flatters your method. Reproduce the number the original reports before you use it."},
+{t:"Write the results paragraph saying what the ablation shows.",a:"Own",why:"This is the claim. The words can be polished by a tool afterwards, but what the evidence supports is your judgement."},
+{t:"Write the F1 and AUROC computations.",a:"Draft-verify",why:"Plausible but wrong metrics are common. Test on a tiny hand-computed case and against a library implementation."},
+{t:"Rename config keys across forty files while the test suite stays green.",a:"Delegate",why:"Mechanical, and the tests plus the diff verify it fully. Review the diff anyway."},
+{t:"Summarise five related papers for your literature map.",a:"Draft-verify",why:"Summaries can contain invented or misread details. Check every claim you will rely on against the paper itself."},
+{t:"Choose which of three surprising results to chase next.",a:"Own",why:"Taste and direction are the research. You can ask a tool for options, but the choice and its reasons are yours."}],
+["Delegate","Draft-verify","Own"]);})();</script>
+
+<h3>How to verify AI-written code</h3>
+<ul>
+<li><b>Reproduce a known number.</b> Run the pipeline on a case with a published or analytically known answer: a standard dataset with a standard model, a metric on perfect predictions (1.0), on random predictions (about 1/C), the initial loss (ln C). A pipeline that cannot hit a known number cannot be trusted with an unknown one.</li>
+<li><b>Break it on purpose.</b> Shuffle the labels: accuracy must collapse to chance. Delete a feature the model needs: the score must drop. A test that cannot fail proves nothing, so check that your tests fail when the code is deliberately wrong.</li>
+<li><b>Read the diff,</b> not just the output. Look for changes you did not ask for: edited tests, loosened assertions, swallowed exceptions, changed defaults.</li>
+<li><b>Assert the data.</b> Splits disjoint, shapes as expected, labels in range, no NaNs, no duplicates across splits.</li>
+<li><b>Compare with an independent computation</b> on a tiny input you can work out by hand.</li>
+<li><b>Check the docs for the version you use.</b> The tool may call a function that was removed or renamed, or may remember an older meaning of an argument.</li>
+</ul>
+
+<div class="callout story"><b>Story · the Mars Climate Orbiter and a unit nobody checked (NASA, 1999)</b>
+<p>NASA&rsquo;s Mars Climate Orbiter was lost near Mars on 23 September 1999. The Mishap Investigation Board&rsquo;s Phase I report names as the root cause the failure to use metric units in the coding of a ground software file used in trajectory models. The file reported thruster impulse in pound-force seconds, while the interface specification required newton-seconds. The navigation software therefore underestimated the effect of those thruster firings by a factor of 4.45, the force conversion factor, and over nine months of cruise the spacecraft ended up about 170 kilometres lower than planned. The Board also listed eight contributing causes, among them that the verification and validation process had not adequately addressed the ground software and that communication between project elements was inadequate.</p>
+<p><b>Lesson for objective 5.6:</b> an interface specification said one thing and the code did another, and no check compared them. Code that runs and produces plausible numbers is the hardest kind to catch, which is what AI-written code often is. Test units, shapes and values at the boundaries against the specification, and test against a number you already know.</p></div>
+
+<div class="widget"><div class="wt">&#128373; Review the AI&rsquo;s diff</div>
+<p class="sub" style="margin-top:0">Six snippets an assistant might hand you. Name the problem, or say it is fine.</p>
+<div id="m5-rev"></div></div>
+<script>(function(){
+m5Sorter("m5-rev",[
+{t:"<code>scaler = StandardScaler().fit(X)\nX_tr, X_te = train_test_split(scaler.transform(X))</code>",a:"Leak",why:"The scaler learns its mean and spread from every row, including the test rows. Split first, then fit on the training part only."},
+{t:"<code>acc = sum(batch_acc(b) for b in loader) / len(loader)</code> (the last batch holds only 20 of 420 examples)",a:"Wrong metric",why:"A mean of per-batch accuracies weights a 20-example batch like a 100-example one. With batches of 100, 100, 100, 100 and 20 at 90, 90, 90, 90 and 5 correct it gives 0.770, while the true accuracy is 365/420 = 0.869."},
+{t:"<code>df = df.append(new_row, ignore_index=True)</code> inside a loop",a:"Outdated or invented API",why:"DataFrame.append was removed in pandas 2.0. Check the documentation of the version you run; the loop is also quadratic, so collect rows in a list and build the frame once."},
+{t:"<code>best = max(ckpts, key=lambda c: accuracy(c, test_loader))</code>",a:"Leak",why:"The test set picks the checkpoint, so the reported test score is optimistic. Select on validation, then test once."},
+{t:"<code>plt.plot(steps, loss); plt.xlabel(\"step\"); plt.savefig(\"loss.png\")</code>",a:"Looks fine",why:"A plot you can inspect by eye, on data you trust, is a safe thing to delegate."},
+{t:"<code>precision = TP / (TP + FN)</code>",a:"Wrong metric",why:"That is recall. Precision is TP / (TP + FP). A swapped definition runs without error and changes the story."}],
+["Leak","Wrong metric","Outdated or invented API","Looks fine"]);})();</script>
+
+<h3>Failure modes to expect</h3>
+<div class="tw"><table class="t"><thead><tr><th>Failure mode</th><th>What it looks like</th><th>Your defence</th></tr></thead><tbody>
+<tr><td><b>Silent leakage</b></td><td>Normalising or selecting features on all data; evaluating on a split that overlaps training</td><td>Assert split disjointness; shuffled-label control.</td></tr>
+<tr><td><b>Plausible but wrong metric</b></td><td>Swapped precision and recall; mean of batch means; averaging over the wrong axis</td><td>Hand-computed tiny case; compare to a trusted library.</td></tr>
+<tr><td><b>Invented or outdated API or citation</b></td><td>A function or argument that does not exist in your version; a reference that cannot be found</td><td>Read the docs for your version; check that every citation exists and says what is claimed.</td></tr>
+<tr><td><b>Hiding the error</b></td><td>A bare <code>try/except</code>, a loosened assertion, an edited test so it passes</td><td>Read the diff; keep tests that you wrote, or review changes to them.</td></tr>
+<tr><td><b>Unrequested changes</b></td><td>A refactor that alters defaults, seeds or a data order</td><td>Small, reviewable changes; version control; rerun a known number.</td></tr></tbody></table></div>
+
+<h3>Keep a log, and keep to the rules</h3>
+<p>Write down where you used an AI tool: which task, roughly what you asked, which tool and version, and what you verified. It takes a minute, and it makes the methods section, the code comments and any disclosure honest. Policies on AI assistance differ between programs, supervisors and venues and change often, so <b>check the current rules</b> of the place you are submitting to or studying at. Do not paste data you are not allowed to share, or another person&rsquo;s confidential manuscript or unpublished work, into a third-party tool; ask first.</p>
+
+<div class="callout trap"><b>Exam traps</b>
+<p><b>1. Passing tests = correct.</b> Tests written by the same assistant, or tests that cannot fail, prove little. Break the code on purpose.</p>
+<p><b>2. Delegating the interpretation.</b> The explanation of why a result happened is the research. Tools can propose; you decide.</p>
+<p><b>3. Treating &ldquo;Draft-verify&rdquo; as &ldquo;Delegate&rdquo;.</b> If a silent error could move a number, you must read and test it.</p>
+<p><b>4. Confidential material in third-party tools.</b> Unpublished data and manuscripts under review are not yours to paste.</p></div>
+
+<div class="mini" data-mini='[
+{"q":"An assistant writes your train/validation split code and the validation accuracy comes out at 99.6% on a hard task. What do you do first?","opts":["Report it, since the code ran without errors","Check for leakage: assert the splits are disjoint, run the shuffled-label control, and look at a batch","Ask the assistant to explain why the result is good","Increase the model size"],"a":1,"why":"An implausibly good number is a symptom to investigate. Disjointness assertions and the shuffled-label control are fast tests that can fail."},
+{"q":"Which task belongs in the Own category?","opts":["Generating plotting boilerplate","Setting up the container","Defining what outcome would make you drop the hypothesis","Renaming variables across files"],"a":2,"why":"The kill criterion is part of the research question. The other three are mechanical tasks that you can check by running or looking."},
+{"q":"Why is a function that an assistant suggests, which raises no error, not yet verified?","opts":["It may be correct for another library version or compute something subtly different from what you intended","Assistants never produce working code","Working code is always plagiarised","Errors only appear on GPUs"],"a":0,"why":"Running without error says nothing about meaning. Check the docs for your version and reproduce a known number."}]'></div>
+
+<!-- ============================ 7. LAB L5 ============================ -->
+<h2 id="lab" data-toc="Lab L5"><span class="num">7</span>Lab L5: Replication Lab</h2>
+<p class="sub">Objectives 5.1 to 5.6 · create-it eval · 2 to 6 hours</p>
+
+<div class="lab" data-lab="L5">
+  <div class="wt">&#9998; Lab L5 · Replication Lab</div>
+  <p><b>The task (2 to 6 hours).</b> Reproduce one small, laptop-feasible result from a published paper, then run <b>one ablation</b> of your own, and write up what you found. Pick a classic at MNIST, CIFAR-10 or small tabular or text scale, and a claim you can test in a few minutes per run. Candidates, to be checked against the paper itself: the claim that <b>dropout</b> reduces overfitting (Srivastava et al., 2014), that <b>batch normalisation</b> lets you train faster with higher learning rates (Ioffe and Szegedy, 2015), that <b>Adam</b> is a robust default optimiser (Kingma and Ba, 2014), that <b>label smoothing</b> helps (see Müller et al., 2019, for when), or that <b>random search</b> beats grid search (Bergstra and Bengio, 2012). You will not match a paper&rsquo;s absolute numbers at a different scale, so what you reproduce is the <i>direction and rough size of the effect</i> relative to your own baseline.</p>
+  <p><b>Suggested time plan.</b> 20 min: pick the claim, write 4 to 6 numeric predictions and the definition of &ldquo;matches&rdquo;. 60 to 90 min: set up, run the sanity checks, verify any AI-written code against a known number. 1 to 3 h: baseline and method with at least 3 seeds each, then the ablation with at least 3 seeds. 30 to 40 min: table, comparison of predictions with outcomes, deviations, and the half-page of doubts.</p>
+  <div class="tags"><span class="pill">Own: the predictions, the definition of &ldquo;matches&rdquo;, the interpretation</span> <span class="pill">Draft-verify: AI-written code, which you must read and test against a known number</span> <span class="pill">Delegate: boilerplate, plotting, environment set-up</span></div>
+  <p><b>Rules.</b> Write the predictions <i>before</i> the first full run and before you ask any AI anything about the paper; date them (a timestamp or a commit is enough). Closed book means you do not look at the paper&rsquo;s results table again while predicting. An AI model may help with set-up, boilerplate, plotting and explaining an error message. It may not write your predictions, decide what &ldquo;matches&rdquo; means, or write your interpretation. Before trusting AI-written training code, check the initial loss (ln C), a majority-class baseline, and an overfit-one-batch run. Afterwards you may paste your write-up into a chat and ask for a grade against this rubric.</p>
+  <textarea data-note="work" placeholder="Write or paste your artifact here (saved in this browser only): claim, dated predictions, results table with n and spread, deviations, ablation, what I would not trust"></textarea>
+  <p><b>Rubric.</b> Tick an item only when you can point to it in your artifact. <span class="pill">&#9733; = core: all must be ticked</span></p>
+  <label class="ck"><input type="checkbox" data-core> Four to six numeric predictions are written and dated before the first full run, and you can point to the timestamp.</label>
+  <label class="ck"><input type="checkbox" data-core> Every reported number states n (at least 3 seeds) and a spread (sd or interval, and which one).</label>
+  <label class="ck"><input type="checkbox" data-core> &ldquo;Matches&rdquo; was defined before the run, and each claim in the write-up is no stronger than the interval supports, with its scope stated (one dataset, one model, small scale).</label>
+  <label class="ck"><input type="checkbox" data-core> Every deviation from the paper&rsquo;s setup (data, size, epochs, optimiser, framework, tuning) is listed with its likely effect.</label>
+  <label class="ck"><input type="checkbox"> A trivial baseline, the loss at initialisation compared with ln C, and an overfit-one-batch check are recorded with their outcomes.</label>
+  <label class="ck"><input type="checkbox"> The ablation changes exactly one thing, uses the same seeds and budget as the main run, and the predicted drop is compared with the observed one.</label>
+  <label class="ck"><input type="checkbox"> Any AI-written code was checked against a named known number, and the artifact says which number and what you saw.</label>
+  <label class="ck"><input type="checkbox"> A run record exists: config, seeds, library versions, a description of the data and split, and one command that reruns everything.</label>
+  <label class="ck"><input type="checkbox"> The test set was touched once, or all choices were made on validation data, and you state which.</label>
+  <label class="ck"><input type="checkbox"> A half-page &ldquo;what I would not trust&rdquo; names at least three specific weaknesses and what would fix each, and each prediction is scored hit or miss with a one-line reason.</label>
+  <span class="pill lab-status"></span>
+</div>
+
+  <h3>What the bar looks like: one sub-part, worked</h3>
+<p><b>Writing a prediction.</b> The weak version is easy to write and impossible to lose with. The strong version can be wrong, and says how wrong.</p>
+<div class="tw"><table class="t"><thead><tr><th>Weak</th><th>Strong (illustrative wording, not a result)</th></tr></thead><tbody>
+<tr><td>&ldquo;Dropout will help.&rdquo;</td><td>&ldquo;P2, dated before the run: with dropout 0.5 the gap between training and test accuracy shrinks by at least 1 point compared with the baseline (mean of 3 seeds). If the shrinkage is under 0.3, I will record that the effect is not distinguishable from seed noise at this scale.&rdquo;</td></tr>
+<tr><td>&ldquo;Dropout improves generalisation.&rdquo; (after the run)</td><td>&ldquo;In this setup, dropout 0.5 changed mean test accuracy by <i>x</i> points (3 seeds, sd <i>s</i>, interval <i>a to b</i>). I tested one network on one dataset, so I make no claim beyond them.&rdquo;</td></tr></tbody></table></div>
+<p>The strong prediction names a quantity you will measure, a size, a number of seeds and what you will conclude if you are wrong. That last clause is the kill criterion applied to a small experiment.</p>
+
+<h3>Common ways this lab fails</h3>
+<ul>
+<li><b>Predicting after the run.</b> &ldquo;I expected this&rdquo; written afterwards is not a prediction.</li>
+<li><b>One seed because compute is tight.</b> Shrink the model or the data instead. Three small seeds beat one large run.</li>
+<li><b>Reporting the best seed, or the paper&rsquo;s absolute number as the target</b> at a different scale.</li>
+<li><b>Tuning your method but not the baseline,</b> so the gap is effort, not idea.</li>
+<li><b>An ablation that also changes something else</b> (a new learning rate, another seed set).</li>
+<li><b>Interpretation that says &ldquo;proves&rdquo;</b> where the interval touches zero.</li>
+<li><b>AI-written code never tested</b> against a known number, so nobody knows the baseline is a baseline.</li>
+</ul>
+
+<!-- ============================ 8. CHEAT SHEET ============================ -->
+<h2 id="cheat" data-toc="Cheat sheet"><span class="num">8</span>Module 5 cheat sheet</h2>
+<div class="tw"><table class="t"><thead><tr><th>If you see&hellip;</th><th>Think&hellip;</th></tr></thead><tbody>
+<tr><td>A claim with no number, baseline or kill criterion</td><td>A hypothesis that <b>cannot fail</b>; write prediction and kill criterion first</td></tr>
+<tr><td>Baseline trained less than the new method</td><td>Unfair comparison; <b>equal tuning budget</b>, same data, same seeds</td></tr>
+<tr><td>&ldquo;Best of N runs&rdquo; reported</td><td>Report <b>mean and spread over n seeds</b> and how many variants you tried</td></tr>
+<tr><td>Gap smaller than the seed-to-seed sd</td><td><b>Indistinguishable from noise</b>: more seeds, paired design, or no claim</td></tr>
+<tr><td>sd vs SE vs CI</td><td>sd = spread of runs; SE = sd/&radic;n; 95% CI = mean &plusmn; t&middot;SE</td></tr>
+<tr><td>Same seeds, splits and data order for both methods</td><td><b>Paired comparison</b>: interval on the per-seed differences</td></tr>
+<tr><td>Resample with replacement, many times</td><td>The <b>bootstrap</b> interval</td></tr>
+<tr><td>Twenty variants tried, one looks significant</td><td>Chance of some false hit is 1 &minus; 0.95<sup>20</sup> = 64%; correct or confirm on new seeds</td></tr>
+<tr><td>Component removed, score barely moves</td><td>An <b>ablation</b> inside the noise: the component is not shown to matter</td></tr>
+<tr><td>Shuffled labels still score high</td><td><b>Leakage</b> or a bug</td></tr>
+<tr><td>Scaler fit on all data, random split of a time series, selection on test</td><td>Preprocessing, split, selection <b>leakage</b></td></tr>
+<tr><td>Seeds fixed, GPU numbers still differ</td><td>Non-deterministic kernels or summation order; deterministic mode for debugging</td></tr>
+<tr><td>What goes in a run record</td><td>Commit, config, seeds, data version and splits, environment, command, raw logs, checkpoints, notes</td></tr>
+<tr><td>Training memory with Adam, mixed precision</td><td>About <b>16 bytes per parameter</b> plus activations</td></tr>
+<tr><td>Training compute and time</td><td>&asymp; <b>6&middot;N&middot;D</b> FLOPs; time = FLOPs / (peak &times; utilisation)</td></tr>
+<tr><td>Cost of an experiment plan</td><td>methods &times; (tuning runs + seeds) &times; GPU-hours &times; price</td></tr>
+<tr><td>First printed loss of a C-class softmax model</td><td><b>ln C</b> (2.30 for 10 classes)</td></tr>
+<tr><td>Cannot overfit a single small batch</td><td>A <b>bug</b>; stop and find it</td></tr>
+<tr><td>Loss goes NaN after raising the learning rate</td><td>Rate above the stability edge; sweep over orders of magnitude</td></tr>
+<tr><td>Bug raises no error, training looks normal</td><td>Neural-net training <b>fails silently</b>; add checks that can fail</td></tr>
+<tr><td>Environment set-up, plots, refactors under tests</td><td><b>Delegate</b></td></tr>
+<tr><td>Data splits, metrics, baselines, training loop, paper summaries</td><td><b>Draft-verify</b> (read, test on a known number)</td></tr>
+<tr><td>Hypothesis, prediction, kill criterion, interpretation, claims</td><td><b>Own</b></td></tr></tbody></table></div>
+
+<div class="callout trap"><b>Exam traps: the confusable pairs</b>
+<p><b>Prediction vs explanation.</b> A prediction is written before the result; an explanation written afterwards can fit anything.</p>
+<p><b>Deterministic vs reliable.</b> A seeded, deterministic run is one reproducible sample, not a measure of variance.</p>
+<p><b>sd vs standard error.</b> Spread of runs versus uncertainty of the mean.</p>
+<p><b>Significant vs important.</b> An interval that excludes zero says it is real; only its size says whether it matters.</p>
+<p><b>Draft-verify vs Delegate.</b> If a silent error could move a number, it is Draft-verify.</p>
+<p><b>Inference memory vs training memory.</b> About 2 bytes per parameter versus about 16.</p></div>
+
+<div class="callout mnemonic"><b>Mnemonics</b>
+<p><b>P-B-K before the run:</b> <b>P</b>rediction, <b>B</b>aseline, <b>K</b>ill criterion.</p>
+<p><b>Fair comparison:</b> same <b>data</b>, same <b>budget</b>, same <b>seeds</b>.</p>
+<p><b>L-I-O before tuning:</b> <b>L</b>ook at the data, check the <b>I</b>nitial loss, <b>O</b>verfit one batch.</p>
+<p><b>The AI rule:</b> if it can fail quietly, check it; if it is the question or the answer, own it.</p></div>
+
+<div class="callout say"><b>Say it simply</b><p>An experiment is a question you can lose. Write the hypothesis, the number you expect and what would make you quit before you run, then compare against baselines tuned as hard as your own idea. Results are noisy, so run several seeds, report the mean with a spread, and judge a difference against that spread, ideally with an interval on paired differences or a bootstrap. Ablations remove one thing and predict the drop. Keep every run reproducible with a record of code, config, data, environment and seeds, remembering that a deterministic run is still only one sample. Plan compute with napkin arithmetic: about 16 bytes per parameter to train with Adam, about 6 FLOPs per parameter per token, and runs equal methods times tuning plus seeds. Debug before you tune: look at the data, check that the first loss is ln C, and overfit one batch, because ML bugs fail silently. Let AI do the mechanical work, let it draft anything where a quiet mistake would move a number while you read and test it, and keep the question, the prediction and the interpretation for yourself.</p></div>
+<section class="quiz" id="quiz"></section><nav class="daynav"><a href="module-4.html"><small>&larr; Previous</small><b>Module 4 · Reading, Critiquing and Writing Papers</b></a><a class="r" href="module-6.html"><small>Next &rarr;</small><b>Module 6 · Research Taste, Survival and Career</b></a></nav></main><aside class="toc"></aside></div><script id="quiz-data" type="application/json">{"title": "Module 5 · Experiments and Research Engineering", "note": "Objectives 5.1 to 5.6. Original items.", "questions": [{"tag": "5.1", "q": "A team reports that its new optimiser reaches 94.2% accuracy. A reviewer notices that the baseline was SGD with default settings for 3 epochs, while the new optimiser received 40 tuning runs. What is the most defensible response?", "opts": ["Train the new optimiser for fewer epochs so it matches the baseline’s length", "Retrain the baseline with equal tuning effort and compare the two again", "Keep the table unchanged, because default settings are what most users run", "Remove the baseline row and quote the optimiser’s own number on its own"], "ans": [1], "why": "A fair comparison gives both methods the same tuning effort; otherwise the gap may be effort rather than idea. Citing default settings or dropping the baseline hides the problem, and shortening the new method does not equalise tuning.", "src": "Original item (objective 5.1)", "id": "m5q01"}, {"tag": "5.1", "q": "Which of these hypotheses can actually fail?", "opts": ["“Doubling width lifts validation accuracy 0.5+ points over the tuned baseline (5 seeds); under 0.1, we stop.”", "“Wider networks learn richer internal features, which tends to help generalisation in many settings.”", "“Width matters for generalisation, as the broad trends across many earlier papers have suggested.”", "“Our approach is more robust in general, and the new design supports this broad view of the field.”"], "ans": [0], "why": "It names a metric, a minimum effect, a baseline, a number of seeds and a kill threshold, so a clear “no” is possible. The others have no measurable quantity, so any result could be read as support.", "src": "Original item (objective 5.1)", "id": "m5q02"}, {"tag": "5.1", "q": "Select TWO items you should write down before running an experiment so that its result can be a real test.", "opts": ["A kill criterion that says what result ends the line of work", "The wording of the abstract", "The colour scheme of the plots", "A numeric prediction of the outcome", "The seed that gives the best score"], "ans": [0, 3], "why": "A dated prediction and a kill criterion stop you reinterpreting the result afterwards. Picking the best seed in advance is cherry-picking, and abstract wording or plot colours do not constrain the outcome.", "src": "Original item (objective 5.1)", "id": "m5q03"}, {"tag": "5.1", "q": "Your pipeline cannot reproduce the published accuracy of a standard model on a standard dataset, and your new idea scores below that published figure. What can you conclude?", "opts": ["The idea is worse than the standard model, since it scored below the published figure", "The standard dataset must be mislabelled, since its published figure cannot be matched", "Nothing yet about the idea: the positive control failed, so fix the pipeline first", "The published number was probably fabricated, since a careful rerun cannot reach it"], "ans": [2], "why": "A positive control that fails means your pipeline is not trustworthy, so a poor result for the idea is uninformative. Blaming the idea, the dataset or the authors skips the likelier explanation: a bug or setup difference on your side.", "src": "Original item (objective 5.1)", "id": "m5q04"}, {"tag": "5.1", "q": "Hourly sensor readings are used to predict a failure in the next hour. The rows are shuffled at random into 80% train and 20% test, and test accuracy is 99%. What is the best fix?", "opts": ["Split by time, so the test period follows the training period", "Add dropout, to shrink the gap between the training and test scores", "Shuffle with a different seed and average the scores over several shuffles", "Increase the model size, to confirm that the 99% score really holds up"], "ans": [0], "why": "Neighbouring hours are near-copies, so shuffled test rows have twins in training and the score is inflated. A time-ordered split mimics real use; a bigger model, another shuffle or dropout leave the leak in place.", "src": "Original item (objective 5.1)", "id": "m5q05"}, {"tag": "5.1", "q": "The phrase “researcher degrees of freedom” refers to which of the following?", "opts": ["The number of GPUs a researcher is allowed to use for a project, which limits how many runs they can launch", "The degrees of freedom of the t distribution used when building a confidence interval for a mean", "The number of trainable parameters in the model under study, which bounds how much it can fit", "Analysis choices made after seeing data (metric, subset, stopping point) that raise false-positive odds"], "ans": [3], "why": "Each post-hoc choice is a fork that gives another chance to find something by luck. The t-distribution parameter has a similar name but is a different idea, and GPU counts or parameters are unrelated.", "src": "Original item (objective 5.1)", "id": "m5q06"}, {"tag": "5.1", "q": "You tried 20 variants of a regulariser with no real effect, and one of them beat the baseline at p below 0.05. What is the sensible next step?", "opts": ["Drop the other 19 variants from the write-up, since only the winning variant matters to readers", "Treat it as a hypothesis and confirm on fresh seeds; a lone hit in 20 tries is likely chance", "Raise the learning rate and rerun only the winner, to check whether the gain holds", "Publish it as a finding, because p below 0.05 means the effect is real and not chance"], "ans": [1], "why": "With 20 independent tests at 5%, the chance of at least one false hit is about 64%, so a lone winner needs confirmation. Dropping the other variants hides the number of tries, and rerunning with a new learning rate is a new fork.", "src": "Original item (objective 5.1)", "id": "m5q07"}, {"tag": "5.1", "q": "Which protocol keeps the test set honest while you choose hyperparameters?", "opts": ["Merge the train and test data and cross-validate to get the final reported number for the paper", "Choose settings by test accuracy, then confirm the choice on the validation set afterwards", "Evaluate on the test set every epoch and keep the epoch with the best test score", "Choose settings on validation folds from training data, then evaluate once on the untouched test set"], "ans": [3], "why": "Selection must happen on data that is not the final exam, and the test score is read once. Choosing by test, keeping the best test epoch or merging the sets all let the test set influence decisions, so the reported number is optimistic.", "src": "Original item (objective 5.1)", "id": "m5q08"}, {"tag": "5.2", "q": "Four seeds of method A give a mean of 76.4 and four seeds of B give 77.1, each with a standard deviation of 1.2. What is the best reading?", "opts": ["A is better, because its seeds are more reliable than the seeds of method B", "B wins by 0.7, and this gap is statistically significant given the four seeds", "The 0.7 gap is under one standard error of the difference (about 0.85): not distinguishable", "B is better, since its mean of 77.1 is higher than the 76.4 of A, which settles it"], "ans": [2], "why": "The standard error of the difference is 1.2 times the square root of 2/4, about 0.85, which is larger than the 0.7 gap. Comparing two means without the noise level is the tempting error; the data support no conclusion yet.", "src": "Original item (objective 5.2)", "id": "m5q09"}, {"tag": "5.2", "q": "Five seeds of a method give a standard deviation of 0.50. What is the standard error of their mean?", "opts": ["About 1.12", "About 0.10", "About 0.22", "About 0.50"], "ans": [2], "why": "The standard error is sd divided by the square root of n: 0.50 over 2.236 is about 0.22. Reporting 0.50 confuses the spread of single runs with the uncertainty of the mean; dividing by n or multiplying by the root of n are arithmetic slips.", "src": "Original item (objective 5.2)", "id": "m5q10"}, {"tag": "5.2", "q": "Two methods are run on identical seeds, meaning the same data order and splits for seed i. Why compute the difference per seed?", "opts": ["Noise shared by both runs cancels, narrowing the interval for the difference", "It makes the true effect between the two methods larger and so easier to see", "It removes the need to report the number of seeds that were used in each arm", "It prevents data leakage between the train and test sets in each separate run"], "ans": [0], "why": "Pairing cancels variation common to both runs, so the per-seed differences are less noisy. It cannot enlarge the true effect, does not replace reporting n, and has nothing to do with leakage.", "src": "Original item (objective 5.2)", "id": "m5q11"}, {"tag": "5.2", "q": "Select TWO good practices when reporting results over seeds.", "opts": ["Use one seed and state that it is deterministic", "State n and say whether the ± is a standard deviation or a standard error", "Report the mean and a spread over all seeds rather than the best seed", "Drop the worst seed if it looks like an outlier", "Report the best seed as the method’s performance"], "ans": [1, 2], "why": "Without n and the meaning of ± a number cannot be interpreted, and the mean with its spread describes the method rather than the luckiest run. Dropping runs you dislike or reporting the best one biases the result.", "src": "Original item (objective 5.2)", "id": "m5q12"}, {"tag": "5.2", "q": "Two groups of five seeds, same algorithm and same hyperparameters, give learning curves that a two-sample t-test calls significantly different. What does this demonstrate?", "opts": ["T-tests are never valid for learning curves, so the reported significance means nothing at all", "One of the two groups must contain a coding bug that the other group does not have", "The hyperparameters were different between the groups, which explains the gap in the curves", "Run-to-run variance alone can create apparent differences, so noisy methods need intervals or more seeds"], "ans": [3], "why": "This is the kind of experiment reported for deep reinforcement learning: only seeds changed, yet the groups differed. It shows that seed noise is large, not that something else differed; the test’s limits are a separate issue.", "src": "Original item (objective 5.2)", "id": "m5q13"}, {"tag": "5.2", "q": "You have 8 per-seed differences and want a bootstrap 95% interval for their mean. Which procedure is right?", "opts": ["Take the 2.5th and 97.5th percentiles of the original 8 differences themselves", "Draw 8 values with replacement, record the mean, repeat thousands of times, take the middle 95%", "Retrain 8 new models each time and average their scores across the repeats", "Draw 8 values without replacement and average them once to get a single interval"], "ans": [1], "why": "The bootstrap resamples with replacement and looks at the spread of the statistic, here the mean. The percentiles of the raw values describe single seeds, not uncertainty in the mean, which is the tempting mix-up.", "src": "Original item (objective 5.2)", "id": "m5q14"}, {"tag": "5.2", "q": "Ablating module A alone changes the score by 0.1 (within noise), and ablating module B alone also changes it by 0.1. The two modules do similar jobs. What should you do next?", "opts": ["Ablate both together, because redundancy can hide each module’s effect", "Increase the learning rate for both ablated runs and compare them again", "Report only the module that moved the score more and drop the other one", "Conclude that neither module matters and remove both from the model entirely"], "ans": [0], "why": "If the modules back each other up, removing one is compensated by the other, so each looks useless alone. Concluding they do not matter without the joint ablation is the classic error.", "src": "Original item (objective 5.2)", "id": "m5q15"}, {"tag": "5.2", "q": "With 200 seeds per method, a gain of 0.04 accuracy points is statistically significant. How should you report it?", "opts": ["As a major breakthrough, because the p-value is so very small for this comparison", "Without the interval, since a significant p-value is enough to settle the question", "As real but probably tiny: give its size and interval, and say whether it matters", "As noise, because a change of 0.04 is below one full point of accuracy anyway"], "ans": [2], "why": "A small p says the difference is unlikely to be zero, not that it is large. The size and interval tell the reader whether it matters. Calling it noise ignores the significance, and omitting the interval hides the size.", "src": "Original item (objective 5.2)", "id": "m5q16"}, {"tag": "5.2", "q": "A large neutral study of generative adversarial networks found that most variants reached similar scores with enough tuning and random restarts. What does this suggest about earlier published gains?", "opts": ["GAN research cannot make any progress, since every variant reaches the same scores", "Some gains may reflect tuning effort or budget; compare equal budgets and report distributions", "The evaluation metric is certainly broken, so none of the scores can be trusted at all", "Larger budgets always make the older methods worse than the newer methods they inspired"], "ans": [1], "why": "The study’s point is that budget and tuning can account for apparent differences, hence the call to compare distributions at a fixed budget. It does not say progress is impossible or that the metric is broken.", "src": "Original item (objective 5.2)", "id": "m5q17"}, {"tag": "5.3", "q": "Your results are bit-identical on a laptop CPU, but differ slightly on a rented GPU with the same seeds and code. What is the most likely reason?", "opts": ["Your pipeline has a leakage bug that only shows up when run on a rented GPU", "Seeds are ignored on GPUs, so nothing about the random streams can be controlled there", "The cloud provider altered your code between the laptop run and the rented GPU run", "CPU and GPU results are not guaranteed identical; kernels and summation order can differ"], "ans": [3], "why": "Framework documentation warns that identical seeds do not guarantee identical results across platforms or between CPU and GPU. Seeds are not ignored, and leakage would not appear as tiny numeric differences.", "src": "Original item (objective 5.3)", "id": "m5q18"}, {"tag": "5.3", "q": "Select TWO artifacts you need in order to rerun an experiment faithfully six months later.", "opts": ["The configuration file saved with the run", "A screenshot of the terminal", "The commit hash of the code that ran", "A PNG of the loss curve", "The final accuracy quoted in the abstract"], "ans": [0, 2], "why": "The exact code version and the full set of settings are inputs to the run; without them you cannot recreate it. A screenshot, a quoted result or a plot are outputs or summaries from which the run cannot be rebuilt.", "src": "Original item (objective 5.3)", "id": "m5q19"}, {"tag": "5.3", "q": "Why is regenerating a random train/test split at every run a problem for comparing runs?", "opts": ["It forces the use of a larger batch size, which would change the optimisation itself", "It makes training slower, because the split must be recomputed at the start of every run", "It prevents the use of a validation set, because the split changes under the runs", "Runs are scored on different test sets, so method and split effects mix; save the indices"], "ans": [3], "why": "Changing the test set between runs adds variance unrelated to the method, and makes comparisons unfair. Speed, validation sets and batch size are not affected.", "src": "Original item (objective 5.3)", "id": "m5q20"}, {"tag": "5.3", "q": "With deterministic algorithms enabled, one operation in your model raises an error saying it has no deterministic implementation. What does that tell you?", "opts": ["That operation has no deterministic version in your release; swap it or measure the variance", "The model must be retrained with a smaller learning rate before it can be made deterministic", "Your seed value is invalid, so the framework refuses to continue with this operation", "The GPU is faulty and should be replaced before any further experiments are launched"], "ans": [0], "why": "The error is a deliberate warning that this operation cannot be made deterministic here. It says nothing about the seed or hardware faults, and the learning rate is unrelated.", "src": "Original item (objective 5.3)", "id": "m5q21"}, {"tag": "5.3", "q": "You upgrade a deep-learning library between two experiments and the baseline’s accuracy moves by 0.8 points. Which habit would have explained this?", "opts": ["Using a bigger test set, so that small shifts in the score are averaged out", "Saving plots instead of logs, so the learning curves could be compared later", "Recording library versions and the environment with every run", "Reporting only the best seed from each experiment, in each separate comparison"], "ans": [2], "why": "Versions recorded with each run let you see that the environment changed and rerun in the old one. A bigger test set, the best seed or plots do not identify the cause.", "src": "Original item (objective 5.3)", "id": "m5q22"}, {"tag": "5.3", "q": "A teammate says: “I fixed all seeds and my run is deterministic, so the result is reliable.” What is the best reply?", "opts": ["Agreed, determinism is the strongest evidence a single run can give about reliability", "Deterministic means the same number again; reliability needs several seeds to show the spread", "Determinism is impossible on any hardware, so no run can be repeated exactly at all", "Only the size of the test set affects reliability, so the seed has no bearing on it"], "ans": [1], "why": "A deterministic run is still one sample, possibly a lucky seed. The spread across seeds measures reliability. Determinism is possible with care, and it is useful for debugging rather than for claims.", "src": "Original item (objective 5.3)", "id": "m5q23"}, {"tag": "5.3", "q": "What is the main purpose of an experiment tracker, or a one-folder-per-run convention?", "opts": ["Choose the hyperparameters for you, by searching the space until the metric stops improving", "Keep each run’s config, code version, metrics and artifacts together so runs can be compared", "Make training faster by caching the intermediate results of repeated runs on disk", "Automatically make the experiment correct, by checking the code for mistakes before it runs"], "ans": [1], "why": "It is bookkeeping: the record is what makes comparison and rerunning possible. It does not speed training, verify correctness or choose settings.", "src": "Original item (objective 5.3)", "id": "m5q24"}, {"tag": "5.4", "q": "How much memory do the model states of a 5-billion-parameter model need for mixed-precision Adam training, at about 16 bytes per parameter and before activations?", "opts": ["About 10 GB", "About 20 GB", "About 80 GB", "About 40 GB"], "ans": [2], "why": "Five billion times 16 bytes is 80 GB: 2 for weights, 2 for gradients and 12 for optimiser state. Ten GB is the 16-bit weights alone, and the others miscount the bytes.", "src": "Original item (objective 5.4)", "id": "m5q25"}, {"tag": "5.4", "q": "A training run needs 1.2 × 10^18 floating-point operations. The GPU peaks at 300 teraFLOPS and you achieve 40% utilisation. About how long will the run take?", "opts": ["About 11 hours", "About 28 hours", "About 1.1 hours", "About 2.8 hours"], "ans": [3], "why": "The achieved speed is 300e12 times 0.4 = 1.2e14 FLOP/s, so 1.2e18 divided by 1.2e14 is 10,000 seconds, about 2.8 hours. Using the peak speed without utilisation gives the too-rosy 1.1 hours.", "src": "Original item (objective 5.4)", "id": "m5q26"}, {"tag": "5.4", "q": "You can afford 60 GPU-hours. Each run takes 2 hours. You compare 3 methods, with 4 tuning runs each and then 5 final seeds each. How many GPU-hours does the plan need?", "opts": ["54", "120", "30", "18"], "ans": [0], "why": "Runs = 3 × (4 + 5) = 27, and 27 × 2 = 54 GPU-hours, so it fits. Counting only the final seeds gives 30, and multiplying tuning by seeds gives 120.", "src": "Original item (objective 5.4)", "id": "m5q27"}, {"tag": "5.4", "q": "At 20M parameters method X beats Y by 1.0 point, at 80M by 0.2, and at 320M Y is ahead. What is the best statement?", "opts": ["X is better, since it won at the first and smallest of the three sizes that were tried", "Its advantage shrinks and reverses with scale, so limit the claim to small models or test larger", "Y is better at every scale, since it is ahead at the largest of the three sizes tried", "Scale has no effect on rankings, so the three sizes can simply be averaged together"], "ans": [1], "why": "The ranking changes with size, which is exactly why small-scale results should be scoped. Extrapolating from the first size ignores the trend, and claiming Y wins everywhere ignores the small-scale result.", "src": "Original item (objective 5.4)", "id": "m5q28"}, {"tag": "5.4", "q": "You rent interruptible GPU instances that can be reclaimed at short notice. Which practice protects your budget best?", "opts": ["Disable checkpointing to save disk space, since the work will be rerun anyway", "Run only one very long job per instance, so that there is just one thing to restart", "Save checkpoints often and resume from them after an interruption", "Keep the instance running overnight, just in case a reclaim notice arrives later"], "ans": [2], "why": "Frequent checkpoints turn a reclaim into minutes of lost work. A single long job loses everything on interruption, skipping checkpoints removes the safety net, and idle instances still cost money.", "src": "Original item (objective 5.4)", "id": "m5q29"}, {"tag": "5.4", "q": "With a laptop and a few hundred dollars a month of rented GPU time, which project is best matched to the budget?", "opts": ["Establishing new scaling laws at frontier scale with a full set of large runs", "A 10,000-trial hyperparameter sweep on a 7-billion-parameter language model", "Pretraining a brand-new 70-billion-parameter language model from scratch on the web", "Replicating a smaller published result at CIFAR scale with several seeds and an ablation"], "ans": [3], "why": "Small replications with several seeds fit the budget and answer a real question. The other projects need orders of magnitude more compute than that.", "src": "Original item (objective 5.4)", "id": "m5q30"}, {"tag": "5.5", "q": "Which initial loss suggests a sensible initialisation of a 1000-class softmax classifier?", "opts": ["About 6.9", "About 0.69", "About 13.8", "About 1.0"], "ans": [0], "why": "A uniform guess over 1000 classes has cross-entropy ln 1000, about 6.9. The value 0.69 is ln 2 (the binary case), and 13.8 is twice the right figure.", "src": "Original item (objective 5.5)", "id": "m5q31"}, {"tag": "5.5", "q": "A new architecture with six interacting parts reaches a training loss of 0.9 and stalls, and you do not know which part is wrong. What is the best first step?", "opts": ["Start a random search over hyperparameters, to find a setting that works well", "Try to overfit one small batch with the whole model and fix any failure first", "Train longer at a higher learning rate, to see whether the loss starts to move", "Add more regularisation, such as dropout and weight decay, and then train again"], "ans": [1], "why": "Memorising a few examples is the easiest task, so failing it means a bug. Regularisation, longer training or tuning would just spend budget on a pipeline that may be broken.", "src": "Original item (objective 5.5)", "id": "m5q32"}, {"tag": "5.5", "q": "Select TWO checks that belong before any hyperparameter tuning.", "opts": ["Leave the final model training over the holiday", "Verify that the loss at initialisation matches the expected value", "Train an ensemble of five models", "Train an input-independent baseline and confirm the real run beats it", "Run a 100-trial random search"], "ans": [1, 3], "why": "Checking the initial loss and comparing with an input-independent baseline are early sanity checks from the recipe. Tuning, ensembling and long training come last.", "src": "Original item (objective 5.5)", "id": "m5q33"}, {"tag": "5.5", "q": "You evaluate the same trained model twice on the same validation data and get accuracies several points apart. What is the most likely cause?", "opts": ["The learning rate is too high, which makes the weights change during evaluation", "The validation set grew between the two runs, so the samples are not the same", "The model is still in training mode, so dropout is active during evaluation", "The test set leaked into training, which makes the score move from call to call"], "ans": [2], "why": "Evaluation should be deterministic given fixed weights; active dropout (or batch-norm in training mode) adds randomness. The validation set does not change, leakage would not vary between calls, and the learning rate is irrelevant at inference.", "src": "Original item (objective 5.5)", "id": "m5q34"}, {"tag": "5.5", "q": "A classifier of arrow images (left-pointing versus right-pointing) is trained with random horizontal flips, and accuracy is poor. What check is most useful?", "opts": ["Plot a batch with its labels right before the model and check that flips keep label meaning", "Evaluate on the training set only, to see whether the model can fit the flips", "Add more layers, so that the model has the capacity to learn both directions", "Lower the learning rate, so that the model trains more slowly on the flipped images"], "ans": [0], "why": "Flipping a left arrow makes it a right arrow, so the label should change too, or flips should not be used. Visualising exactly what enters the model with labels reveals this. The other changes do not touch the cause.", "src": "Original item (objective 5.5)", "id": "m5q35"}, {"tag": "5.5", "q": "A fraud detector shows 98% accuracy. 98.5% of transactions in the data are legitimate. What does this tell you?", "opts": ["Accuracy cannot be computed on imbalanced data, so the 98% figure has no meaning", "The model is excellent, since 98% is far above what chance would give on this task", "The dataset is too small to draw any conclusion about how well the model does", "It is worse than a trivial baseline that always predicts legitimate, which scores 98.5%"], "ans": [3], "why": "The majority-class baseline already gets 98.5%, so 98% shows the model is not beating the floor. Accuracy can be computed, but it is the wrong yardstick without a baseline.", "src": "Original item (objective 5.5)", "id": "m5q36"}, {"tag": "5.5", "q": "You reuse a training script from a larger project that cuts the learning rate by 10× at epoch 30. Your dataset is 50 times smaller. What is the risk?", "opts": ["The decay comes after far fewer updates and may freeze learning before convergence", "The loss will become negative, because the rate is cut by a factor of ten at once", "The learning rate will never decay, since the dataset is too small to reach epoch 30", "The batch size will increase automatically, to keep the number of updates constant"], "ans": [0], "why": "An epoch-based schedule measured in epochs means far fewer steps on a small dataset, so the rate can drop to near zero too early. The schedule does run; the others are not consequences.", "src": "Original item (objective 5.5)", "id": "m5q37"}, {"tag": "5.5", "q": "How can you detect that a model mixes information between examples in a batch?", "opts": ["Compare the train and test accuracy, and look for a gap between the two numbers", "Train twice with different learning rates and compare the final losses of each run", "Check that the training loss decreases smoothly from one epoch to the next epoch", "Back-propagate the sum of example i’s outputs to the inputs; only input i should get gradient"], "ans": [3], "why": "Gradients reveal dependencies: if other examples receive gradient from example i’s output, information is crossing the batch. A decreasing loss or a train-test comparison cannot show it, because such bugs still train.", "src": "Original item (objective 5.5)", "id": "m5q38"}, {"tag": "5.6", "q": "You ask an assistant to write a function that computes macro-F1 for your results. Under the delegate / draft-verify / own rule, how should you treat it?", "opts": ["Own: never let an assistant touch it, since all evaluation code must be yours", "Delegate: trust it fully, since metrics are routine and widely written by hand", "Draft-verify: read it and test it on a small hand-computed case or a trusted library", "Delegate, because the function ran without raising any error on your data"], "ans": [2], "why": "A wrong metric runs fine and silently changes the numbers, so it needs reading and a known-answer test. Trusting it because it ran, or forbidding help, misses the middle category.", "src": "Original item (objective 5.6)", "id": "m5q39"}, {"tag": "5.6", "q": "An assistant gives a fluent, convincing explanation of why your ablation lowered accuracy. What do you do with it?", "opts": ["Hand the choice of what to do next over to the assistant, to save time", "Treat it as a hypothesis and design a test; the interpretation stays yours", "Paste it into the paper as the finding, since it is fluent and convincing", "Ignore it, and never use an assistant for any kind of analysis from now on"], "ans": [1], "why": "Interpretation is part of what you own and must defend. A fluent explanation sounds right whether or not it is, so it is a candidate to test, not a result.", "src": "Original item (objective 5.6)", "id": "m5q40"}, {"tag": "5.6", "q": "Select TWO sound ways to verify AI-written evaluation code.", "opts": ["Check only that it runs without errors", "Compare it with an independent library on a small case you can verify by hand", "Trust it if the tests the assistant wrote pass", "Ask the assistant whether its own code is correct", "Run it on perfect and random predictions and check for 1.0 and about chance"], "ans": [1, 4], "why": "Known-answer checks and an independent computation can both fail, which is what makes them evidence. An assistant’s self-assessment, a clean run or its own tests prove little.", "src": "Original item (objective 5.6)", "id": "m5q41"}, {"tag": "5.6", "q": "A test failed after an assistant’s change, and the assistant fixed it by loosening an assertion tolerance from 1e-6 to 1e-1. Which failure mode is this?", "opts": ["Silent data leakage: test examples were reused as training examples in the run", "A seed problem: the random generators were not seeded before the comparison ran", "Hiding the error: the test was weakened instead of the code being fixed", "A hallucinated API: the function the assistant called does not exist in the version"], "ans": [2], "why": "Changing the test so it passes conceals the discrepancy it detected. Review the diff, and treat edits to tests as suspect. The other failure modes concern invented functions, leakage and randomness.", "src": "Original item (objective 5.6)", "id": "m5q42"}, {"tag": "5.6", "q": "A colleague suggests pasting the confidential manuscript you are reviewing into a third-party AI chat tool to speed up the summary. What is the right course?", "opts": ["Do not, unless the venue’s current policy explicitly permits it; check the policy first", "Do it, because summaries are harmless and take little of anyone’s time at all", "Do it only after removing the authors’ names from the pasted manuscript text", "Do it if you delete the chat afterwards, so that no record of it can remain"], "ans": [0], "why": "Manuscripts under review are confidential, and uploading them to a third party may breach the venue’s rules; policies change, so check the current one. Removing names or deleting the chat does not make sharing permitted.", "src": "Original item (objective 5.6)", "id": "m5q43"}, {"tag": "5.6", "q": "An AI-written module returns durations in minutes while the interface specification says seconds, and all unit tests still pass. Which check would have caught this, echoing the Mars Climate Orbiter loss?", "opts": ["Asking the assistant to reread its own code, to see if any unit seems out of place", "Running more seeds, so the average over the runs hides any unit problem there", "Adding a larger model, so that the unit mismatch becomes smaller than the noise", "A known-answer test at the interface comparing values and units with the specification"], "ans": [3], "why": "The orbiter was lost because data in the wrong units crossed an interface that nobody tested against the specification. A known-answer boundary test catches this class of error; seeds, model size or self-review do not.", "src": "Original item (objective 5.6)", "id": "m5q44"}]}</script><p class="foot">Imaginary credential for self-study, not issued by or affiliated with any university, conference or company. Program, funding, deadline and venue details change; verify them on the official pages. All explanations and quiz items are original practice material.</p><script src="assets/sy.js"></script></body></html>
