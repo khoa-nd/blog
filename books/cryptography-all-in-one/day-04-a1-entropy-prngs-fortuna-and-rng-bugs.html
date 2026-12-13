@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 04 &middot; Taming Chaos: Entropy Pools, Fortuna &amp; Catastrophic RNG Flaws</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html {
+      scroll-behavior: smooth;
+      font-size: 120%;
+    }
+    .cryptex-root {
+      background:
+        radial-gradient(ellipse at 85% 6%, rgba(16, 185, 129, 0.08), transparent 44%),
+        radial-gradient(ellipse at 12% 45%, rgba(192, 132, 252, 0.07), transparent 44%),
+        #06090f;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .cryptex-stage {
+      background: #0b1220;
+      color: #e2e8f0;
+      border: 1.5px solid #1e293b;
+      border-radius: 16px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+    }
+    .cryptex-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+      color: #e2e8f0;
+      background: #090e1a;
+    }
+    .cryptex-table th, .cryptex-table td {
+      border: 1.5px solid #283548;
+      padding: 10px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .cryptex-table th {
+      text-align: center;
+      font-weight: 700;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    .cryptex-table th span {
+      display: block;
+      font-weight: 400;
+      font-style: italic;
+      color: #94a3b8;
+      font-size: 0.76rem;
+      margin-top: 2px;
+    }
+    .toc-link {
+      display: block;
+      padding: 5px 0 5px 12px;
+      border-left: 2px solid transparent;
+      color: #94a3b8;
+      font-size: 0.82rem;
+      text-decoration: none;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .toc-link:hover, .toc-link.active {
+      color: #34d399;
+      border-left-color: #34d399;
+      font-weight: 600;
+    }
+    .cryptex-btn {
+      transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .cryptex-btn:hover {
+      transform: translateY(-1px);
+    }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #06090f;
+    --content: #090e1a;
+    --card: #0c1322;
+    --sidebar: #090e1a;
+    --border: #1e293b;
+    --card-border: #1e293b;
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --placeholder: #64748b;
+    --code-foreground: #34d399;
+    --primary: #10b981;
+    --primary-foreground: #022c22;
+    --secondary: #052e1c;
+    --secondary-foreground: #6ee7b7;
+    --accent: #2b1905;
+    --link: #34d399;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #f87171;
+    --chart-1: #34d399;
+    --chart-2: #fbbf24;
+    --chart-3: #c084fc;
+    --chart-4: #60a5fa;
+    --chart-5: #f87171;
+    --chart-6: #2dd4bf;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #06090f;
+    color: #e2e8f0;
+  }
+  .pub-nav-bar {
+    background: #090e1a;
+    border-bottom: 1px solid #1e293b;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #34d399;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    color: #fbbf24;
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: #052e1c;
+    border: 1px solid #10b981;
+    color: #6ee7b7 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="cryptex-root antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../cryptography-all-in-one.html">&larr; Codex Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-04-a1-entropy-prngs-fortuna-and-rng-bugs.py" target="_blank" rel="noopener">Hacker Lab (.py)</a></div><div class="pub-nav-pills"><a href="day-03-a1-shannon-perfect-secrecy-and-otp.html">&larr; Day 03</a> &middot; <span style="font-weight:700;color:#fbbf24;">DAY 04 / 56 &middot; SC Ch.2 · PC Ch.10 · CS255 L2</span></div></div></nav>
+
+
+  <!-- TOP OBSIDIAN TELEMETRY HEADER -->
+  <header class="sticky top-0 z-20 bg-[#06090f]/95 backdrop-blur border-b border-slate-800 px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-mono font-bold text-slate-950 bg-emerald-400">&#9670;</span>
+        <span class="font-bold text-sm tracking-tight text-slate-100">Cryptography - All-in-one &middot; Day 04 / 56</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/70">Arc I &middot; Common Foundations</span>
+        <span class="px-2.5 py-1 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">~60m Study</span>
+        <span class="hidden md:inline text-slate-400">SC Ch.2 &middot; PC Ch.10 &middot; CS255 L2</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING GRIMOIRE -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER READING COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- SECTION 0: MYTH & THREAT HOOK (10 MIN)                    -->
+      <!-- ========================================================= -->
+      <section id="myth-hook" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-mono text-amber-300/90">ARC I: THE OBSIDIAN PACT &amp; THREAT MODELS &rsaquo; SC Ch.2 &middot; PC Ch.10 &middot; CS255 L2</div>
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-white leading-tight">
+          Taming Chaos: Entropy Pools, Fortuna &amp; Catastrophic RNG Flaws
+        </h1>
+        <p class="text-base text-slate-300 leading-relaxed">
+          In 2006, a well-meaning Debian maintainer silenced a Valgrind memory warning in OpenSSL by commenting out two lines that mixed uninitialized heap buffers into the entropy pool. For <strong class="text-white">two full years</strong>, every SSH and TLS key generated across Debian and Ubuntu derived its sole randomness from the 15-bit process ID&mdash;shrinking a <code class="font-mono text-xs text-amber-300">2^256</code> fortress to <strong class="text-rose-300">32,768 precomputable keys</strong>. Years later, the NIST-standardized <code class="font-mono text-xs text-rose-300">Dual_EC_DRBG</code> revealed an even darker threat: a mathematical kleptographic backdoor hidden directly inside a generator&rsquo;s elliptic curve constants.
+          <strong class="text-white">How do strictly deterministic silicon machines harvest true unpredictability, expand it safely at gigabits per second, and heal themselves even after total state compromise?</strong>
+        </p>
+
+        <!-- 1-Hour Cognitive Pacing Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-amber-300 font-bold">10m</span> Entropy Apocalypse</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-emerald-300 font-bold">25m</span> Fortuna &amp; Failures</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-purple-300 font-bold">10m</span> Cryptex Simulators</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-sky-300 font-bold">15m</span> Python Lab &amp; Seals</div>
+        </div>
+
+        <!-- Arcane Threat Admonition -->
+        <div class="rounded-xl border border-amber-600/60 bg-[#0c1322] p-4 text-sm leading-relaxed flex gap-3 shadow-lg shadow-black/30">
+          <div class="shrink-0 w-1 rounded-full bg-amber-400"></div>
+          <div class="space-y-1">
+            <div class="font-mono font-bold text-xs uppercase tracking-wider text-amber-300">First Law of Cryptographic Randomness &middot; SC Ch.2 &amp; PC Ch.10</div>
+            <p class="text-slate-300 m-0">
+              Randomness is never a property of a static bitstring (<code class="font-mono text-xs px-1.5 py-0.5 rounded bg-[#070b14] text-sky-300 border border-slate-700">11010110</code> and <code class="font-mono text-xs px-1.5 py-0.5 rounded bg-[#070b14] text-sky-300 border border-slate-700">00000000</code> have equal chance <code class="font-mono text-xs">1/256</code>)&mdash;it is a property of the <strong class="text-white">generating distribution</strong>. Cryptographers measure worst-case unpredictability via <strong class="text-emerald-300">Min-Entropy</strong>
+              <code class="font-mono text-xs px-1.5 py-0.5 rounded bg-[#070b14] text-emerald-300 border border-slate-700">H_&infin;(X) = &minus;log&#8322; max Pr[X = x]</code>,
+              and require every CSPRNG to enforce both <strong class="text-amber-300">backtracking resistance</strong> (past outputs stay hidden after state theft) and <strong class="text-purple-300">prediction resistance</strong> (future outputs recover via fresh entropy).
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: ENTROPY, LINEARITY & STATISTICAL ILLUSIONS     -->
+      <!-- ========================================================= -->
+      <section id="entropy-and-linearity" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight text-white">1. Entropy, Min-Entropy &amp; Why Statistical Tests Lie</h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          From Day 03&rsquo;s One-Time Pad, we know secrecy collapses the instant key bits become predictable. In silicon, randomness arrives through a <strong class="text-white">two-stage alchemy</strong> (SC Ch. 2, Fig. 2-1): an analog <strong class="text-sky-300">RNG</strong> slowly harvests messy physical chaos (thermal noise in Intel&rsquo;s 800 MHz dual-differential jamb latch, interrupt jitter, disk seek latency, or quantum photon polarization), and a deterministic <strong class="text-emerald-300">CSPRNG / DRBG</strong> distills and expands that short seed into an unbounded stream of cryptographically indistinguishable bits via three operations: <code class="font-mono text-xs text-amber-300">init()</code>, <code class="font-mono text-xs text-emerald-300">refresh(R)</code>, and <code class="font-mono text-xs text-sky-300">next(N)</code>.
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-sm">
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs font-bold uppercase tracking-wider text-emerald-300">I &middot; Shannon vs. Min-Entropy</div>
+            <div class="font-mono text-xs text-amber-200 bg-[#070b14] border border-slate-800 rounded-lg px-2.5 py-1.5">
+              H(X) = &minus;&Sigma; p_i log&#8322; p_i<br/>
+              H_&infin;(X) = &minus;log&#8322;(max p_i)
+            </div>
+            <p class="text-slate-300 text-xs leading-relaxed m-0">
+              Shannon entropy measures <em>average</em> surprise; crypto demands <strong class="text-white">min-entropy</strong>. If one fallback key occurs with probability 0.5 and 1024 others split the rest, <code class="font-mono">H(X) = 6.0</code> bits looks healthy&mdash;yet <code class="font-mono">H_&infin;(X) = 1.0</code> bit means Eve cracks half of all keys on guess #1!
+            </p>
+          </div>
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs font-bold uppercase tracking-wider text-rose-300">II &middot; MT19937 Linearity Collapse</div>
+            <div class="font-mono text-xs text-rose-200 bg-[#070b14] border border-slate-800 rounded-lg px-2.5 py-1.5">
+              S_{k+624} = S_{k+397} &oplus; A(...)
+            </div>
+            <p class="text-slate-300 text-xs leading-relaxed m-0">
+              Python&rsquo;s <code class="font-mono">random</code>, PHP&rsquo;s <code class="font-mono">mt_rand</code>, and Ruby&rsquo;s <code class="font-mono">Random</code> use Mersenne Twister (624 &times; 32-bit state). Because every transition and tempering step is purely <strong class="text-white">linear over GF(2)</strong> (XOR/shift only, no bit-to-bit AND), observing 624 outputs clones the entire state forever.
+            </p>
+          </div>
+          <div class="rounded-xl border border-purple-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs font-bold uppercase tracking-wider text-purple-300">III &middot; Uselessness of Stat Tests</div>
+            <div class="font-mono text-xs text-purple-200 bg-[#070b14] border border-slate-800 rounded-lg px-2.5 py-1.5">
+              AES(K = 0x00..00, C++) &rarr; PASSES!
+            </div>
+            <p class="text-slate-300 text-xs leading-relaxed m-0">
+              NIST SP 800-22, Diehard, and TestU01 only detect gross statistical bias (bit balance, runs). Encrypting a counter with the <strong class="text-white">all-zero key</strong> passes every statistical suite on Earth with 0 bits of cryptographic security. Never certify a CSPRNG by p-values alone.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: FORTUNA ARCHITECTURE & 32-POOL ZOOM (25m)      -->
+      <!-- ========================================================= -->
+      <section id="fortuna-architecture" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight text-white">2. Fortuna Architecture: Killing Fragile Entropy Estimators</h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Earlier designs like Yarrow (macOS/iOS) and Linux&rsquo;s legacy <code class="font-mono text-xs text-rose-300">/dev/random</code> tried to <em>estimate</em> how many bits of entropy each mouse click or disk interrupt carried&mdash;and blocked applications whenever the estimate dipped. Ferguson &amp; Schneier (PC Ch. 10) realized that <strong class="text-white">entropy estimators are impossible to write reliably and trivially fooled by attackers</strong>. Their replacement, <strong class="text-amber-300">Fortuna</strong>, eliminates entropy estimation altogether by splitting the CSPRNG into three clean modules: a 32-pool <strong class="text-amber-300">Accumulator</strong>, a self-rekeying AES-CTR <strong class="text-emerald-300">Generator</strong>, and an atomic <strong class="text-sky-300">Seed File</strong>.
+        </p>
+
+        <!-- OBSIDIAN ARCHITECTURAL DIAGRAM WITH ZOOMED 32-POOL ACCUMULATOR -->
+        <div class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <span class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold">Fortuna CSPRNG Pipeline &amp; 32-Pool Accumulator Internals (PC Ch. 10)</span>
+            <span class="font-mono text-xs text-slate-400">Zero Entropy Estimator &middot; 64&times; Ideal Bound</span>
+          </div>
+          <svg viewBox="0 0 760 455" class="w-full h-auto min-w-[640px]" role="img" aria-label="Fortuna CSPRNG pipeline diagram zooming into the 32-pool exponential reseed accumulator">
+            <defs>
+              <marker id="arr-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa" />
+              </marker>
+              <marker id="arr-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+              </marker>
+              <marker id="arr-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+              </marker>
+            </defs>
+
+            <!-- TOP-LEVEL SYSTEM FLOW -->
+            <!-- 1. Entropy Sources -->
+            <rect x="16" y="24" width="144" height="80" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="88" y="48" text-anchor="middle" fill="#93c5fd" font-size="13" font-family="monospace" font-weight="700">Chaos Sources</text>
+            <text x="88" y="68" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="sans-serif">IRQ / Disk / RDRAND</text>
+            <text x="88" y="88" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="monospace">s &isin; [0..255]</text>
+
+            <line x1="160" y1="64" x2="196" y2="64" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky)"/>
+
+            <!-- 2. FOCAL MODULE: 32-Pool Accumulator (ARCANE GOLD) -->
+            <rect x="200" y="18" width="186" height="92" rx="11" fill="#2b1905" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="7,4"/>
+            <text x="293" y="43" text-anchor="middle" fill="#fde68a" font-size="14" font-family="monospace" font-weight="700">Accumulator</text>
+            <text x="293" y="65" text-anchor="middle" fill="#fbbf24" font-size="12" font-family="monospace">32 Pools P&#8320; &hellip; P&#8323;&#8321;</text>
+            <text x="293" y="86" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="sans-serif">Reseed when 2&#8305; | r</text>
+            <text x="293" y="102" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="monospace">|P&#8320;| &ge; 64B &amp; &Delta;t &ge; 100ms</text>
+
+            <line x1="386" y1="64" x2="424" y2="64" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-gold)"/>
+            <text x="405" y="54" text-anchor="middle" fill="#fbbf24" font-size="12" font-family="monospace">s</text>
+
+            <!-- 3. Generator (AES-256-CTR + Rekey) -->
+            <rect x="428" y="20" width="174" height="88" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75"/>
+            <text x="515" y="43" text-anchor="middle" fill="#6ee7b7" font-size="13" font-family="monospace" font-weight="700">Generator G=(K,C)</text>
+            <text x="515" y="63" text-anchor="middle" fill="#e2e8f0" font-size="12" font-family="monospace">K &larr; SHA_d(K || s)</text>
+            <text x="515" y="81" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="monospace">r &larr; E(K, C++) [&le;1MiB]</text>
+            <text x="515" y="99" text-anchor="middle" fill="#34d399" font-size="12" font-family="monospace">Rekey: K &larr; GenBlk(2)</text>
+
+            <line x1="602" y1="64" x2="634" y2="64" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)"/>
+
+            <!-- 4. Output + Seed File -->
+            <rect x="638" y="20" width="106" height="40" rx="8" fill="#240b3b" stroke="#c084fc" stroke-width="1.5"/>
+            <text x="691" y="45" text-anchor="middle" fill="#e9d5ff" font-size="12" font-family="monospace" font-weight="700">Keystream r</text>
+
+            <rect x="638" y="70" width="106" height="40" rx="8" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="691" y="95" text-anchor="middle" fill="#bae6fd" font-size="12" font-family="monospace">Seed File 64B</text>
+            <line x1="602" y1="90" x2="634" y2="90" stroke="#60a5fa" stroke-width="1.6" stroke-dasharray="4,3" marker-end="url(#arr-sky)"/>
+
+            <!-- DIVERGING ORACLE AZURE PROJECTION BEAM -->
+            <polygon points="200,110 386,110 738,162 22,162" fill="#3b82f6" opacity="0.16"/>
+            <line x1="200" y1="110" x2="22" y2="162" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="6,4"/>
+            <line x1="386" y1="110" x2="738" y2="162" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="6,4"/>
+
+            <!-- ZOOMED-IN SUB-CIRCUIT PANEL: 32-POOL EXPONENTIAL SCHEDULE -->
+            <rect x="22" y="162" width="716" height="278" rx="14" fill="#090e1a" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="42" y="188" fill="#fde68a" font-size="14" font-family="monospace" font-weight="700">ZOOM: 32-Pool Round-Robin Ingestion &amp; Exponential Reseed Schedule</text>
+
+            <!-- Step A: Event Framing -->
+            <rect x="42" y="204" width="236" height="96" rx="9" fill="#0c1322" stroke="#475569" stroke-width="1.4"/>
+            <text x="56" y="226" fill="#60a5fa" font-size="13" font-family="monospace" font-weight="700">1. AddRandomEvent(s, i, e)</text>
+            <text x="56" y="248" fill="#e2e8f0" font-size="12" font-family="monospace">P_i &larr; P_i || s || len(e) || e</text>
+            <text x="56" y="269" fill="#94a3b8" font-size="12" font-family="sans-serif">Each source cycles i = 0..31</text>
+            <text x="56" y="287" fill="#94a3b8" font-size="12" font-family="sans-serif">1 &le; len(e) &le; 32B (hashed on fly)</text>
+
+            <line x1="278" y1="252" x2="310" y2="252" stroke="#60a5fa" stroke-width="1.8" marker-end="url(#arr-sky)"/>
+
+            <!-- Step B: Exponential Pools Bank -->
+            <rect x="314" y="204" width="404" height="148" rx="9" fill="#0c1322" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="330" y="226" fill="#fbbf24" font-size="13" font-family="monospace" font-weight="700">2. Pool Bank (Pool P_i drained iff 2&#8305; | ReseedCnt r)</text>
+
+            <!-- Pool Pills -->
+            <rect x="330" y="240" width="70" height="48" rx="7" fill="#052e1c" stroke="#34d399" stroke-width="1.5"/>
+            <text x="365" y="260" text-anchor="middle" fill="#6ee7b7" font-size="13" font-family="monospace" font-weight="700">P&#8320;</text>
+            <text x="365" y="278" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="monospace">every 1</text>
+
+            <rect x="408" y="240" width="70" height="48" rx="7" fill="#052e1c" stroke="#34d399" stroke-width="1.5"/>
+            <text x="443" y="260" text-anchor="middle" fill="#6ee7b7" font-size="13" font-family="monospace" font-weight="700">P&#8321;</text>
+            <text x="443" y="278" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="monospace">every 2</text>
+
+            <rect x="486" y="240" width="70" height="48" rx="7" fill="#2b1905" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="521" y="260" text-anchor="middle" fill="#fde68a" font-size="13" font-family="monospace" font-weight="700">P&#8322;</text>
+            <text x="521" y="278" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="monospace">every 4</text>
+
+            <rect x="564" y="240" width="70" height="48" rx="7" fill="#240b3b" stroke="#c084fc" stroke-width="1.5"/>
+            <text x="599" y="260" text-anchor="middle" fill="#e9d5ff" font-size="13" font-family="monospace" font-weight="700">P&#8323;</text>
+            <text x="599" y="278" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="monospace">every 8</text>
+
+            <rect x="642" y="240" width="64" height="48" rx="7" fill="#1e293b" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4,3"/>
+            <text x="674" y="260" text-anchor="middle" fill="#cbd5e1" font-size="13" font-family="monospace" font-weight="700">&hellip;P&#8323;&#8321;</text>
+            <text x="674" y="278" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="monospace">2&#179;&#185;</text>
+
+            <!-- Reseed binary trace -->
+            <text x="330" y="313" fill="#e2e8f0" font-size="12" font-family="monospace">r=1 &rarr; [P&#8320;]   r=2 &rarr; [P&#8320;,P&#8321;]   r=4 &rarr; [P&#8320;,P&#8321;,P&#8322;]   r=8 &rarr; [P&#8320;..P&#8323;]</text>
+            <text x="330" y="335" fill="#94a3b8" font-size="12" font-family="monospace">s &larr; SHA_d-256(P&#8320;) || SHA_d-256(P&#8321;) || &hellip;  then reset P_i &larr; &epsilon;</text>
+
+            <!-- Step C: Mathematical Self-Healing Guarantee -->
+            <rect x="42" y="314" width="236" height="108" rx="9" fill="#2f090c" stroke="#f87171" stroke-width="1.4"/>
+            <text x="56" y="336" fill="#fca5a5" font-size="13" font-family="monospace" font-weight="700">Attacker Flood Defense</text>
+            <text x="56" y="357" fill="#e2e8f0" font-size="12" font-family="sans-serif">Even if Eve floods P&#8320; with fake</text>
+            <text x="56" y="375" fill="#e2e8f0" font-size="12" font-family="sans-serif">events every 100ms, higher pools</text>
+            <text x="56" y="393" fill="#e2e8f0" font-size="12" font-family="sans-serif">silently collect 2&#8305;&times; more honest</text>
+            <text x="56" y="411" fill="#fde68a" font-size="12" font-family="sans-serif">entropy until one crosses 128 bits!</text>
+
+            <rect x="314" y="364" width="404" height="58" rx="9" fill="#052e1c" stroke="#34d399" stroke-width="1.5"/>
+            <text x="330" y="387" fill="#6ee7b7" font-size="13" font-family="monospace" font-weight="700">3. Self-Healing Recovery Theorem (PC &sect;10.5.2)</text>
+            <text x="330" y="409" fill="#e2e8f0" font-size="12" font-family="monospace">Honest rate &rho; bits/s &rArr; 128 &le; 2&#8305;&rho;t/32 &lt; 256 &rArr; 2&#8305;t &lt; 8192 / &rho;</text>
+          </svg>
+        </div>
+
+        <!-- Generator & Seed File subtle engineering invariants -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-xs font-bold uppercase tracking-wider text-emerald-300">Generator Invariants (PC &sect;10.4)</div>
+            <p class="text-slate-300 text-xs leading-relaxed m-0">
+              Why cap each call to <code class="font-mono text-amber-200">2^20</code> bytes (1 MiB)? Because AES-CTR is a permutation&mdash;it <em>never</em> repeats a 128-bit block under one key, whereas a truly uniform stream would eventually show birthday collisions around <code class="font-mono">2^64</code> blocks. Immediately overwriting <code class="font-mono text-emerald-300">K &larr; GenerateBlocks(2)</code> after every call guarantees <strong class="text-white">backtracking resistance</strong> while resetting the key before any statistical bias accumulates.
+            </p>
+          </div>
+          <div class="rounded-xl border border-sky-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-xs font-bold uppercase tracking-wider text-sky-300">Seed File &amp; VM Snapshot Peril (PC &sect;10.6)</div>
+            <p class="text-slate-300 text-xs leading-relaxed m-0">
+              Freshly booted machines lack entropy before the first reseed. Fortuna stores a 64-byte <strong class="text-white">seed file</strong> across reboots and <strong class="text-amber-300">atomically overwrites it on read</strong> so the same seed is never consumed twice. Beware VM clones and disk backups: two cloned VMs starting from the same seed file share identical <code class="font-mono">(K, C)</code> and emit <strong class="text-rose-300">identical keys</strong> until reseeded!
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: CROSS-SOURCE SYNTHESIS & ROGUE'S GALLERY       -->
+      <!-- ========================================================= -->
+      <section id="synthesis-and-flaws" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight text-white">3. Cross-Source Synthesis &amp; Catastrophic RNG Flaws</h2>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="cryptex-table min-w-[600px]">
+            <thead>
+              <tr>
+                <th>Dimension<span>Core Axis</span></th>
+                <th>Serious Cryptography<span>Aumasson &middot; Ch. 2</span></th>
+                <th>Practical Cryptography<span>Ferguson &amp; Schneier &middot; Ch. 10</span></th>
+                <th>Stanford CS255<span>Lecture 2</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-mono font-bold text-amber-300">Randomness Model</td>
+                <td>Probability distributions, Shannon entropy <code class="font-mono">H(X)</code>, RNG vs. PRNG split.</td>
+                <td>Adversarial entropy harvesting: assume Eve controls most sources and floods reseeds.</td>
+                <td>Pseudorandom Generator (PRG) <code class="font-mono">G: {0,1}^s &rarr; {0,1}^n</code> replacing OTP&rsquo;s huge key.</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold text-emerald-300">Core Engine</td>
+                <td><code class="font-mono">init / refresh / next</code>; contrasts linear MT19937 against cryptographic nonlinear DRBGs.</td>
+                <td>Complete <strong class="text-white">Fortuna</strong> spec: 32 pools, <code class="font-mono">SHA_d-256</code>, AES-CTR + post-call rekeying, 100 ms throttle.</td>
+                <td>Unpredictability &hArr; computational indistinguishability from uniform <code class="font-mono">U_n</code> (Yao&rsquo;s Next-Bit Test).</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold text-sky-300">OS &amp; Hardware APIs</td>
+                <td>Linux <code class="font-mono">/dev/urandom</code> &amp; <code class="font-mono">getrandom()</code> (avoid blocking <code class="font-mono">/dev/random</code>), Windows <code class="font-mono">BCryptGenRandom</code>, Intel <code class="font-mono">RDRAND/RDSEED</code>.</td>
+                <td>Atomic seed-file updates across reboots, mutex serialization for <code class="font-mono">AddRandomEvent</code>, never share seed files.</td>
+                <td>Never roll ad-hoc PRGs or reuse PRG seeds across messages (stream cipher two-time pad collapse).</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold text-rose-300">Failure Lessons</td>
+                <td>Netscape 1996 (47-bit seed), 2012 boot shared primes, MediaWiki <code class="font-mono">mt_rand()</code>, Cryptocat <code class="font-mono">x &lt;= 250</code> bias.</td>
+                <td>Entropy estimator failure, counter reuse, state theft without rekeying, non-atomic disk writes.</td>
+                <td>Linear/predictable PRGs (LCGs, glibc <code class="font-mono">random()</code>, MT19937) trivially fail unpredictability.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 4 Real-World Catastrophic RNG Flaws -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-sm">
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs font-bold uppercase text-rose-300">1. Debian OpenSSL (CVE-2008-0166)</span>
+              <span class="font-mono text-xs px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800">15-bit Space</span>
+            </div>
+            <p class="text-slate-300 text-xs leading-relaxed m-0">
+              Commenting out <code class="font-mono">MD_Update</code> on uninitialized memory left only the 15-bit <code class="font-mono">PID</code> (1&ndash;32,767) seeding OpenSSL. Attackers precomputed all 32,768 RSA/DSA keys per architecture and compromised SSH/TLS servers in seconds.
+            </p>
+          </div>
+          <div class="rounded-xl border border-purple-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs font-bold uppercase text-purple-300">2. Dual_EC_DRBG Kleptography</span>
+              <span class="font-mono text-xs px-2 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-800">P = e &middot; Q</span>
+            </div>
+            <p class="text-slate-300 text-xs leading-relaxed m-0">
+              Standardized in NIST SP 800-90A using opaque elliptic curve points <code class="font-mono">P, Q</code>. Whoever knows secret <code class="font-mono">e</code> with <code class="font-mono">P = e&middot;Q</code> observes 30 bytes of <code class="font-mono">r_i = x(s_i&middot;Q)</code>, lifts candidate point <code class="font-mono">R</code>, and computes <code class="font-mono">e&middot;R = s_i&middot;P = s_{i+1}</code>&mdash;owning every future byte!
+            </p>
+          </div>
+          <div class="rounded-xl border border-amber-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs font-bold uppercase text-amber-300">3. Mining Your Ps &amp; Qs (2012)</span>
+              <span class="font-mono text-xs px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800">gcd(N&#8321;, N&#8322;)</span>
+            </div>
+            <p class="text-slate-300 text-xs leading-relaxed m-0">
+              Headless routers generated RSA keys on first boot before <code class="font-mono">/dev/urandom</code> collected entropy. Two devices sharing identical initial state picked the <em>same</em> prime <code class="font-mono">p</code>, then diverged for <code class="font-mono">q&#8321; &ne; q&#8322;</code>. Batch Euclidean <code class="font-mono">gcd(N&#8321;, N&#8322;) = p</code> factored thousands of live TLS/SSH keys instantly.
+            </p>
+          </div>
+          <div class="rounded-xl border border-sky-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs font-bold uppercase text-sky-300">4. Netscape, MediaWiki &amp; Cryptocat</span>
+              <span class="font-mono text-xs px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800">Bias &amp; Linear</span>
+            </div>
+            <p class="text-slate-300 text-xs leading-relaxed m-0">
+              Netscape SSL (1996) hashed guessable <code class="font-mono">(time, pid, ppid)</code> (&le;47 bits); MediaWiki used <code class="font-mono">mt_rand()</code> for password tokens; Cryptocat wrote <code class="font-mono">if (x &lt;= 250)</code> instead of <code class="font-mono">&lt; 250</code>, giving digit <code class="font-mono">0</code> an extra slot (26/251 vs 25/251) and leaking entropy on every digit!
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: INTERACTIVE CRYPTEX PLAYGROUND (10 MIN)        -->
+      <!-- ========================================================= -->
+      <section id="cryptex-playground" class="space-y-4 scroll-mt-20">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-2xl font-bold tracking-tight text-white">4. Interactive Cryptex Playground</h2>
+          <div class="flex gap-2 font-mono text-xs">
+            <button id="tab-fortuna" class="cryptex-btn px-3 py-1.5 rounded-lg border border-emerald-500 bg-emerald-950/80 text-emerald-300 font-bold">A &middot; Fortuna 32-Pool Healer</button>
+            <button id="tab-entropy" class="cryptex-btn px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0c1322] text-slate-300">B &middot; Min-Entropy &amp; Modulo Bias</button>
+          </div>
+        </div>
+
+        <!-- PANEL A: FORTUNA 32-POOL RESEED & SELF-HEALING SIMULATOR -->
+        <div id="panel-fortuna" class="cryptex-stage p-4 md:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="font-mono text-xs uppercase tracking-wider text-emerald-300 font-bold">Fortuna Accumulator &amp; Compromise Recovery Lab (Pools P&#8320;&ndash;P&#8327;)</div>
+              <p class="text-xs text-slate-400 m-0 mt-1">
+                Compromise the generator, then spam <em>Attacker Flood</em> + <em>Trigger Reseed</em> while dripping honest entropy. Watch how deeper pools silently accumulate &ge;128 honest bits and automatically heal the generator!
+              </p>
+            </div>
+            <div id="fortuna-badge" class="font-mono text-xs font-bold px-3 py-1.5 rounded-full border border-emerald-600 bg-emerald-950/80 text-emerald-300">
+              STATE: SECURE
+            </div>
+          </div>
+
+          <!-- Controls -->
+          <div class="flex flex-wrap gap-2 text-xs font-mono">
+            <button id="btn-honest" class="cryptex-btn px-3 py-1.5 rounded-lg border border-emerald-600/80 bg-emerald-950/70 text-emerald-200">+ Drip Honest Entropy (40b/pool)</button>
+            <button id="btn-flood" class="cryptex-btn px-3 py-1.5 rounded-lg border border-rose-600/80 bg-rose-950/70 text-rose-200">+ Attacker Flood P&#8320; (0 honest bits)</button>
+            <button id="btn-reseed" class="cryptex-btn px-3 py-1.5 rounded-lg border border-amber-500/80 bg-amber-950/70 text-amber-200 font-bold">&#9889; Trigger Reseed (r++)</button>
+            <button id="btn-compromise" class="cryptex-btn px-3 py-1.5 rounded-lg border border-purple-500/80 bg-purple-950/70 text-purple-200">&#9760; Steal State (K, C)</button>
+            <button id="btn-reset-f" class="cryptex-btn px-3 py-1.5 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300">Reset</button>
+          </div>
+
+          <!-- SVG Visualization -->
+          <div class="overflow-x-auto">
+            <svg id="svg-fortuna" viewBox="0 0 720 215" class="w-full h-auto min-w-[560px]"></svg>
+          </div>
+
+          <!-- Telemetry Readout -->
+          <div id="fortuna-log" class="rounded-lg border border-slate-800 bg-[#090e1a] px-3.5 py-2.5 font-mono text-xs text-slate-300 leading-relaxed"></div>
+        </div>
+
+        <!-- PANEL B: SHANNON vs MIN-ENTROPY & CRYPTOCAT MODULO BIAS -->
+        <div id="panel-entropy" class="cryptex-stage p-4 md:p-5 space-y-5 hidden">
+          <!-- Sub-widget B1: Shannon vs Min-Entropy Paradox -->
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold">B1 &middot; Shannon H(X) vs. Min-Entropy H_&infin;(X) Paradox</div>
+              <label class="font-mono text-xs text-slate-300 flex items-center gap-2">
+                Dominant Key Prob <span id="lbl-pmax" class="text-rose-300 font-bold">0.50</span>
+                <input id="rng-pmax" type="range" min="1" max="95" value="50" class="accent-amber-400 w-36" />
+              </label>
+            </div>
+            <p class="text-xs text-slate-400 m-0">
+              Suppose a broken RNG picks one hardcoded fallback key with probability <code class="font-mono text-rose-300">p_max</code>, and distributes the remaining <code class="font-mono">1 &minus; p_max</code> uniformly across <code class="font-mono">2^16 = 65,536</code> other keys. Slide <code class="font-mono">p_max</code> to watch Shannon entropy stay deceptively high while <strong class="text-white">min-entropy collapses</strong>!
+            </p>
+            <svg id="svg-entropy-bars" viewBox="0 0 720 112" class="w-full h-auto min-w-[480px]"></svg>
+          </div>
+
+          <hr class="border-slate-800" />
+
+          <!-- Sub-widget B2: Cryptocat Rejection Sampling Auditor -->
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-mono text-xs uppercase tracking-wider text-sky-300 font-bold">B2 &middot; Cryptocat Modulo-Bias Auditor (Byte 0..255 &rarr; Digit 0..9)</div>
+              <div class="flex flex-wrap gap-1.5 font-mono text-xs">
+                <button data-mode="raw" class="bias-btn cryptex-btn px-2.5 py-1 rounded border border-slate-700 bg-[#090e1a] text-slate-300">Naive x % 10</button>
+                <button data-mode="cryptocat" class="bias-btn cryptex-btn px-2.5 py-1 rounded border border-rose-600 bg-rose-950/70 text-rose-200 font-bold">Cryptocat x &le; 250</button>
+                <button data-mode="fixed" class="bias-btn cryptex-btn px-2.5 py-1 rounded border border-slate-700 bg-[#090e1a] text-slate-300">Unbiased x &lt; 250</button>
+              </div>
+            </div>
+            <svg id="svg-bias" viewBox="0 0 720 155" class="w-full h-auto min-w-[480px]"></svg>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 5: RED/BLUE PYTHON HACKER LAB & 3-SEAL CHECK (15m)-->
+      <!-- ========================================================= -->
+      <section id="hacker-lab" class="space-y-4 scroll-mt-20">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-2xl font-bold tracking-tight text-white">5. Red/Blue Python Hacker Lab</h2>
+          <div class="flex items-center gap-2 font-mono text-xs">
+            <button id="btn-copy-code" class="cryptex-btn px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0c1322] text-slate-200 hover:border-emerald-500">Copy Snippet</button>
+            <a href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-04-a1-entropy-prngs-fortuna-and-rng-bugs.py" target="_blank" rel="noopener noreferrer" class="cryptex-btn px-3 py-1.5 rounded-lg border border-emerald-600 bg-emerald-950/80 text-emerald-300 font-bold no-underline">Full Lab on GitHub &nearr;</a>
+          </div>
+        </div>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          The standalone Python 3 stdlib-only script runs four experiments in under 100 ms: (1) Shannon vs. Min-Entropy &amp; Cryptocat bias audit, (2) <strong class="text-rose-300">full MT19937 state-cloning attack</strong> predicting 5/5 future tokens from a 256-bit seeded <code class="font-mono text-xs">random.Random</code>, (3) 15-bit Debian PID cracking + boot-time <code class="font-mono text-xs">gcd(N&#8321;, N&#8322;)</code> factoring, and (4) a complete <strong class="text-emerald-300">Mini-Fortuna 32-pool CSPRNG</strong> with post-output rekeying.
+        </p>
+
+        <pre class="rounded-xl border border-slate-800 bg-[#090e1a] p-4 overflow-x-auto text-xs font-mono text-slate-200 leading-relaxed"><code id="lab-code"># Core Excerpt · MT19937 Untempering (Red) + Fortuna Reseed Loop (Blue)
+def untemper_mt19937(y: int) -> int:
+    y = _unbitshift_right_xor(y, 18)
+    y = _unbitshift_left_xor_mask(y, 15, 0xEFC60000)
+    y = _unbitshift_left_xor_mask(y, 7, 0x9D2C5680)
+    return _unbitshift_right_xor(y, 11) &amp; 0xFFFFFFFF
+
+# Clone Python's non-crypto random.Random from 624 observed 32-bit outputs:
+observed = [victim.getrandbits(32) for _ in range(624)]
+clone = random.Random()
+clone.setstate((3, tuple(untemper_mt19937(w) for w in observed) + (624,), None))
+assert clone.getrandbits(32) == victim.getrandbits(32)  # 100% predicted!
+
+# Blue-Team Fortuna Reseed Schedule (PC §10.5.5): drain P_i iff 2^i | ReseedCnt
+if len(self.pools[0]) &gt;= 64 and (now - self.last_reseed_ts) &gt;= 0.1:
+    self.reseed_cnt += 1
+    seed_buf = bytearray()
+    for i in range(32):
+        if self.reseed_cnt % (1 &lt;&lt; i) == 0:
+            seed_buf.extend(sha_d_256(bytes(self.pools[i])))
+            self.pools[i].clear()
+        else:
+            break  # Once 2^i fails to divide r, all larger powers fail too
+    self.key = sha_d_256(self.key + bytes(seed_buf))
+    self.counter += 1</code></pre>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 6: KEEPER'S 3-SEAL CHECK & BEYOND THE SEAL        -->
+      <!-- ========================================================= -->
+      <section id="keepers-check" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight text-white">6. Keeper&rsquo;s 3-Seal Reconstruct Check</h2>
+        <div class="space-y-2.5 text-sm">
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-4">
+            <summary class="cursor-pointer font-semibold text-amber-200">Seal I &middot; Why does Fortuna overwrite its AES key K with 32 fresh output bytes after EVERY request?</summary>
+            <p class="text-slate-300 text-xs leading-relaxed mt-2 mb-0">
+              To enforce <strong class="text-emerald-300">backtracking resistance (forward secrecy)</strong>. Because AES-CTR encryption of the counter is one-way without the old key, overwriting <code class="font-mono">K &larr; GenerateBlocks(2)</code> ensures an attacker who compromises RAM later cannot invert the current key to reconstruct any keys or nonces generated earlier.
+            </p>
+          </details>
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-4">
+            <summary class="cursor-pointer font-semibold text-amber-200">Seal II &middot; Why did Fortuna beat Yarrow and Linux /dev/random without estimating entropy?</summary>
+            <p class="text-slate-300 text-xs leading-relaxed mt-2 mb-0">
+              Entropy estimators are notoriously wrong and let attackers starve or fool the pool. Fortuna&rsquo;s 32-pool schedule (<code class="font-mono">P_i</code> used every <code class="font-mono">2^i</code> reseeds, throttled to &ge;100 ms) guarantees that even if an attacker floods <code class="font-mono">P_0</code> with garbage, some deeper pool <code class="font-mono">P_i</code> collects &ge;128 honest bits within <code class="font-mono">8192/&rho;</code> seconds (at most 64&times; slower than an omniscient oracle).
+            </p>
+          </details>
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-4">
+            <summary class="cursor-pointer font-semibold text-amber-200">Seal III &middot; A custom PRNG passes 100% of NIST SP 800-22 and TestU01 suites. Is it safe for TLS keys?</summary>
+            <p class="text-slate-300 text-xs leading-relaxed mt-2 mb-0">
+              <strong class="text-rose-300">No!</strong> Statistical suites only check uniform appearance, not unpredictability. Mersenne Twister MT19937&mdash;and even AES-CTR with the hardcoded all-zero key&mdash;pass statistical tests while offering zero cryptographic security. Always use the OS CSPRNG (<code class="font-mono">secrets</code>, <code class="font-mono">getrandom()</code>, <code class="font-mono">BCryptGenRandom</code>).
+            </p>
+          </details>
+        </div>
+
+        <!-- Beyond the Seal: 3-Card Curriculum Links -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-2 text-xs">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono uppercase tracking-wider text-slate-400">Reminds &middot; Day 03</div>
+            <div class="font-bold text-sm text-emerald-300">Shannon&rsquo;s One-Time Pad</div>
+            <p class="text-slate-400 m-0 leading-relaxed">OTP proved perfect secrecy demands uniform, unpredictable bits. Today we built the real-world CSPRNG forge that actually supplies them.</p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono uppercase tracking-wider text-slate-400">Bridges To &middot; Day 05</div>
+            <div class="font-bold text-sm text-amber-300">Computational Security &amp; Reductions</div>
+            <p class="text-slate-400 m-0 leading-relaxed">How do we formally prove a deterministic PRG&rsquo;s output is indistinguishable from true randomness against any polynomial-time attacker?</p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono uppercase tracking-wider text-slate-400">Bridges To &middot; Day 06</div>
+            <div class="font-bold text-sm text-purple-300">Stream Ciphers &amp; ChaCha20</div>
+            <p class="text-slate-400 m-0 leading-relaxed">Turn a short 256-bit seed + nonce into a lightning-fast keystream&mdash;and see how LFSR linearity and RC4 biases mirror today&rsquo;s RNG failures.</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- STICKY RIGHT "ON THIS SCROLL" TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-4">
+      <div class="rounded-xl border border-slate-800 bg-[#0c1322]/90 p-4 space-y-2">
+        <div class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold pb-1 border-b border-slate-800">On This Scroll</div>
+        <nav id="toc" class="space-y-0.5">
+          <a href="#myth-hook" class="toc-link active">0. The Entropy Apocalypse</a>
+          <a href="#entropy-and-linearity" class="toc-link">1. Entropy &amp; Linearity Collapse</a>
+          <a href="#fortuna-architecture" class="toc-link">2. Fortuna 32-Pool Architecture</a>
+          <a href="#synthesis-and-flaws" class="toc-link">3. Cross-Source &amp; RNG Flaws</a>
+          <a href="#cryptex-playground" class="toc-link">4. Interactive Cryptex Labs</a>
+          <a href="#hacker-lab" class="toc-link">5. Red/Blue Python Lab</a>
+          <a href="#keepers-check" class="toc-link">6. Keeper&rsquo;s 3-Seal Check</a>
+        </nav>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-[#090e1a] p-3.5 font-mono text-xs space-y-1.5 text-slate-400">
+        <div class="text-emerald-300 font-bold">Core Notation</div>
+        <div>H_&infin;(X) = &minus;log&#8322; max Pr[X=x]</div>
+        <div>K &larr; SHA_d-256(K || s)</div>
+        <div>Drain P_i &hArr; 2&#8305; | ReseedCnt</div>
+        <div>2&#8305;&middot;t &lt; 8192 / &rho;</div>
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- INTERACTIVE VANILLA JS CRYPTEX ENGINES -->
+  <script>
+    (function () {
+      // --- Tab Switcher ---
+      const tabF = document.getElementById("tab-fortuna");
+      const tabE = document.getElementById("tab-entropy");
+      const panF = document.getElementById("panel-fortuna");
+      const panE = document.getElementById("panel-entropy");
+
+      function setTab(which) {
+        const isF = which === "fortuna";
+        panF.classList.toggle("hidden", !isF);
+        panE.classList.toggle("hidden", isF);
+        tabF.className = "cryptex-btn px-3 py-1.5 rounded-lg border font-bold " + (isF
+          ? "border-emerald-500 bg-emerald-950/80 text-emerald-300"
+          : "border-slate-700 bg-[#0c1322] text-slate-300");
+        tabE.className = "cryptex-btn px-3 py-1.5 rounded-lg border font-bold " + (!isF
+          ? "border-amber-500 bg-amber-950/80 text-amber-300"
+          : "border-slate-700 bg-[#0c1322] text-slate-300");
+      }
+      tabF.addEventListener("click", () => setTab("fortuna"));
+      tabE.addEventListener("click", () => setTab("entropy"));
+
+      // --- SIMULATOR A: FORTUNA 32-POOL (SHOWING P0..P7) ---
+      const NUM_POOLS = 8;
+      let reseedCnt = 0;
+      let compromised = false;
+      let honestBits = new Array(NUM_POOLS).fill(0);
+      let fakeBits = new Array(NUM_POOLS).fill(0);
+      let lastDrained = [];
+      let lastMsg = "Initialized clean Fortuna accumulator (P0..P7 shown). Try clicking 'Steal State (K, C)', then alternate Attacker Flood + Drip Honest + Trigger Reseed!";
+
+      const svgF = document.getElementById("svg-fortuna");
+      const logF = document.getElementById("fortuna-log");
+      const badgeF = document.getElementById("fortuna-badge");
+
+      function renderFortuna() {
+        const maxVis = 192;
+        const barW = 58, gap = 24, startX = 48, baseY = 160, maxH = 112;
+        let svg = "";
+
+        // 128-bit recovery threshold dashed line
+        const threshY = baseY - (128 / maxVis) * maxH;
+        svg += `<line x1="36" y1="${threshY.toFixed(1)}" x2="704" y2="${threshY.toFixed(1)}" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="6,4"/>`;
+        svg += `<text x="702" y="${(threshY - 6).toFixed(1)}" text-anchor="end" fill="#fbbf24" font-size="12" font-family="monospace">128-bit Recovery Threshold</text>`;
+
+        for (let i = 0; i < NUM_POOLS; i++) {
+          const x = startX + i * (barW + gap);
+          const hb = Math.min(maxVis, honestBits[i]);
+          const fb = Math.min(maxVis - hb, fakeBits[i]);
+          const hHon = (hb / maxVis) * maxH;
+          const hFake = (fb / maxVis) * maxH;
+          const drained = lastDrained.includes(i);
+
+          // Pool container
+          svg += `<rect x="${x}" y="${baseY - maxH}" width="${barW}" height="${maxH}" rx="6" fill="#090e1a" stroke="${drained ? "#fbbf24" : "#334155"}" stroke-width="${drained ? 2 : 1.2}"/>`;
+          // Honest entropy bar (emerald)
+          if (hHon > 0) {
+            svg += `<rect x="${x + 2}" y="${(baseY - hHon).toFixed(1)}" width="${barW - 4}" height="${hHon.toFixed(1)}" rx="4" fill="#10b981" opacity="0.85"/>`;
+          }
+          // Attacker fake events stacked on top (crimson)
+          if (hFake > 0) {
+            svg += `<rect x="${x + 2}" y="${(baseY - hHon - hFake).toFixed(1)}" width="${barW - 4}" height="${hFake.toFixed(1)}" rx="3" fill="#f87171" opacity="0.65"/>`;
+          }
+          // Bit readout
+          svg += `<text x="${x + barW / 2}" y="${baseY - maxH - 8}" text-anchor="middle" fill="${honestBits[i] >= 128 ? "#34d399" : "#cbd5e1"}" font-size="12" font-family="monospace" font-weight="700">${honestBits[i]}b</text>`;
+          // Pool label + divisor frequency
+          svg += `<text x="${x + barW / 2}" y="${baseY + 18}" text-anchor="middle" fill="${drained ? "#fbbf24" : "#e2e8f0"}" font-size="13" font-family="monospace" font-weight="700">P${i}</text>`;
+          svg += `<text x="${x + barW / 2}" y="${baseY + 35}" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="monospace">/${1 << i}</text>`;
+        }
+
+        const binStr = reseedCnt.toString(2).padStart(8, "0");
+        svg += `<text x="48" y="210" fill="#94a3b8" font-size="12" font-family="monospace">ReseedCnt r = ${reseedCnt} (bin ${binStr}) &middot; Emerald = Honest Entropy Bits &middot; Crimson = Attacker Flood</text>`;
+        svgF.innerHTML = svg;
+
+        if (compromised) {
+          badgeF.className = "font-mono text-xs font-bold px-3 py-1.5 rounded-full border border-rose-500 bg-rose-950/90 text-rose-300";
+          badgeF.textContent = "STATE: COMPROMISED (Eve tracks K,C)";
+        } else {
+          badgeF.className = "font-mono text-xs font-bold px-3 py-1.5 rounded-full border border-emerald-600 bg-emerald-950/80 text-emerald-300";
+          badgeF.textContent = "STATE: SECURE (Unpredictable)";
+        }
+        logF.innerHTML = lastMsg;
+      }
+
+      document.getElementById("btn-honest").addEventListener("click", () => {
+        for (let i = 0; i < NUM_POOLS; i++) honestBits[i] = Math.min(256, honestBits[i] + 40);
+        lastDrained = [];
+        lastMsg = `<span class="text-emerald-300 font-bold">[Drip]</span> Round-robin honest source delivered +40 unpredictable bits into every pool P0..P7.`;
+        renderFortuna();
+      });
+
+      document.getElementById("btn-flood").addEventListener("click", () => {
+        fakeBits[0] = Math.min(160, fakeBits[0] + 64);
+        fakeBits[1] = Math.min(160, fakeBits[1] + 32);
+        lastDrained = [];
+        lastMsg = `<span class="text-rose-300 font-bold">[Flood]</span> Attacker stuffed known garbage into P0/P1 to trigger premature reseeds before P0 reaches 128 honest bits!`;
+        renderFortuna();
+      });
+
+      document.getElementById("btn-compromise").addEventListener("click", () => {
+        compromised = true;
+        lastDrained = [];
+        lastMsg = `<span class="text-purple-300 font-bold">[Compromise!]</span> Eve stole RAM state (K, C). Generator stays compromised until a reseed drains pools carrying &ge; 128 honest bits.`;
+        renderFortuna();
+      });
+
+      document.getElementById("btn-reseed").addEventListener("click", () => {
+        reseedCnt += 1;
+        const used = [];
+        let totalHonest = 0;
+        for (let i = 0; i < NUM_POOLS; i++) {
+          if (reseedCnt % (1 << i) === 0) {
+            used.push(i);
+            totalHonest += honestBits[i];
+            honestBits[i] = 0;
+            fakeBits[i] = 0;
+          } else {
+            break;
+          }
+        }
+        lastDrained = used;
+        const pList = used.map(i => "P" + i).join(", ");
+        if (compromised && totalHonest >= 128) {
+          compromised = false;
+          lastMsg = `<span class="text-emerald-300 font-bold">[SELF-HEALED on r=${reseedCnt}!]</span> Drained [${pList}] delivering <strong class="text-white">${totalHonest} honest bits (&ge;128)</strong> &rarr; Eve permanently locked out!`;
+        } else if (compromised) {
+          lastMsg = `<span class="text-rose-300 font-bold">[Reseed r=${reseedCnt} Too Weak]</span> Drained [${pList}] with only ${totalHonest} honest bits (&lt;128). Eve still tracks (K, C)&mdash;wait for deeper pools!`;
+        } else {
+          lastMsg = `<span class="text-amber-300 font-bold">[Reseed r=${reseedCnt}]</span> Drained [${pList}] (${totalHonest} honest bits mixed via SHA_d-256). State remains secure.`;
+        }
+        renderFortuna();
+      });
+
+      document.getElementById("btn-reset-f").addEventListener("click", () => {
+        reseedCnt = 0;
+        compromised = false;
+        honestBits.fill(0);
+        fakeBits.fill(0);
+        lastDrained = [];
+        lastMsg = "Reset Fortuna accumulator to fresh state.";
+        renderFortuna();
+      });
+
+      // --- SIMULATOR B1: SHANNON vs MIN-ENTROPY ---
+      const rngPmax = document.getElementById("rng-pmax");
+      const lblPmax = document.getElementById("lbl-pmax");
+      const svgEnt = document.getElementById("svg-entropy-bars");
+
+      function renderEntropyBars() {
+        const p = Number(rngPmax.value) / 100;
+        lblPmax.textContent = p.toFixed(2);
+        const N = 65536; // 2^16 fallback keys
+        const q = (1 - p) / N;
+        const hShannon = -(p * Math.log2(p)) - (1 - p) * Math.log2(q);
+        const hMin = -Math.log2(Math.max(p, q));
+        const maxBits = 16.0;
+        const barMaxW = 470;
+        const wShan = Math.max(4, (hShannon / maxBits) * barMaxW);
+        const wMin = Math.max(4, (hMin / maxBits) * barMaxW);
+
+        svgEnt.innerHTML = `
+          <text x="8" y="28" fill="#60a5fa" font-size="13" font-family="monospace" font-weight="700">Shannon H(X)</text>
+          <rect x="148" y="12" width="${barMaxW}" height="24" rx="6" fill="#090e1a" stroke="#334155" stroke-width="1.2"/>
+          <rect x="148" y="12" width="${wShan.toFixed(1)}" height="24" rx="6" fill="#3b82f6" opacity="0.85"/>
+          <text x="630" y="29" fill="#93c5fd" font-size="13" font-family="monospace" font-weight="700">${hShannon.toFixed(2)} b</text>
+
+          <text x="8" y="70" fill="#f87171" font-size="13" font-family="monospace" font-weight="700">Min H_&infin;(X)</text>
+          <rect x="148" y="54" width="${barMaxW}" height="24" rx="6" fill="#090e1a" stroke="#334155" stroke-width="1.2"/>
+          <rect x="148" y="54" width="${wMin.toFixed(1)}" height="24" rx="6" fill="${hMin < 2 ? "#f87171" : "#34d399"}" opacity="0.9"/>
+          <text x="630" y="71" fill="${hMin < 2 ? "#fca5a5" : "#6ee7b7"}" font-size="13" font-family="monospace" font-weight="700">${hMin.toFixed(2)} b</text>
+
+          <text x="8" y="102" fill="#94a3b8" font-size="12" font-family="monospace">First-guess crack probability = ${(Math.max(p, q) * 100).toFixed(1)}% &middot; True cryptographic security is bounded by H_&infin;(X)!</text>
+        `;
+      }
+      rngPmax.addEventListener("input", renderEntropyBars);
+
+      // --- SIMULATOR B2: CRYPTOCAT MODULO BIAS ---
+      const svgBias = document.getElementById("svg-bias");
+      const biasBtns = document.querySelectorAll(".bias-btn");
+      let biasMode = "cryptocat";
+
+      function renderBias() {
+        const counts = new Array(10).fill(0);
+        for (let b = 0; b < 256; b++) {
+          if (biasMode === "raw") counts[b % 10]++;
+          else if (biasMode === "cryptocat" && b <= 250) counts[b % 10]++;
+          else if (biasMode === "fixed" && b < 250) counts[b % 10]++;
+        }
+        const total = counts.reduce((a, c) => a + c, 0);
+        const startX = 48, barW = 48, gap = 16, baseY = 114, maxH = 72;
+        let svg = "";
+        for (let d = 0; d < 10; d++) {
+          const pct = (counts[d] / total) * 100;
+          const biased = counts[d] > 25;
+          const h = ((counts[d] - 20) / 8) * maxH;
+          const x = startX + d * (barW + gap);
+          svg += `<rect x="${x}" y="${(baseY - h).toFixed(1)}" width="${barW}" height="${h.toFixed(1)}" rx="5" fill="${biased ? "#f87171" : "#34d399"}" opacity="0.85"/>`;
+          svg += `<text x="${x + barW / 2}" y="${(baseY - h - 6).toFixed(1)}" text-anchor="middle" fill="${biased ? "#fca5a5" : "#6ee7b7"}" font-size="12" font-family="monospace">${counts[d]}</text>`;
+          svg += `<text x="${x + barW / 2}" y="${baseY + 17}" text-anchor="middle" fill="#e2e8f0" font-size="13" font-family="monospace" font-weight="700">${d}</text>`;
+        }
+        const caption = biasMode === "raw"
+          ? "Naive x % 10: digits 0..5 occur 26/256 (10.16%) vs 6..9 at 25/256 (9.77%) -> biased!"
+          : biasMode === "cryptocat"
+          ? "Cryptocat bug (x <= 250): byte 250 maps to 0 -> digit 0 has 26/251 (10.36%) vs 25/251!"
+          : "Fixed rejection (x < 250): every digit 0..9 has exactly 25/250 (10.00%) -> uniform!";
+        svg += `<text x="48" y="148" fill="${biasMode === "fixed" ? "#34d399" : "#fca5a5"}" font-size="12" font-family="monospace">${caption}</text>`;
+        svgBias.innerHTML = svg;
+
+        biasBtns.forEach(btn => {
+          const active = btn.dataset.mode === biasMode;
+          btn.className = "bias-btn cryptex-btn px-2.5 py-1 rounded border " + (active
+            ? (biasMode === "fixed" ? "border-emerald-500 bg-emerald-950/80 text-emerald-200 font-bold" : "border-rose-600 bg-rose-950/70 text-rose-200 font-bold")
+            : "border-slate-700 bg-[#090e1a] text-slate-300");
+        });
+      }
+      biasBtns.forEach(btn => btn.addEventListener("click", () => { biasMode = btn.dataset.mode; renderBias(); }));
+
+      // --- Copy Lab Code ---
+      const copyBtn = document.getElementById("btn-copy-code");
+      copyBtn.addEventListener("click", () => {
+        navigator.clipboard.writeText(document.getElementById("lab-code").innerText).then(() => {
+          copyBtn.textContent = "Copied!";
+          setTimeout(() => { copyBtn.textContent = "Copy Snippet"; }, 1400);
+        });
+      });
+
+      // Init all
+      renderFortuna();
+      renderEntropyBars();
+      renderBias();
+    })();
+
+    // Scroll-Spy TOC
+    (function () {
+      const links = Array.from(document.querySelectorAll("#toc .toc-link"));
+      const sections = links.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+      const obs = new IntersectionObserver((entries) => {
+        entries.forEach(en => {
+          if (en.isIntersecting) {
+            links.forEach(l => l.classList.toggle("active", l.getAttribute("href") === "#" + en.target.id));
+          }
+        });
+      }, { rootMargin: "-20% 0px -65% 0px" });
+      sections.forEach(s => obs.observe(s));
+    })();
+  </script>
+</body>
+</html>
