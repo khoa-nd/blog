@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 18 — Sarsa (On-Policy) vs. Q-Learning (Off-Policy TD Control)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 125%; }
+    .visual-stage { background: #ffffff; color: #111827; border: 1px solid var(--border); border-radius: 16px; }
+    .comparison-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; color: #111827; background: #ffffff; }
+    .comparison-table th, .comparison-table td { border: 1.5px solid #1f2937; padding: 10px 12px; text-align: left; vertical-align: top; }
+    .comparison-table th { text-align: center; font-weight: 700; background: #f8fafc; }
+    .comparison-table th span { display: block; font-weight: 400; font-style: italic; color: #475569; font-size: 0.78rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: var(--muted-foreground); font-size: 0.85rem; text-decoration: none; transition: color 0.15s, border-color 0.15s; }
+    .toc-link:hover, .toc-link.active { color: var(--primary); border-left-color: var(--primary); font-weight: 600; }
+    input[type="range"] { accent-color: #2563eb; }
+    button { cursor: pointer; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #ffffff;
+    --content: #f8fafc;
+    --card: #ffffff;
+    --sidebar: #f8fafc;
+    --border: #e2e8f0;
+    --card-border: #e2e8f0;
+    --foreground: #0f172a;
+    --muted-foreground: #475569;
+    --placeholder: #94a3b8;
+    --code-foreground: #0f172a;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --secondary: #eff6ff;
+    --secondary-foreground: #1d4ed8;
+    --accent: #dbeafe;
+    --link: #2563eb;
+    --success: #16a34a;
+    --warning: #d97706;
+    --error: #dc2626;
+    --chart-1: #2563eb;
+    --chart-2: #0d9488;
+    --chart-3: #d97706;
+    --chart-4: #16a34a;
+    --chart-5: #7c3aed;
+    --chart-6: #dc2626;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .pub-nav-bar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #475569;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../RL.html">&larr; RL Visual Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/RL/labs/day-18-ch06-sarsa-and-q-learning.py" target="_blank" rel="noopener">Python Lab (GitHub)</a></div><div class="pub-nav-pills"><a href="day-17-ch06-td-prediction-and-optimality.html">&larr; Day 17</a> &middot; <span style="font-weight:600;color:#0f172a;">Day 18 / 49 &middot; &sect;6.4–6.5</span></div></div></nav>
+
+
+  <!-- TOP DOCS HEADER -->
+  <header class="sticky top-0 z-20 bg-[var(--card)] border-b border-[var(--border)] px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold text-white" style="background: #2563eb">&#10022;</span>
+        <span class="font-semibold text-sm tracking-tight">RL Visual Guide &middot; Day 18</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium">Ch. 6 &middot; &sect;6.4&ndash;6.5</span>
+        <span class="hidden sm:inline text-[var(--muted-foreground)]">Sutton &amp; Barto (pp. 129&ndash;133)</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING LAYOUT -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- HERO -->
+      <section id="overview" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Visual Guides &rsaquo; Reinforcement Learning &rsaquo; Chapter 6: Temporal-Difference Learning</div>
+        <h1 class="text-3xl md:text-4xl font-bold tracking-tight leading-tight">
+          Sarsa (On-Policy) vs. Q-Learning (Off-Policy TD Control)
+        </h1>
+        <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+          To turn TD prediction into <strong class="text-[var(--foreground)]">model-free control</strong>, we shift from learning state values <code class="font-mono text-xs text-[var(--foreground)]">V(s)</code> to learning action values <code class="font-mono text-xs text-[var(--foreground)]">Q(s, a)</code> inside Generalized Policy Iteration (GPI).
+          Remarkably, the two most famous tabular RL control algorithms&mdash;<strong class="text-[var(--foreground)]">Sarsa</strong> and <strong class="text-[var(--foreground)]">Q-learning</strong>&mdash;differ by just <strong class="text-[var(--foreground)]">one term</strong> in their one-step target, yet behave completely differently near danger.
+        </p>
+
+        <!-- Note Admonition -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm leading-relaxed flex gap-3">
+          <div class="shrink-0 w-1 rounded-full" style="background: #3b82f6"></div>
+          <div>
+            <div class="font-semibold text-xs uppercase tracking-wider mb-1" style="color: #2563eb">Core Intuition (&sect;6.4&ndash;6.5)</div>
+            <p class="text-[var(--muted-foreground)] m-0">
+              <strong class="text-[var(--foreground)]">Sarsa</strong> updates toward <code class="font-mono text-xs text-[var(--foreground)]">Q(S', A')</code> using the next action <code class="font-mono text-xs text-[var(--foreground)]">A'</code> the agent <em>actually takes</em>&mdash;so it prices in its own <code class="font-mono text-xs text-[var(--foreground)]">&epsilon;</code>-greedy slips and walks safely away from hazards.
+              <strong class="text-[var(--foreground)]">Q-learning</strong> updates toward <code class="font-mono text-xs text-[var(--foreground)]">max_a Q(S', a)</code>&mdash;directly approximating optimal <code class="font-mono text-xs text-[var(--foreground)]">q_*</code> regardless of exploratory behavior, without needing importance sampling.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: PROJECTED-COMPONENT TD CONTROL ANATOMY         -->
+      <!-- ========================================================= -->
+      <section id="td-control-anatomy" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">1. One Term Splits TD Control in Two</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          An episode alternates between states and actions: <code class="font-mono text-xs">S_t, A_t, R_{t+1}, S_{t+1}, A_{t+1}, &hellip;</code>.
+          Treating state&ndash;action pairs as the nodes of a Markov reward chain yields <strong class="text-[var(--foreground)]">Sarsa</strong> (named after the quintuple <code class="font-mono text-xs">S, A, R, S', A'</code>).
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          <strong class="text-[var(--foreground)]">Q-learning</strong> (Watkins, 1989) keeps the exact same outer loop, but replaces the sampled next action <code class="font-mono text-xs">A_{t+1}</code> in the TD target with a greedy maximum <code class="font-mono text-xs">max_a Q(S_{t+1}, a)</code> across all actions in <code class="font-mono text-xs">S_{t+1}</code>.
+        </p>
+
+        <!-- PROJECTED-COMPONENT DIAGRAM -->
+        <div class="visual-stage p-5 overflow-x-auto">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+            Online TD Control Loop &rarr; Projected Zoom Into Sarsa vs. Q-Learning Backups
+          </div>
+          <svg viewBox="0 0 740 448" class="w-full min-w-[630px] h-auto" role="img" aria-label="Compact online TD control loop with projected zoom comparing Sarsa and Q-learning backup diagrams and update rules">
+            <defs>
+              <marker id="arr-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+              </marker>
+              <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+              </marker>
+            </defs>
+
+            <!-- LEFT COMPACT LOOP -->
+            <rect x="12" y="14" width="214" height="420" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+            <text x="119" y="37" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Online TD Control Loop</text>
+            <text x="119" y="53" text-anchor="middle" font-size="11" font-style="italic" fill="#475569">(Model-free GPI, every step)</text>
+
+            <!-- Behavior Policy -->
+            <rect x="32" y="70" width="174" height="48" rx="9" fill="#c5f0b4" stroke="#111827" stroke-width="1.6" />
+            <text x="119" y="90" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">&epsilon;-Greedy Policy from Q</text>
+            <text x="119" y="106" text-anchor="middle" font-size="10.5" fill="#1f2937">Explores with prob &epsilon;</text>
+
+            <line x1="119" y1="118" x2="119" y2="148" stroke="#111827" stroke-width="1.6" marker-end="url(#arr-k)" />
+            <rect x="132" y="123" width="38" height="19" rx="5" fill="#111827" />
+            <text x="151" y="136" text-anchor="middle" font-size="10.5" font-weight="700" fill="#ffffff">A_t</text>
+
+            <!-- Environment -->
+            <rect x="32" y="150" width="174" height="48" rx="9" fill="#dbeafe" stroke="#111827" stroke-width="1.6" />
+            <text x="119" y="171" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">Environment</text>
+            <text x="119" y="187" text-anchor="middle" font-size="10.5" fill="#1e3a8a">Emits reward &amp; next state</text>
+
+            <line x1="119" y1="198" x2="119" y2="232" stroke="#111827" stroke-width="1.6" marker-end="url(#arr-k)" />
+            <rect x="34" y="205" width="76" height="19" rx="5" fill="#111827" />
+            <text x="72" y="218" text-anchor="middle" font-size="10.5" font-weight="600" fill="#ffffff">R_{t+1}, S'</text>
+
+            <!-- FOCAL HIGHLIGHTED COMPONENT: ACTION-VALUE TD UPDATER -->
+            <rect x="28" y="236" width="182" height="84" rx="11" fill="#fef3b0" stroke="#2563eb" stroke-width="2.4" stroke-dasharray="6 3" />
+            <text x="119" y="259" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">TD Target &amp; Q-Updater</text>
+            <text x="119" y="276" text-anchor="middle" font-size="11" fill="#1e40af" font-weight="600">Bootstrap Q(S, A)</text>
+            <text x="119" y="294" text-anchor="middle" font-size="10.5" fill="#374151">On-policy OR Off-policy</text>
+            <text x="119" y="310" text-anchor="middle" font-size="10" font-style="italic" fill="#1d4ed8">Projected zoom &rarr;</text>
+
+            <!-- Q-Table storage -->
+            <line x1="119" y1="320" x2="119" y2="350" stroke="#111827" stroke-width="1.6" marker-end="url(#arr-k)" />
+            <rect x="32" y="352" width="174" height="58" rx="9" fill="#e9c5f5" stroke="#111827" stroke-width="1.6" />
+            <text x="119" y="374" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Action-Value Table Q</text>
+            <text x="119" y="391" text-anchor="middle" font-size="10.5" fill="#3b0764">Q(s, a) &forall; s &isin; S+, a &isin; A</text>
+
+            <!-- Feedback arrow from Q back up to Policy -->
+            <path d="M 32 381 L 19 381 L 19 94 L 29 94" fill="none" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arr-b)" />
+
+            <!-- DIVERGING PROJECTION RAYS -->
+            <polygon points="210,236 270,14 270,434 210,320" fill="#dbeafe" opacity="0.38" />
+            <line x1="210" y1="236" x2="270" y2="14" stroke="#64748b" stroke-width="1.3" stroke-dasharray="5 4" />
+            <line x1="210" y1="320" x2="270" y2="434" stroke="#64748b" stroke-width="1.3" stroke-dasharray="5 4" />
+
+            <!-- RIGHT ZOOMED-IN COMPONENT PANEL -->
+            <rect x="270" y="14" width="458" height="420" rx="14" fill="#ffffff" stroke="#111827" stroke-width="2" />
+            <rect x="270" y="14" width="458" height="36" rx="12" fill="#eff6ff" stroke="#111827" stroke-width="1.5" />
+            <text x="499" y="37" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">Zoomed-In Updater: Sarsa (Eq. 6.7) vs. Q-Learning (Eq. 6.8)</text>
+
+            <!-- TOP HALF: SARSA -->
+            <rect x="286" y="64" width="426" height="168" rx="11" fill="#f0fdf4" stroke="#111827" stroke-width="1.6" />
+            <rect x="298" y="74" width="160" height="22" rx="6" fill="#c5f0b4" stroke="#111827" stroke-width="1.2" />
+            <text x="378" y="89" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">Sarsa &middot; On-Policy</text>
+            <text x="470" y="89" font-size="11" font-style="italic" fill="#374151">Quintuple (S, A, R, S', A')</text>
+
+            <!-- Sarsa Backup Diagram (left side of top box) -->
+            <circle cx="348" cy="116" r="6" fill="#111827" />
+            <text x="364" y="120" font-size="11.5" font-weight="700" fill="#111827">(S_t, A_t)</text>
+            <line x1="348" y1="122" x2="348" y2="152" stroke="#111827" stroke-width="1.8" />
+            <text x="357" y="142" font-size="10.5" font-weight="600" fill="#475569">R_{t+1}</text>
+            <circle cx="348" cy="160" r="8" fill="#ffffff" stroke="#111827" stroke-width="1.8" />
+            <text x="364" y="164" font-size="11.5" fill="#111827">S_{t+1}</text>
+            <line x1="348" y1="168" x2="348" y2="198" stroke="#111827" stroke-width="1.8" />
+            <circle cx="348" cy="204" r="6" fill="#16a34a" stroke="#111827" stroke-width="1.4" />
+            <text x="364" y="208" font-size="11.5" font-weight="700" fill="#15803d">A_{t+1} ~ &pi;</text>
+
+            <!-- Sarsa Equation Box (right side of top box) -->
+            <rect x="444" y="106" width="256" height="60" rx="8" fill="#ffffff" stroke="#111827" stroke-width="1.4" />
+            <text x="572" y="128" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">Q(S, A) &larr; Q(S, A) + &alpha; [</text>
+            <text x="572" y="150" text-anchor="middle" font-size="12" font-weight="700" fill="#15803d">R + &gamma; Q(S', A')</text>
+            <text x="646" y="150" font-size="11.5" font-weight="700" fill="#dc2626">&minus; Q(S,A)]</text>
+            <text x="450" y="188" font-size="11" fill="#1f2937">&bull; Evaluates <tspan font-weight="700">actual &epsilon;-greedy</tspan> next move A'</text>
+            <text x="450" y="206" font-size="11" fill="#1f2937">&bull; Commit: next step MUST execute A'</text>
+            <text x="450" y="222" font-size="10.5" font-style="italic" fill="#475569">Safe online: penalizes states near hazards</text>
+
+            <!-- BOTTOM HALF: Q-LEARNING -->
+            <rect x="286" y="246" width="426" height="174" rx="11" fill="#faf5ff" stroke="#111827" stroke-width="1.6" />
+            <rect x="298" y="256" width="180" height="22" rx="6" fill="#e9c5f5" stroke="#111827" stroke-width="1.2" />
+            <text x="388" y="271" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">Q-Learning &middot; Off-Policy</text>
+            <text x="488" y="271" font-size="11" font-style="italic" fill="#374151">Quadruple (S, A, R, S')</text>
+
+            <!-- Q-Learning Backup Diagram (left side of bottom box) -->
+            <circle cx="348" cy="298" r="6" fill="#111827" />
+            <text x="364" y="302" font-size="11.5" font-weight="700" fill="#111827">(S_t, A_t)</text>
+            <line x1="348" y1="304" x2="348" y2="334" stroke="#111827" stroke-width="1.8" />
+            <text x="357" y="324" font-size="10.5" font-weight="600" fill="#475569">R_{t+1}</text>
+            <circle cx="348" cy="342" r="8" fill="#ffffff" stroke="#111827" stroke-width="1.8" />
+            <text x="364" y="346" font-size="11.5" fill="#111827">S_{t+1}</text>
+            <!-- Fan of actions + max arc -->
+            <line x1="343" y1="349" x2="318" y2="386" stroke="#111827" stroke-width="1.6" />
+            <line x1="348" y1="350" x2="348" y2="386" stroke="#111827" stroke-width="1.6" />
+            <line x1="353" y1="349" x2="378" y2="386" stroke="#111827" stroke-width="1.6" />
+            <path d="M 326 373 Q 348 361 370 373" fill="none" stroke="#7c3aed" stroke-width="2" />
+            <text x="348" y="366" text-anchor="middle" font-size="9.5" font-weight="700" fill="#6d28d9">max</text>
+            <circle cx="318" cy="390" r="5.5" fill="#7c3aed" stroke="#111827" stroke-width="1.2" />
+            <circle cx="348" cy="390" r="5.5" fill="#7c3aed" stroke="#111827" stroke-width="1.2" />
+            <circle cx="378" cy="390" r="5.5" fill="#7c3aed" stroke="#111827" stroke-width="1.2" />
+            <text x="348" y="410" text-anchor="middle" font-size="10.5" font-weight="700" fill="#6d28d9">all a &isin; A(S')</text>
+
+            <!-- Q-Learning Equation Box (right side of bottom box) -->
+            <rect x="444" y="288" width="256" height="60" rx="8" fill="#ffffff" stroke="#111827" stroke-width="1.4" />
+            <text x="572" y="310" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">Q(S, A) &larr; Q(S, A) + &alpha; [</text>
+            <text x="556" y="332" text-anchor="middle" font-size="11.8" font-weight="700" fill="#6d28d9">R + &gamma; max_a Q(S', a)</text>
+            <text x="646" y="332" font-size="11.2" font-weight="700" fill="#dc2626">&minus; Q(S,A)]</text>
+            <text x="450" y="370" font-size="11" fill="#1f2937">&bull; Directly estimates <tspan font-weight="700">optimal q_*</tspan> off-policy</text>
+            <text x="450" y="388" font-size="11" fill="#1f2937">&bull; Behavior explores, target assumes greedy</text>
+            <text x="450" y="405" font-size="10.5" font-style="italic" fill="#475569">Needs only continual visits to all (s, a) pairs</text>
+          </svg>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: INTERACTIVE CLIFF WALKING SHOWDOWN (EX 6.6)    -->
+      <!-- ========================================================= -->
+      <section id="cliff-walking" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">2. Live Showdown: Cliff Walking (Example 6.6)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          In this classic 4&times;12 undiscounted gridworld, every step costs <code class="font-mono text-xs">&minus;1</code>, except stepping into <strong class="text-[var(--foreground)]">The Cliff</strong>, which deals <code class="font-mono text-xs">&minus;100</code> and sends the agent instantly back to Start <code class="font-mono text-xs">S</code>.
+          Watch what happens under <code class="font-mono text-xs">&epsilon; = 0.1</code>: <strong class="text-[var(--foreground)]">Q-learning</strong> discovers the optimal 13-step cliff-edge path, yet keeps accidentally tumbling off the cliff during exploration; <strong class="text-[var(--foreground)]">Sarsa</strong> feels those falls in its target and learns the longer, safer upper path.
+        </p>
+
+        <!-- WIDGET 1: LIVE CLIFF WALKING SIMULATOR -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+            <div>
+              <div class="text-sm font-bold text-slate-900">Interactive Cliff Walking Lab (Sarsa vs. Q-Learning)</div>
+              <div class="text-xs text-slate-500">Lower &epsilon; toward 0.01 to watch Q-learning&rsquo;s online return overtake Sarsa</div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <button id="cw-play" class="px-3 py-1.5 rounded-lg font-semibold text-white" style="background:#2563eb">Play</button>
+              <button id="cw-step10" class="px-2.5 py-1.5 rounded-lg font-semibold bg-slate-100 text-slate-900 border border-slate-300">+10 Ep</button>
+              <button id="cw-step100" class="px-2.5 py-1.5 rounded-lg font-semibold bg-slate-100 text-slate-900 border border-slate-300">+100 Ep</button>
+              <button id="cw-reset" class="px-2.5 py-1.5 rounded-lg font-semibold bg-white text-slate-700 border border-slate-300">Reset</button>
+            </div>
+          </div>
+
+          <!-- Sliders -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs bg-slate-50 rounded-xl p-3 border border-slate-200">
+            <label class="flex items-center justify-between gap-3">
+              <span class="font-semibold text-slate-700">Exploration <code class="font-mono">&epsilon;</code> = <span id="cw-eps-val" class="text-blue-700 font-bold">0.10</span></span>
+              <input id="cw-eps" type="range" min="0.01" max="0.25" step="0.01" value="0.10" class="w-36" />
+            </label>
+            <label class="flex items-center justify-between gap-3">
+              <span class="font-semibold text-slate-700">Step size <code class="font-mono">&alpha;</code> = <span id="cw-alpha-val" class="text-blue-700 font-bold">0.50</span></span>
+              <input id="cw-alpha" type="range" min="0.10" max="0.90" step="0.10" value="0.50" class="w-36" />
+            </label>
+          </div>
+
+          <!-- Grid SVG -->
+          <div class="overflow-x-auto">
+            <svg id="cw-grid" viewBox="0 0 700 205" class="w-full min-w-[540px] h-auto" role="img" aria-label="4 by 12 Cliff Walking grid comparing learned Sarsa safer path and Q-learning optimal path"></svg>
+          </div>
+
+          <!-- Return Learning Curve SVG -->
+          <div class="overflow-x-auto">
+            <svg id="cw-chart" viewBox="0 0 700 185" class="w-full min-w-[540px] h-auto" role="img" aria-label="Smoothed sum of rewards per episode for Sarsa and Q-learning"></svg>
+          </div>
+
+          <!-- Live Stats Strip -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-center">
+            <div class="rounded-lg bg-slate-50 border border-slate-200 p-2">
+              <div class="text-slate-500">Episodes</div>
+              <div id="cw-ep" class="font-mono font-bold text-sm text-slate-900">0</div>
+            </div>
+            <div class="rounded-lg bg-blue-50 border border-blue-200 p-2">
+              <div class="text-blue-700">Sarsa Avg (last 20)</div>
+              <div id="cw-sarsa-avg" class="font-mono font-bold text-sm text-blue-900">&mdash;</div>
+            </div>
+            <div class="rounded-lg bg-red-50 border border-red-200 p-2">
+              <div class="text-red-700">Q-Learn Avg (last 20)</div>
+              <div id="cw-q-avg" class="font-mono font-bold text-sm text-red-900">&mdash;</div>
+            </div>
+            <div class="rounded-lg bg-amber-50 border border-amber-200 p-2">
+              <div class="text-amber-800">Cliff Falls (S / Q)</div>
+              <div id="cw-falls" class="font-mono font-bold text-sm text-amber-950">0 / 0</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: WINDY GRIDWORLD & KING'S MOVES (EX 6.5, 6.9-10)-->
+      <!-- ========================================================= -->
+      <section id="windy-gridworld" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">3. Windy Gridworld &amp; Why Online TD Beats MC</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          In <strong class="text-[var(--foreground)]">Example 6.5</strong>, a crosswind pushes the agent upward by <code class="font-mono text-xs">[0,0,0,1,1,1,2,2,1,0]</code> cells depending on its departing column.
+          Monte Carlo methods struggle here because any looping policy causes an episode to never terminate&mdash;whereas <strong class="text-[var(--foreground)]">online Sarsa</strong> updates mid-episode, immediately downgrades stuck actions, and discovers the optimal <strong class="text-[var(--foreground)]">15-step path</strong> (or <strong class="text-[var(--foreground)]">7-step path</strong> with diagonal King&rsquo;s moves in Exercise 6.9).
+        </p>
+
+        <!-- WIDGET 2: WINDY GRIDWORLD SIMULATOR -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <button data-wg-mode="4" class="wg-mode-btn px-2.5 py-1.5 rounded-lg font-semibold text-white" style="background:#2563eb">4 Moves (Ex. 6.5)</button>
+              <button data-wg-mode="8" class="wg-mode-btn px-2.5 py-1.5 rounded-lg font-semibold bg-slate-100 text-slate-800 border border-slate-300">King&rsquo;s 8 (Ex. 6.9)</button>
+              <button data-wg-mode="8s" class="wg-mode-btn px-2.5 py-1.5 rounded-lg font-semibold bg-slate-100 text-slate-800 border border-slate-300">Stochastic Wind (Ex. 6.10)</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <button id="wg-train500" class="px-2.5 py-1.5 rounded-lg font-semibold bg-slate-100 text-slate-900 border border-slate-300">+500 Steps</button>
+              <button id="wg-train8k" class="px-2.5 py-1.5 rounded-lg font-semibold text-white" style="background:#059669">Train 8k</button>
+              <button id="wg-anim" class="px-2.5 py-1.5 rounded-lg font-semibold bg-amber-100 text-amber-950 border border-amber-300">Walk Path</button>
+              <button id="wg-reset" class="px-2.5 py-1.5 rounded-lg font-semibold bg-white text-slate-700 border border-slate-300">Reset</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <div class="md:col-span-7 overflow-x-auto">
+              <svg id="wg-grid" viewBox="0 0 420 318" class="w-full min-w-[330px] h-auto" role="img" aria-label="7 by 10 Windy Gridworld with upward column wind strengths and learned Sarsa greedy path"></svg>
+            </div>
+            <div class="md:col-span-5 overflow-x-auto">
+              <svg id="wg-curve" viewBox="0 0 300 280" class="w-full min-w-[240px] h-auto" role="img" aria-label="Episodes completed versus time steps for Sarsa on Windy Gridworld"></svg>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 rounded-xl px-3.5 py-2.5 border border-slate-200">
+            <span>Steps trained: <strong id="wg-steps" class="font-mono text-slate-900">0</strong> &middot; Episodes: <strong id="wg-eps" class="font-mono text-slate-900">0</strong></span>
+            <span>Recent avg ep: <strong id="wg-avg" class="font-mono text-emerald-700">&mdash;</strong> &middot; Greedy path: <strong id="wg-len" class="font-mono text-blue-700">&mdash;</strong></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: COMPARISON TABLE & EXERCISES 6.11–6.12         -->
+      <!-- ========================================================= -->
+      <section id="comparison" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">4. Sarsa vs. Q-Learning &amp; Subtle Edge Cases</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Both algorithms converge with probability 1 to <code class="font-mono text-xs">q_*</code> under standard decaying step-size conditions when all state&ndash;action pairs are visited infinitely often&mdash;yet Sarsa also requires the behavior policy itself to become greedy in the limit (e.g., <code class="font-mono text-xs">&epsilon; = 1/t</code>), whereas Q-learning converges to <code class="font-mono text-xs">q_*</code> even under a permanently exploratory behavior policy.
+        </p>
+
+        <div class="visual-stage p-4 overflow-x-auto">
+          <table class="comparison-table min-w-[540px]">
+            <thead>
+              <tr>
+                <th style="width: 22%">Property<span>What differs?</span></th>
+                <th style="width: 39%; background:#f0fdf4">Sarsa (&sect;6.4)<span>On-Policy TD Control</span></th>
+                <th style="width: 39%; background:#faf5ff">Q-Learning (&sect;6.5)<span>Off-Policy TD Control</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>TD Target</strong></td>
+                <td><code class="font-mono text-xs">R + &gamma; Q(S', A')</code><br/><span class="text-xs text-slate-600">Uses actual next action <code class="font-mono">A' ~ &pi;</code></span></td>
+                <td><code class="font-mono text-xs">R + &gamma; max_a Q(S', a)</code><br/><span class="text-xs text-slate-600">Maximizes over all actions in <code class="font-mono">S'</code></span></td>
+              </tr>
+              <tr>
+                <td><strong>Quantity Learned</strong></td>
+                <td>Estimates <code class="font-mono text-xs">q_&pi;</code> for the current <code class="font-mono text-xs">&epsilon;</code>-greedy behavior policy.</td>
+                <td>Directly estimates <code class="font-mono text-xs">q_*</code> independent of the behavior policy.</td>
+              </tr>
+              <tr>
+                <td><strong>Convergence to <code class="font-mono text-xs">q_*</code></strong></td>
+                <td>Requires infinite visits <em>and</em> GLIE policy decay (<code class="font-mono text-xs">&epsilon; &rarr; 0</code>).</td>
+                <td>Requires only continual visits to every <code class="font-mono text-xs">(s, a)</code> pair (no <code class="font-mono text-xs">&epsilon; &rarr; 0</code> needed for <code class="font-mono text-xs">Q &rarr; q_*</code>).</td>
+              </tr>
+              <tr>
+                <td><strong>Online Safety (<code class="font-mono text-xs">&epsilon; &gt; 0</code>)</strong></td>
+                <td><strong>Higher online return</strong> near hazards (avoids cliff edge).</td>
+                <td><strong>Lower online return</strong> near hazards (hugs optimal edge and occasionally falls).</td>
+              </tr>
+              <tr>
+                <td><strong>Importance Sampling?</strong></td>
+                <td>None (on-policy).</td>
+                <td><strong>None!</strong> One-step TD replaces sampled <code class="font-mono text-xs">A'</code> with deterministic <code class="font-mono text-xs">max</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Exercise 6.11 & 6.12 Callout -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm space-y-2.5">
+          <div class="font-bold text-xs uppercase tracking-wider" style="color: #7c3aed">Check Your Understanding: Exercises 6.11 &amp; 6.12</div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed m-0">
+            <strong class="text-[var(--foreground)]">Ex. 6.11 &mdash; Why is Q-learning off-policy?</strong> Because the <em>behavior policy</em> generating actions is exploratory (e.g., <code class="font-mono">&epsilon;</code>-greedy), while the <em>target policy</em> evaluated inside the update (<code class="font-mono">max_a Q(S', a)</code>) is strictly greedy with respect to <code class="font-mono">Q</code>.
+          </p>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed m-0">
+            <strong class="text-[var(--foreground)]">Ex. 6.12 &mdash; If action selection is purely greedy (&epsilon; = 0), are Sarsa and Q-learning identical?</strong>
+            <em>Almost, but not always!</em> Sarsa selects <code class="font-mono">A'</code> from <code class="font-mono">S'</code> <strong>before</strong> updating <code class="font-mono">Q(S, A)</code> and then commits to executing <code class="font-mono">A'</code> on the next step.
+            Q-learning updates <code class="font-mono">Q(S, A)</code> <strong>first</strong> and selects the next greedy action afterward&mdash;so if <code class="font-mono">S' = S</code> (e.g., bumping into a wall) or ties break differently, Q-learning can immediately pick a different action than Sarsa!
+          </p>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 5: HANDS-ON PYTHON LAB                            -->
+      <!-- ========================================================= -->
+      <section id="python-lab" class="space-y-4 scroll-mt-20">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-2xl font-bold tracking-tight">5. Hands-On Python Lab</h2>
+          <a href="https://github.com/khoa-nd/blog/blob/main/books/RL/labs/day-18-ch06-sarsa-and-q-learning.py" target="_blank" rel="noopener" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] no-underline text-[var(--foreground)]">
+            Full Script on GitHub &rarr;
+          </a>
+        </div>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Run this compact Cliff Walking comparison directly, or open the full lab script on GitHub to also benchmark Windy Gridworld (4 moves, King&rsquo;s 8 moves, stochastic wind) and verify Exercise 6.12&rsquo;s greedy-selection edge case.
+        </p>
+
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-2.5 border-b border-[var(--border)] text-xs">
+            <span class="font-mono font-semibold text-[var(--muted-foreground)]">sarsa_vs_qlearning_cliff.py</span>
+            <button id="copy-lab" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)]">Copy</button>
+          </div>
+          <pre id="lab-code" class="p-4 text-xs font-mono overflow-x-auto leading-relaxed text-[var(--foreground)]"><code># Example 6.6: Cliff Walking — Sarsa vs. Q-Learning (pure Python)
+import random
+
+ACTS = [(-1, 0), (0, 1), (1, 0), (0, -1)]
+def step_cliff(r, c, a):
+    nr, nc = max(0, min(3, r + ACTS[a][0])), max(0, min(11, c + ACTS[a][1]))
+    if nr == 3 and 1 &lt;= nc &lt;= 10: return (3, 0), -100, False
+    return (nr, nc), -1, (nr == 3 and nc == 11)
+
+def eps_greedy(Q, s, eps=0.1):
+    if random.random() &lt; eps: return random.randrange(4)
+    best = max(Q[s])
+    return random.choice([a for a, v in enumerate(Q[s]) if v == best])
+
+def train(algo="sarsa", episodes=500, alpha=0.5, eps=0.1):
+    Q = {(r, c): [0.0]*4 for r in range(4) for c in range(12)}
+    rets = []
+    for _ in range(episodes):
+        s, total = (3, 0), 0
+        a = eps_greedy(Q, s, eps)
+        while True:
+            ns, r, done = step_cliff(*s, a)
+            total += r
+            na = eps_greedy(Q, ns, eps)
+            target = r if done else r + (Q[ns][na] if algo == "sarsa" else max(Q[ns]))
+            Q[s][a] += alpha * (target - Q[s][a])
+            if done: break
+            s, a = ns, (na if algo == "sarsa" else eps_greedy(Q, ns, eps))
+        rets.append(total)
+    return sum(rets[-100:]) / 100
+
+random.seed(42)
+print(f"Sarsa avg (last 100 ep):      {train('sarsa'):.1f}")
+print(f"Q-learning avg (last 100 ep): {train('qlearning'):.1f}")</code></pre>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- WHAT'S NEXT 3-CARD GRID                                   -->
+      <!-- ========================================================= -->
+      <section id="whats-next" class="space-y-4 scroll-mt-20 pt-4 border-t border-[var(--border)]">
+        <h2 class="text-xl font-bold tracking-tight">What&rsquo;s Next</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+          <a href="day-17-ch06-td-prediction-and-optimality.html" class="block rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 hover:border-[var(--primary)] transition-colors no-underline">
+            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">&larr; Prerequisite &middot; Day 17</div>
+            <div class="font-bold text-[var(--foreground)] mb-1">TD(0) Prediction &amp; Batch Optimality</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">Revisit the one-step TD error <code class="font-mono">&delta;_t</code> and why bootstrapping beats Monte Carlo on Markov tasks.</p>
+          </a>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+            <div class="text-xs font-semibold uppercase tracking-wider mb-1" style="color: #2563eb">Up Next &middot; Day 19 &rarr;</div>
+            <div class="font-bold text-[var(--foreground)] mb-1">Expected Sarsa &amp; Double Q-Learning (&sect;6.6&ndash;6.9)</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">Eliminate Sarsa&rsquo;s next-action variance with expectation backups and fix Q-learning&rsquo;s maximization bias with two tables.</p>
+          </div>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">Looking Ahead &middot; Day 20</div>
+            <div class="font-bold text-[var(--foreground)] mb-1">n-Step TD &amp; n-Step Sarsa (&sect;7.1&ndash;7.2)</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">Generalize one-step Sarsa across <code class="font-mono">n</code> real rewards before bootstrapping for faster credit assignment.</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- STICKY RIGHT "ON THIS PAGE" SCROLL-SPY TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-3">
+      <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] px-3">On This Page</div>
+      <nav id="toc" class="space-y-1">
+        <a href="#overview" class="toc-link active">Overview &amp; Core Intuition</a>
+        <a href="#td-control-anatomy" class="toc-link">1. Sarsa vs. Q-Learning Anatomy</a>
+        <a href="#cliff-walking" class="toc-link">2. Cliff Walking Showdown</a>
+        <a href="#windy-gridworld" class="toc-link">3. Windy Gridworld Lab</a>
+        <a href="#comparison" class="toc-link">4. Comparison &amp; Edge Cases</a>
+        <a href="#python-lab" class="toc-link">5. Hands-On Python Lab</a>
+        <a href="#whats-next" class="toc-link">What&rsquo;s Next</a>
+      </nav>
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 text-xs space-y-1.5">
+        <div class="font-semibold text-[var(--foreground)]">Key Targets</div>
+        <div class="font-mono text-[11px] text-[var(--muted-foreground)] leading-relaxed">
+          <span style="color:#15803d;font-weight:700">Sarsa:</span> R + &gamma;Q(S', A')<br/>
+          <span style="color:#6d28d9;font-weight:700">Q-Learn:</span> R + &gamma;max<sub>a</sub>Q(S', a)
+        </div>
+      </div>
+    </aside>
+
+  </div>
+
+  <script>
+    // ===== SCROLL-SPY TOC =====
+    const tocLinks = Array.from(document.querySelectorAll('#toc .toc-link'));
+    const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(en => {
+        if (en.isIntersecting) {
+          tocLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id));
+        }
+      });
+    }, { rootMargin: '-18% 0px -70% 0px' });
+    sections.forEach(s => io.observe(s));
+
+    // ===== COPY LAB BUTTON =====
+    document.getElementById('copy-lab').addEventListener('click', () => {
+      navigator.clipboard?.writeText(document.getElementById('lab-code').innerText);
+      const btn = document.getElementById('copy-lab');
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1600);
+    });
+
+    // Helper: random argmax with uniform tie-breaking
+    function randArgmax(arr) {
+      let best = -Infinity, idxs = [];
+      for (let i = 0; i < arr.length; i++) {
+        if (arr[i] > best + 1e-12) { best = arr[i]; idxs = [i]; }
+        else if (Math.abs(arr[i] - best) <= 1e-12) { idxs.push(i); }
+      }
+      return idxs[Math.floor(Math.random() * idxs.length)];
+    }
+
+    // ===== WIDGET 1: CLIFF WALKING (EXAMPLE 6.6) =====
+    const CW_R = 4, CW_C = 12;
+    const CW_ACTS = [[-1, 0], [0, 1], [1, 0], [0, -1]];
+    const cw = { ep: 0, eps: 0.10, alpha: 0.50, qS: null, qQ: null, rS: [], rQ: [], fS: 0, fQ: 0, timer: null };
+
+    function cwNewQ() {
+      return Array.from({ length: CW_R }, () => Array.from({ length: CW_C }, () => [0, 0, 0, 0]));
+    }
+    function cwStep(r, c, a) {
+      const nr = Math.max(0, Math.min(CW_R - 1, r + CW_ACTS[a][0]));
+      const nc = Math.max(0, Math.min(CW_C - 1, c + CW_ACTS[a][1]));
+      if (nr === 3 && nc >= 1 && nc <= 10) return { r: 3, c: 0, rew: -100, done: false, fell: true };
+      return { r: nr, c: nc, rew: -1, done: nr === 3 && nc === 11, fell: false };
+    }
+    function cwPick(Q, r, c, eps) {
+      return Math.random() < eps ? Math.floor(Math.random() * 4) : randArgmax(Q[r][c]);
+    }
+    function cwRunOne(algo) {
+      const Q = algo === 'sarsa' ? cw.qS : cw.qQ;
+      let r = 3, c = 0, a = cwPick(Q, r, c, cw.eps), total = 0, steps = 0;
+      while (steps < 400) {
+        steps++;
+        const res = cwStep(r, c, a);
+        total += res.rew;
+        if (res.fell) { if (algo === 'sarsa') cw.fS++; else cw.fQ++; }
+        const na = cwPick(Q, res.r, res.c, cw.eps);
+        const nextVal = res.done ? 0 : (algo === 'sarsa' ? Q[res.r][res.c][na] : Math.max(...Q[res.r][res.c]));
+        Q[r][c][a] += cw.alpha * (res.rew + nextVal - Q[r][c][a]);
+        if (res.done) break;
+        r = res.r; c = res.c;
+        a = algo === 'sarsa' ? na : cwPick(Q, r, c, cw.eps);
+      }
+      return total;
+    }
+    function cwGreedyPath(Q) {
+      const path = [[3, 0]], seen = new Set(['3,0']);
+      let r = 3, c = 0;
+      for (let i = 0; i < 36; i++) {
+        const a = randArgmax(Q[r][c]);
+        const res = cwStep(r, c, a);
+        path.push([res.r, res.c]);
+        if (res.done) break;
+        const key = res.r + ',' + res.c;
+        if (seen.has(key)) break;
+        seen.add(key); r = res.r; c = res.c;
+      }
+      return path;
+    }
+    function cwRunBatch(n) {
+      for (let i = 0; i < n; i++) {
+        cw.rS.push(cwRunOne('sarsa'));
+        cw.rQ.push(cwRunOne('qlearning'));
+        cw.ep++;
+      }
+      cwRender();
+    }
+    function cwReset(pretrain = 0) {
+      if (cw.timer) { clearInterval(cw.timer); cw.timer = null; document.getElementById('cw-play').textContent = 'Play'; }
+      cw.ep = 0; cw.qS = cwNewQ(); cw.qQ = cwNewQ(); cw.rS = []; cw.rQ = []; cw.fS = 0; cw.fQ = 0;
+      if (pretrain > 0) cwRunBatch(pretrain); else cwRender();
+    }
+    function cwRender() {
+      // 1. Grid SVG
+      const svg = document.getElementById('cw-grid');
+      const ox = 28, oy = 18, cell = 48;
+      let out = '';
+      for (let r = 0; r < CW_R; r++) {
+        for (let c = 0; c < CW_C; c++) {
+          const x = ox + c * cell, y = oy + r * cell;
+          const isCliff = r === 3 && c >= 1 && c <= 10;
+          const isS = r === 3 && c === 0, isG = r === 3 && c === 11;
+          const fill = isCliff ? '#fca5a5' : (isS ? '#dbeafe' : (isG ? '#c5f0b4' : '#ffffff'));
+          out += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="${fill}" stroke="#1f2937" stroke-width="1.3"/>`;
+          if (isS) out += `<text x="${x + cell/2}" y="${y + 30}" text-anchor="middle" font-size="16" font-weight="800" fill="#1e3a8a">S</text>`;
+          if (isG) out += `<text x="${x + cell/2}" y="${y + 30}" text-anchor="middle" font-size="16" font-weight="800" fill="#14532d">G</text>`;
+        }
+      }
+      out += `<text x="${ox + 6 * cell}" y="${oy + 3 * cell + 30}" text-anchor="middle" font-size="14" font-weight="700" letter-spacing="4" fill="#7f1d1d">THE CLIFF (R = &minus;100 &rarr; S)</text>`;
+
+      // Overlay learned greedy paths if trained
+      if (cw.ep > 0) {
+        const pS = cwGreedyPath(cw.qS);
+        const pQ = cwGreedyPath(cw.qQ);
+        const toD = (pts, dy) => pts.map(([r, c], i) => `${i === 0 ? 'M' : 'L'}${ox + c * cell + cell/2},${oy + r * cell + cell/2 + dy}`).join(' ');
+        out += `<path d="${toD(pS, -5)}" fill="none" stroke="#2563eb" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`;
+        out += `<path d="${toD(pQ, 5)}" fill="none" stroke="#dc2626" stroke-width="3" stroke-dasharray="6 4" stroke-linecap="round" stroke-linejoin="round"/>`;
+      }
+      // Legend on right
+      const lx = ox + 12 * cell + 14;
+      out += `<line x1="${lx}" y1="44" x2="${lx + 24}" y2="44" stroke="#2563eb" stroke-width="3.2"/>`;
+      out += `<text x="${lx}" y="62" font-size="11.5" font-weight="700" fill="#1d4ed8">Sarsa</text>`;
+      out += `<text x="${lx}" y="76" font-size="10.5" fill="#475569">Safer path</text>`;
+      out += `<line x1="${lx}" y1="108" x2="${lx + 24}" y2="108" stroke="#dc2626" stroke-width="3" stroke-dasharray="5 3"/>`;
+      out += `<text x="${lx}" y="126" font-size="11.5" font-weight="700" fill="#b91c1c">Q-Learn</text>`;
+      out += `<text x="${lx}" y="140" font-size="10.5" fill="#475569">Optimal edge</text>`;
+      svg.innerHTML = out;
+
+      // 2. Learning Curve SVG
+      const cSvg = document.getElementById('cw-chart');
+      const px = 54, py = 24, pW = 616, pH = 128;
+      let cOut = `<text x="${px + pW/2}" y="15" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Smoothed Sum of Rewards per Episode (15-ep moving avg)</text>`;
+      cOut += `<rect x="${px}" y="${py}" width="${pW}" height="${pH}" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>`;
+      const yMin = -100, yMax = -10;
+      const yOf = v => py + (yMax - Math.max(yMin, Math.min(yMax, v))) / (yMax - yMin) * pH;
+      [-20, -40, -60, -80, -100].forEach(tick => {
+        const y = yOf(tick);
+        cOut += `<line x1="${px}" y1="${y.toFixed(1)}" x2="${px + pW}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-width="1"/>`;
+        cOut += `<text x="${px - 7}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="#475569">${tick}</text>`;
+      });
+      if (cw.ep > 1) {
+        const maxE = Math.max(50, cw.ep);
+        const xOf = i => px + ((i + 1) / maxE) * pW;
+        const smooth = arr => {
+          const res = [];
+          let s = 0, win = 15;
+          for (let i = 0; i < arr.length; i++) {
+            s += arr[i];
+            if (i >= win) s -= arr[i - win];
+            res.push(s / Math.min(i + 1, win));
+          }
+          return res;
+        };
+        const mS = smooth(cw.rS), mQ = smooth(cw.rQ);
+        const dS = mS.map((v, i) => `${i === 0 ? 'M' : 'L'}${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
+        const dQ = mQ.map((v, i) => `${i === 0 ? 'M' : 'L'}${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
+        cOut += `<path d="${dQ}" fill="none" stroke="#dc2626" stroke-width="2.1"/>`;
+        cOut += `<path d="${dS}" fill="none" stroke="#2563eb" stroke-width="2.3"/>`;
+        cOut += `<text x="${px + pW/2}" y="${py + pH + 22}" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Episodes (1 &rarr; ${maxE})</text>`;
+      }
+      cSvg.innerHTML = cOut;
+
+      // 3. Stats
+      document.getElementById('cw-ep').textContent = cw.ep;
+      const avg20 = arr => arr.length ? (arr.slice(-20).reduce((a, b) => a + b, 0) / Math.min(20, arr.length)).toFixed(1) : '—';
+      document.getElementById('cw-sarsa-avg').textContent = avg20(cw.rS);
+      document.getElementById('cw-q-avg').textContent = avg20(cw.rQ);
+      document.getElementById('cw-falls').textContent = `${cw.fS} / ${cw.fQ}`;
+    }
+
+    document.getElementById('cw-step10').addEventListener('click', () => cwRunBatch(10));
+    document.getElementById('cw-step100').addEventListener('click', () => cwRunBatch(100));
+    document.getElementById('cw-reset').addEventListener('click', () => cwReset(0));
+    document.getElementById('cw-play').addEventListener('click', () => {
+      const btn = document.getElementById('cw-play');
+      if (cw.timer) { clearInterval(cw.timer); cw.timer = null; btn.textContent = 'Play'; return; }
+      if (cw.ep >= 500) cwReset(0);
+      btn.textContent = 'Pause';
+      cw.timer = setInterval(() => {
+        cwRunBatch(10);
+        if (cw.ep >= 500) { clearInterval(cw.timer); cw.timer = null; btn.textContent = 'Play'; }
+      }, 85);
+    });
+    document.getElementById('cw-eps').addEventListener('input', e => {
+      cw.eps = parseFloat(e.target.value);
+      document.getElementById('cw-eps-val').textContent = cw.eps.toFixed(2);
+      cwReset(250);
+    });
+    document.getElementById('cw-alpha').addEventListener('input', e => {
+      cw.alpha = parseFloat(e.target.value);
+      document.getElementById('cw-alpha-val').textContent = cw.alpha.toFixed(2);
+      cwReset(250);
+    });
+    cwReset(250);
+
+    // ===== WIDGET 2: WINDY GRIDWORLD (EX 6.5, 6.9, 6.10) =====
+    const WG_R = 7, WG_C = 10, WG_WIND = [0, 0, 0, 1, 1, 1, 2, 2, 1, 0];
+    const ACTS_4 = [[-1, 0], [0, 1], [1, 0], [0, -1]];
+    const ACTS_8 = [[-1, 0], [0, 1], [1, 0], [0, -1], [-1, 1], [1, 1], [1, -1], [-1, -1]];
+    const wg = { mode: '4', Q: null, steps: 0, epsCount: 0, epLens: [], hist: [[0, 0]], animIdx: -1, animPath: [], animTimer: null };
+
+    function wgActs() { return wg.mode === '4' ? ACTS_4 : ACTS_8; }
+    function wgStep(r, c, a, deterministic = false) {
+      const [dr, dc] = wgActs()[a];
+      let w = WG_WIND[c];
+      if (wg.mode === '8s' && w > 0 && !deterministic) {
+        w += Math.floor(Math.random() * 3) - 1;
+      }
+      const nr = Math.max(0, Math.min(WG_R - 1, r + dr - w));
+      const nc = Math.max(0, Math.min(WG_C - 1, c + dc));
+      return { r: nr, c: nc, done: nr === 3 && nc === 7 };
+    }
+    function wgReset(pretrain = 0) {
+      if (wg.animTimer) { clearInterval(wg.animTimer); wg.animTimer = null; }
+      const nA = wgActs().length;
+      wg.Q = Array.from({ length: WG_R }, () => Array.from({ length: WG_C }, () => Array(nA).fill(0)));
+      wg.steps = 0; wg.epsCount = 0; wg.epLens = []; wg.hist = [[0, 0]]; wg.animIdx = -1;
+      if (pretrain > 0) wgTrain(pretrain); else wgRender();
+    }
+    function wgTrain(budget) {
+      const targetSteps = wg.steps + budget;
+      const nA = wgActs().length;
+      const alpha = wg.mode === '8s' ? 0.25 : 0.5;
+      const pick = (r, c) => Math.random() < 0.1 ? Math.floor(Math.random() * nA) : randArgmax(wg.Q[r][c]);
+      while (wg.steps < targetSteps) {
+        let r = 3, c = 0, a = pick(r, c), epLen = 0;
+        while (wg.steps < targetSteps) {
+          const res = wgStep(r, c, a, false);
+          wg.steps++; epLen++;
+          const na = pick(res.r, res.c);
+          const nextQ = res.done ? 0 : wg.Q[res.r][res.c][na];
+          wg.Q[r][c][a] += alpha * (-1 + nextQ - wg.Q[r][c][a]);
+          if (res.done) {
+            wg.epsCount++;
+            wg.epLens.push(epLen);
+            wg.hist.push([wg.steps, wg.epsCount]);
+            break;
+          }
+          r = res.r; c = res.c; a = na;
+        }
+      }
+      wg.animIdx = -1;
+      wgRender();
+    }
+    function wgGreedyPath() {
+      const path = [[3, 0]], seen = new Set(['3,0']);
+      let r = 3, c = 0, reached = false;
+      for (let i = 0; i < 32; i++) {
+        const a = randArgmax(wg.Q[r][c]);
+        const res = wgStep(r, c, a, true);
+        path.push([res.r, res.c]);
+        if (res.done) { reached = true; break; }
+        const k = res.r + ',' + res.c;
+        if (seen.has(k)) break;
+        seen.add(k); r = res.r; c = res.c;
+      }
+      return { path, reached };
+    }
+    function wgRender() {
+      const svg = document.getElementById('wg-grid');
+      const ox = 20, oy = 18, cell = 38;
+      let out = '';
+      for (let r = 0; r < WG_R; r++) {
+        for (let c = 0; c < WG_C; c++) {
+          const x = ox + c * cell, y = oy + r * cell;
+          const isS = r === 3 && c === 0, isG = r === 3 && c === 7;
+          const windTint = WG_WIND[c] === 2 ? '#dbeafe' : (WG_WIND[c] === 1 ? '#eff6ff' : '#ffffff');
+          const fill = isS ? '#fef3b0' : (isG ? '#c5f0b4' : windTint);
+          out += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="${fill}" stroke="#1f2937" stroke-width="1.2"/>`;
+          if (isS) out += `<text x="${x + cell/2}" y="${y + 24}" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">S</text>`;
+          if (isG) out += `<text x="${x + cell/2}" y="${y + 24}" text-anchor="middle" font-size="14" font-weight="800" fill="#14532d">G</text>`;
+        }
+      }
+      // Wind numbers below columns
+      WG_WIND.forEach((w, c) => {
+        const x = ox + c * cell + cell / 2;
+        const y = oy + WG_R * cell + 20;
+        out += `<text x="${x}" y="${y}" text-anchor="middle" font-size="12" font-weight="700" fill="${w > 0 ? '#1d4ed8' : '#64748b'}">${w}</text>`;
+        if (w > 0) out += `<text x="${x}" y="${y + 13}" text-anchor="middle" font-size="10" fill="#3b82f6">${w === 2 ? '▲▲' : '▲'}</text>`;
+      });
+
+      const { path, reached } = wgGreedyPath();
+      wg.animPath = path;
+      if (wg.steps > 0) {
+        const d = path.map(([r, c], i) => `${i === 0 ? 'M' : 'L'}${ox + c * cell + cell/2},${oy + r * cell + cell/2}`).join(' ');
+        out += `<path d="${d}" fill="none" stroke="${reached ? '#2563eb' : '#94a3b8'}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+        if (wg.animIdx >= 0 && wg.animIdx < path.length) {
+          const [ar, ac] = path[wg.animIdx];
+          out += `<circle cx="${ox + ac * cell + cell/2}" cy="${oy + ar * cell + cell/2}" r="9" fill="#f59e0b" stroke="#111827" stroke-width="2"/>`;
+        }
+      }
+      svg.innerHTML = out;
+
+      // Right curve: Episodes vs Time steps
+      const cSvg = document.getElementById('wg-curve');
+      const px = 42, py = 26, pW = 240, pH = 205;
+      const maxX = Math.max(8000, wg.steps), maxY = Math.max(170, wg.epsCount + 10);
+      let cOut = `<text x="${px + pW/2}" y="16" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Episodes vs. Time Steps</text>`;
+      cOut += `<rect x="${px}" y="${py}" width="${pW}" height="${pH}" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>`;
+      [0, 50, 100, 150].forEach(t => {
+        if (t > maxY) return;
+        const y = py + pH - (t / maxY) * pH;
+        cOut += `<line x1="${px}" y1="${y.toFixed(1)}" x2="${px + pW}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-width="1"/>`;
+        cOut += `<text x="${px - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="#475569">${t}</text>`;
+      });
+      const dC = wg.hist.map(([s, e], i) => `${i === 0 ? 'M' : 'L'}${(px + (s / maxX) * pW).toFixed(1)},${(py + pH - (e / maxY) * pH).toFixed(1)}`).join(' ');
+      cOut += `<path d="${dC}" fill="none" stroke="#dc2626" stroke-width="2.3"/>`;
+      cOut += `<text x="${px + pW/2}" y="${py + pH + 22}" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Time Steps (0 &rarr; ${maxX})</text>`;
+      cSvg.innerHTML = cOut;
+
+      document.getElementById('wg-steps').textContent = wg.steps;
+      document.getElementById('wg-eps').textContent = wg.epsCount;
+      const rec = wg.epLens.slice(-20);
+      document.getElementById('wg-avg').textContent = rec.length ? `${(rec.reduce((a, b) => a + b, 0) / rec.length).toFixed(1)} steps` : '—';
+      document.getElementById('wg-len').textContent = wg.steps === 0 ? '—' : (reached ? `${path.length - 1} steps` : 'exploring...');
+    }
+
+    document.querySelectorAll('.wg-mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        wg.mode = btn.dataset.wgMode;
+        document.querySelectorAll('.wg-mode-btn').forEach(b => {
+          const active = b.dataset.wgMode === wg.mode;
+          b.style.background = active ? '#2563eb' : '';
+          b.className = active
+            ? 'wg-mode-btn px-2.5 py-1.5 rounded-lg font-semibold text-white'
+            : 'wg-mode-btn px-2.5 py-1.5 rounded-lg font-semibold bg-slate-100 text-slate-800 border border-slate-300';
+        });
+        wgReset(8000);
+      });
+    });
+    document.getElementById('wg-train500').addEventListener('click', () => wgTrain(500));
+    document.getElementById('wg-train8k').addEventListener('click', () => wgTrain(8000));
+    document.getElementById('wg-reset').addEventListener('click', () => wgReset(0));
+    document.getElementById('wg-anim').addEventListener('click', () => {
+      if (wg.animTimer) { clearInterval(wg.animTimer); wg.animTimer = null; }
+      if (wg.steps === 0) wgTrain(8000);
+      wg.animIdx = 0;
+      wgRender();
+      wg.animTimer = setInterval(() => {
+        wg.animIdx++;
+        if (wg.animIdx >= wg.animPath.length) {
+          clearInterval(wg.animTimer); wg.animTimer = null;
+          wg.animIdx = wg.animPath.length - 1;
+        }
+        wgRender();
+      }, 240);
+    });
+    wgReset(8000);
+  </script>
+</body>
+</html>
