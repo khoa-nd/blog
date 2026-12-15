@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 06 &middot; Stream Ciphers: LFSR Ghosts, RC4 Biases &amp; ChaCha20</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 120%; }
+    .cryptex-root {
+      background:
+        radial-gradient(ellipse at 86% 6%, rgba(52, 211, 153, 0.08), transparent 44%),
+        radial-gradient(ellipse at 12% 45%, rgba(192, 132, 252, 0.07), transparent 44%),
+        #06090f;
+      color: #e2e8f0; min-height: 100vh;
+    }
+    .cryptex-stage { background: #0b1220; color: #e2e8f0; border: 1.5px solid #1e293b; border-radius: 16px; box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45); }
+    .cryptex-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; color: #e2e8f0; background: #090e1a; }
+    .cryptex-table th, .cryptex-table td { border: 1.5px solid #283548; padding: 10px 12px; text-align: left; vertical-align: top; }
+    .cryptex-table th { text-align: center; font-weight: 700; background: #0f172a; color: #f8fafc; }
+    .cryptex-table th span { display: block; font-weight: 400; font-style: italic; color: #94a3b8; font-size: 0.74rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: #94a3b8; font-size: 0.82rem; text-decoration: none; transition: color 0.15s, border-color 0.15s; }
+    .toc-link:hover, .toc-link.active { color: #34d399; border-left-color: #34d399; font-weight: 600; }
+    .cryptex-btn { transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease; }
+    .cryptex-btn:hover { transform: translateY(-1px); }
+    .matrix-cell { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.72rem; padding: 6px 8px; border-radius: 8px; border: 1px solid #1e293b; background: #090e1a; text-align: center; transition: background-color 0.2s, border-color 0.2s, color 0.2s; }
+    .matrix-cell.changed { background: #052e1c; border-color: #34d399; color: #6ee7b7; }
+    .matrix-cell.origin { background: #2b1905; border-color: #fbbf24; color: #fde68a; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #06090f;
+    --content: #090e1a;
+    --card: #0c1322;
+    --sidebar: #090e1a;
+    --border: #1e293b;
+    --card-border: #1e293b;
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --placeholder: #64748b;
+    --code-foreground: #34d399;
+    --primary: #10b981;
+    --primary-foreground: #022c22;
+    --secondary: #052e1c;
+    --secondary-foreground: #6ee7b7;
+    --accent: #2b1905;
+    --link: #34d399;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #f87171;
+    --chart-1: #34d399;
+    --chart-2: #fbbf24;
+    --chart-3: #c084fc;
+    --chart-4: #60a5fa;
+    --chart-5: #f87171;
+    --chart-6: #2dd4bf;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #06090f;
+    color: #e2e8f0;
+  }
+  .pub-nav-bar {
+    background: #090e1a;
+    border-bottom: 1px solid #1e293b;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #34d399;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    color: #fbbf24;
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: #052e1c;
+    border: 1px solid #10b981;
+    color: #6ee7b7 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="cryptex-root antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../cryptography-all-in-one.html">&larr; Codex Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-06-a2-stream-ciphers-lfsr-rc4-chacha20.py" target="_blank" rel="noopener">Hacker Lab (.py)</a></div><div class="pub-nav-pills"><a href="day-05-a1-computational-security-reductions-cpa-cca.html">&larr; Day 05</a> &middot; <span style="font-weight:700;color:#fbbf24;">DAY 06 / 56 &middot; SC Ch.5 · KL §3.6.1, §7.1 · CS255 L2</span></div></div></nav>
+
+
+  <!-- TOP OBSIDIAN TELEMETRY HEADER -->
+  <header class="sticky top-0 z-20 bg-[#06090f]/95 backdrop-blur border-b border-slate-800 px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-mono font-bold text-slate-950 bg-emerald-400">&#9670;</span>
+        <span class="font-bold text-sm tracking-tight text-slate-100">Cryptography - All-in-one &middot; Day 06 / 56</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/70">Arc II &middot; Symmetric Forge</span>
+        <span class="px-2.5 py-1 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">~60m Study</span>
+        <span class="hidden md:inline text-slate-400">SC Ch.5 &middot; KL &sect;3.6.1, &sect;7.1 &middot; CS255 L2</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING GRIMOIRE -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER READING COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- SECTION 0: MYTH & THREAT HOOK (10 MIN)                    -->
+      <!-- ========================================================= -->
+      <section id="myth-hook" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-mono text-amber-300/90">ARC II: SYMMETRIC FORGE &amp; FIRST APPLICATIONS &rsaquo; SC Ch.5 &middot; KL &sect;3.6.1, &sect;7.1 &middot; CS255 L2</div>
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-white leading-tight">
+          Stream Ciphers: LFSR Ghosts, RC4 Biases &amp; ChaCha20
+        </h1>
+        <p class="text-base text-slate-300 leading-relaxed">
+          During the 1940s, Soviet intelligence duplicated pages of one-time pads under wartime pressure&mdash;allowing US <strong class="text-white">Project Venona</strong> cryptanalysts to XOR paired intercepts, strip the keystream away, and unmask atomic spies (CS255 L2). Half a century later, engineers repeated the exact same sin in silicon: <strong class="text-rose-300">WEP Wi-Fi</strong> prepended a tiny 24-bit nonce to an RC4 key, triggering birthday collisions after just <code class="font-mono text-xs text-rose-300">2^12 = 4,096</code> packets, while legacy Microsoft Word and Excel reused a document&rsquo;s nonce across edits (SC Ch.5).
+          <strong class="text-white">Why did two-time pad nonce reuse doom Venona and WEP, and how does Daniel Bernstein&rsquo;s ChaCha20 ARX dance turn a 256-bit key into lightning-fast, cache-timing-proof confusion?</strong>
+        </p>
+
+        <!-- 1-Hour Cognitive Pacing Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-amber-300 font-bold">10m</span> Venona &amp; WEP Lore</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-emerald-300 font-bold">25m</span> LFSR, RC4 &amp; ChaCha20</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-purple-300 font-bold">10m</span> Cryptex Simulators</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-sky-300 font-bold">15m</span> Python Lab &amp; Seals</div>
+        </div>
+
+        <!-- Arcane Threat Admonition Box -->
+        <div class="rounded-xl border border-amber-500/40 bg-[#0c1322] p-4 flex gap-3.5 items-start shadow-lg">
+          <div class="w-1 self-stretch rounded-full bg-gradient-to-b from-amber-400 to-emerald-400 shrink-0"></div>
+          <div class="space-y-1.5 text-sm">
+            <div class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold">Irreducible Security Seal &middot; S = G(k, nonce)</div>
+            <p class="text-slate-300 leading-relaxed">
+              A stream cipher replaces the impossible key length of Shannon&rsquo;s One-Time Pad with a <strong class="text-emerald-300">deterministic pseudorandom keystream</strong>: <code class="font-mono text-xs text-emerald-300">C = P &oplus; SC(K, N)</code>. Two iron laws govern every stream cipher: <strong class="text-white">(1) Never repeat <code class="font-mono text-xs text-rose-300">(K, N)</code></strong>&mdash;otherwise <code class="font-mono text-xs text-rose-300">C&#8321; &oplus; C&#8322; = P&#8321; &oplus; P&#8322;</code>; and <strong class="text-white">(2) XOR encryption is trivially malleable</strong>&mdash;flipping ciphertext bit <code class="font-mono text-xs text-sky-300">i</code> flips plaintext bit <code class="font-mono text-xs text-sky-300">i</code> unless paired with a MAC (such as <code class="font-mono text-xs text-emerald-300">ChaCha20-Poly1305</code>).
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: STREAM CIPHER ARCHITECTURE (10 MIN)            -->
+      <!-- ========================================================= -->
+      <section id="stream-architecture" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">01</span>
+          Formal Syntax: Stateful Gears vs. Counter Engines
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          Katz &amp; Lindell (&sect;3.6.1) formalize a stream cipher as a deterministic pair <code class="font-mono text-xs text-emerald-300">(Init, Next)</code> that emits pseudorandom bits on demand&mdash;solving the fixed-length limitation of a raw PRG. Without an IV, <code class="font-mono text-xs text-sky-300">G&#8467;(s) = GetBits&#8321;(Init(s), 1&#8467;)</code> acts as a variable-output <strong class="text-white">PRG</strong> suited to <em>synchronized</em> sessions (zero ciphertext expansion, strict in-order delivery). With a public <strong class="text-amber-300">nonce / IV</strong>, <code class="font-mono text-xs text-purple-300">F&#8467;_s(IV) = GetBits&#8321;(Init(s, IV), 1&#8467;)</code> must act as a <strong class="text-white">PRF</strong>, enabling stateless, CPA-secure <em>unsynchronized</em> encryption: <code class="font-mono text-xs text-emerald-300">&lt;IV, F&#8467;_k(IV) &oplus; m&gt;</code> (KL Construction 3.31).
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs font-bold text-purple-300">STATEFUL ARCHITECTURE</span>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-purple-950/70 text-purple-300 border border-purple-700/60">RC4 &middot; A5/1 &middot; Grain-128a</span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Initializes a secret internal state <code class="font-mono text-purple-200">st&#8320; = Init(K, N)</code> and mutates it sequentially via <code class="font-mono text-purple-200">(y_t, st_t) = Next(st_{t-1})</code>. Compact in dedicated ASIC hardware (&lt;1,000 gate-equivalents), but cannot seek randomly into block <code class="font-mono text-slate-200">i</code> or parallelize across CPU cores.
+            </p>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs font-bold text-emerald-300">COUNTER-BASED ARCHITECTURE</span>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/60">ChaCha20 &middot; Salsa20 &middot; AES-CTR</span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Evaluates independent keystream blocks <code class="font-mono text-emerald-200">KS_i = F_K(N || &lt;i&gt;)</code> directly from key, nonce, and block counter (KL Construction 3.30). Zero rolling secret state, effortless SIMD vectorization, and <code class="font-mono text-emerald-200">O(1)</code> random-access seeking for video, disk, and QUIC packets.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: CHACHA20 ARX ANATOMY & SUB-CIRCUIT ZOOM        -->
+      <!-- ========================================================= -->
+      <section id="chacha-anatomy" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-amber-400 font-mono text-sm">02</span>
+          ChaCha20 ARX Architecture &amp; Quarter-Round Sub-Circuit
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          Designed by Daniel J. Bernstein (Salsa20 in 2005 for eSTREAM; ChaCha20 in 2008; standardized in <strong class="text-white">RFC 8439</strong>), ChaCha20 abandons byte-lookup S-boxes completely&mdash;eliminating cache-timing side channels in software. Its 512-bit state is a <code class="font-mono text-xs text-sky-300">4&times;4</code> matrix of 32-bit words loaded with the ASCII constant <code class="font-mono text-xs text-amber-300">&quot;expand 32-byte k&quot;</code>, a 256-bit key, a 32-bit block counter, and a 96-bit nonce. After <strong class="text-white">20 rounds</strong> (10 alternating Column + Diagonal double-rounds), ChaCha20 adds the initial matrix word-wise (<code class="font-mono text-xs text-emerald-300">P(S&#8320;) &#8862; S&#8320;</code>). Without that final feed-forward addition, an attacker could simply run the reversible ARX permutation backward to recover <code class="font-mono text-xs text-rose-300">K</code>! With it, KL &sect;7.1.5 notes <code class="font-mono text-xs text-emerald-300">F_k(x)</code> is a provable PRF in the Random-Permutation Model.
+        </p>
+
+        <!-- OBSIDIAN ARCHITECTURE + FOCAL GOLD SUB-CIRCUIT ZOOM SVG -->
+        <figure class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <svg viewBox="0 0 760 470" class="w-full min-w-[640px] h-auto block" role="img" aria-label="RFC 8439 ChaCha20 block pipeline zooming into the ARX quarter-round sub-circuit">
+            <defs>
+              <marker id="arr-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa" />
+              </marker>
+              <marker id="arr-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+              </marker>
+              <marker id="arr-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+              </marker>
+            </defs>
+
+            <!-- Top Label -->
+            <text x="20" y="24" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" font-weight="700">TOP-LEVEL RFC 8439 CHACHA20 BLOCK PIPELINE (512-BIT STATE)</text>
+
+            <!-- Box 1: 4x4 Initial State Matrix -->
+            <rect x="20" y="42" width="166" height="106" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75" />
+            <text x="103" y="62" fill="#93c5fd" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">Initial State S&#8320;</text>
+            <text x="103" y="82" fill="#fbbf24" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">c&#8320; c&#8321; c&#8322; c&#8323; (const)</text>
+            <text x="103" y="100" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">k&#8320;..k&#8327; (256-bit key)</text>
+            <text x="103" y="118" fill="#c084fc" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">ctr | n&#8320; n&#8321; n&#8322; (128b)</text>
+            <text x="103" y="137" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">16 &times; 32-bit words</text>
+
+            <!-- Arrow 1 -> 2 -->
+            <line x1="186" y1="95" x2="226" y2="95" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky)" />
+
+            <!-- Focal Module (Arcane Gold, Dashed) -->
+            <rect x="232" y="40" width="212" height="110" rx="12" fill="#2b1905" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="6 4" />
+            <text x="338" y="64" fill="#fde68a" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">20-Round ARX Core P</text>
+            <text x="338" y="84" fill="#fbbf24" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">10 &times; (4 Col QR + 4 Diag QR)</text>
+            <rect x="256" y="96" width="164" height="36" rx="8" fill="#1c1104" stroke="#f59e0b" stroke-width="1.5" />
+            <text x="338" y="119" fill="#fef3c7" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">QR(a, b, c, d)</text>
+
+            <!-- Arrow 2 -> Feed-forward -->
+            <line x1="444" y1="95" x2="492" y2="95" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky)" />
+
+            <!-- Feed-forward bypass line from S0 -->
+            <path d="M 103 42 L 103 28 L 520 28 L 520 69" fill="none" stroke="#34d399" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-em)" />
+            <text x="338" y="23" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Feed-forward +S&#8320; (prevents inversion!)</text>
+
+            <!-- Box 3: Word-wise Add mod 2^32 -->
+            <circle cx="520" cy="95" r="24" fill="#052e1c" stroke="#34d399" stroke-width="2" />
+            <text x="520" y="101" fill="#6ee7b7" font-size="18" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">&#8862;</text>
+            <text x="520" y="138" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">mod 2&#179;&#178;</text>
+
+            <!-- Arrow 3 -> XOR with Plaintext -->
+            <line x1="544" y1="95" x2="594" y2="95" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)" />
+
+            <!-- Box 4: Keystream XOR Plaintext -->
+            <rect x="600" y="48" width="140" height="94" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75" />
+            <text x="670" y="72" fill="#6ee7b7" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">Keystream KS_i</text>
+            <text x="670" y="94" fill="#e2e8f0" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">C_i = P_i &oplus; KS_i</text>
+            <text x="670" y="116" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">64 bytes / block</text>
+            <text x="670" y="133" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">O(1) seek &amp; SIMD</text>
+
+            <!-- DIVERGING AZURE BEAM INTO ZOOMED SUB-CIRCUIT -->
+            <polygon points="232,150 444,150 740,210 20,210" fill="#3b82f6" opacity="0.16" />
+            <line x1="232" y1="150" x2="20" y2="210" stroke="#60a5fa" stroke-width="1.6" stroke-dasharray="5 4" />
+            <line x1="444" y1="150" x2="740" y2="210" stroke="#60a5fa" stroke-width="1.6" stroke-dasharray="5 4" />
+
+            <!-- ZOOMED-IN SUB-CIRCUIT PANEL -->
+            <rect x="20" y="210" width="720" height="244" rx="14" fill="#090e1a" stroke="#60a5fa" stroke-width="1.75" />
+            <text x="38" y="236" fill="#fde68a" font-size="13" font-family="ui-monospace, monospace" font-weight="700">SUB-CIRCUIT ZOOM &middot; CHACHA20 QUARTER-ROUND QR(a, b, c, d) — PURE ARX</text>
+
+            <!-- 4 ARX Steps -->
+            <!-- Step 1 -->
+            <rect x="38" y="254" width="156" height="114" rx="10" fill="#0c1322" stroke="#fbbf24" stroke-width="1.6" />
+            <text x="116" y="276" fill="#fbbf24" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">STEP 1 (&lt;&lt;&lt; 16)</text>
+            <text x="116" y="302" fill="#e2e8f0" font-size="13" font-family="ui-monospace, monospace" text-anchor="middle">a = a &#8862; b</text>
+            <text x="116" y="324" fill="#93c5fd" font-size="13" font-family="ui-monospace, monospace" text-anchor="middle">d = d &oplus; a</text>
+            <text x="116" y="346" fill="#c084fc" font-size="13" font-family="ui-monospace, monospace" text-anchor="middle">d = d &lt;&lt;&lt; 16</text>
+
+            <line x1="194" y1="311" x2="212" y2="311" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-gold)" />
+
+            <!-- Step 2 -->
+            <rect x="216" y="254" width="156" height="114" rx="10" fill="#0c1322" stroke="#34d399" stroke-width="1.6" />
+            <text x="294" y="276" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">STEP 2 (&lt;&lt;&lt; 12)</text>
+            <text x="294" y="302" fill="#e2e8f0" font-size="13" font-family="ui-monospace, monospace" text-anchor="middle">c = c &#8862; d</text>
+            <text x="294" y="324" fill="#93c5fd" font-size="13" font-family="ui-monospace, monospace" text-anchor="middle">b = b &oplus; c</text>
+            <text x="294" y="346" fill="#c084fc" font-size="13" font-family="ui-monospace, monospace" text-anchor="middle">b = b &lt;&lt;&lt; 12</text>
+
+            <line x1="372" y1="311" x2="390" y2="311" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-gold)" />
+
+            <!-- Step 3 -->
+            <rect x="394" y="254" width="156" height="114" rx="10" fill="#0c1322" stroke="#60a5fa" stroke-width="1.6" />
+            <text x="472" y="276" fill="#60a5fa" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">STEP 3 (&lt;&lt;&lt; 8)</text>
+            <text x="472" y="302" fill="#e2e8f0" font-size="13" font-family="ui-monospace, monospace" text-anchor="middle">a = a &#8862; b</text>
+            <text x="472" y="324" fill="#93c5fd" font-size="13" font-family="ui-monospace, monospace" text-anchor="middle">d = d &oplus; a</text>
+            <text x="472" y="346" fill="#c084fc" font-size="13" font-family="ui-monospace, monospace" text-anchor="middle">d = d &lt;&lt;&lt; 8</text>
+
+            <line x1="550" y1="311" x2="568" y2="311" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-gold)" />
+
+            <!-- Step 4 -->
+            <rect x="572" y="254" width="150" height="114" rx="10" fill="#0c1322" stroke="#c084fc" stroke-width="1.6" />
+            <text x="647" y="276" fill="#c084fc" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">STEP 4 (&lt;&lt;&lt; 7)</text>
+            <text x="647" y="302" fill="#e2e8f0" font-size="13" font-family="ui-monospace, monospace" text-anchor="middle">c = c &#8862; d</text>
+            <text x="647" y="324" fill="#93c5fd" font-size="13" font-family="ui-monospace, monospace" text-anchor="middle">b = b &oplus; c</text>
+            <text x="647" y="346" fill="#c084fc" font-size="13" font-family="ui-monospace, monospace" text-anchor="middle">b = b &lt;&lt;&lt; 7</text>
+
+            <!-- Bottom ARX Callout Strip -->
+            <rect x="38" y="384" width="684" height="54" rx="8" fill="#0b1220" stroke="#334155" stroke-width="1.2" />
+            <text x="52" y="405" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700">WHY ARX WORKS:</text>
+            <text x="166" y="405" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">&#8862; (mod 2&#179;&#178;) injects carry-bit nonlinearity; &oplus; mixes algebraically incompatible GF(2);</text>
+            <text x="52" y="425" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">&lt;&lt;&lt; spreads carries across all 32 bit lanes. Zero table lookups = constant-time CPU execution.</text>
+          </svg>
+          <figcaption class="mt-3 text-xs text-slate-400 leading-relaxed">
+            <strong class="text-slate-200">Figure 1.</strong> RFC 8439 ChaCha20 pairs a reversible 20-round ARX permutation <code class="font-mono text-amber-300">P</code> with a non-invertible feed-forward addition <code class="font-mono text-emerald-300">&#8862; S&#8320;</code>. Full 512-bit diffusion completes in ~4 rounds; the best known differential-bias attack (Aumasson et al., 2008) reaches 7&ndash;8 rounds (<code class="font-mono text-slate-300">2^251</code> on Salsa20/8), leaving a 12-round security margin.
+          </figcaption>
+        </figure>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: LFSR GHOSTS & RC4 BIASES (15 MIN)              -->
+      <!-- ========================================================= -->
+      <section id="lfsr-rc4-graveyard" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-rose-400 font-mono text-sm">03</span>
+          The Cipher Graveyard: LFSR Linearity, A5/1 &amp; RC4 Biases
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          Understanding why ChaCha20 looks the way it does requires studying the wreckage of three decades of broken stream ciphers (SC Ch.5, KL &sect;7.1):
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- LFSR -->
+          <div class="rounded-xl border border-rose-800/50 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs font-bold text-rose-300">1. LFSRs &amp; CORRELATION GHOSTS</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              An <code class="font-mono text-slate-100">n</code>-bit LFSR hits maximal period <code class="font-mono text-emerald-300">2^n &minus; 1</code> iff its feedback polynomial is <strong class="text-white">primitive</strong> (e.g., <code class="font-mono text-emerald-300">1+X&sup3;+X&#8308;</code> &rarr; 15; reducible <code class="font-mono text-rose-300">1+X+X&sup3;+X&#8308;</code> &rarr; 6). Yet pure XOR feedback is linear: observing <code class="font-mono text-rose-300">2n</code> output bits lets Gaussian elimination or Berlekamp&ndash;Massey solve both state and taps! Even naive nonlinear combiners fail: <code class="font-mono text-amber-300">y = (a &and; b) &oplus; c</code> agrees with <code class="font-mono text-amber-300">c</code> with probability <code class="font-mono text-rose-300">3/4</code>, splitting key search from <code class="font-mono text-slate-200">2^(n_a+n_b+n_c)</code> down to <code class="font-mono text-rose-300">2^(n_c) + 2^(n_a+n_b)</code> (KL &sect;7.1.2).
+            </p>
+          </div>
+
+          <!-- Hardware Redemption vs A5/1 -->
+          <div class="rounded-xl border border-sky-800/50 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs font-bold text-sky-300">2. A5/1 (BROKEN) vs. GRAIN-128a / TRIVIUM</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              2G GSM&rsquo;s <strong class="text-rose-300">A5/1</strong> combined three LFSRs (19+22+23 = 64 bits) with majority irregular clocking (<code class="font-mono text-slate-200">P=3/4</code> per tick). Its short state fell to <code class="font-mono text-rose-300">2^54</code> guess-and-determine and 2 TB GPU TMTO tables enabling near-real-time voice decryption. Modern eSTREAM hardware survivors fix this at the core: <strong class="text-emerald-300">Grain-128a</strong> pairs a 128-bit LFSR (guaranteed period &ge; <code class="font-mono text-emerald-300">2^128&minus;1</code>) with a degree-4 128-bit NFSR, while <strong class="text-emerald-300">Trivium</strong> couples three NFSRs (288 bits, 1,152 warmup ticks).
+            </p>
+          </div>
+
+          <!-- RC4 WEP & TLS -->
+          <div class="rounded-xl border border-amber-700/50 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs font-bold text-amber-300">3. RC4 IN WEP &amp; TLS: BIASES &amp; RELATED KEYS</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              RC4 swaps entries of a 256-byte permutation <code class="font-mono text-slate-200">S</code>. Two fatal flaws killed it: <strong class="text-white">(a) Single-byte bias:</strong> when <code class="font-mono text-rose-300">S&#8320;[2]=0</code> and <code class="font-mono text-rose-300">S&#8320;[1]&ne;2</code>, the 2nd keystream byte is forced to <code class="font-mono text-rose-300">0</code>, yielding <code class="font-mono text-rose-300">Pr[KS&#8322;=0] &approx; 2/256</code> (2&times; uniform!), enabling broadcast cookie recovery in TLS; <strong class="text-white">(b) WEP IV prepending:</strong> <code class="font-mono text-amber-300">IV=(3,255,X)</code> leaves <code class="font-mono text-slate-200">S[0],S[1],S[3]</code> intact ~5% of the time (<code class="font-mono text-slate-200">(253/256)^252</code>), leaking <code class="font-mono text-rose-300">K[0]</code> directly from byte 1!
+            </p>
+          </div>
+
+          <!-- Implementation Traps -->
+          <div class="rounded-xl border border-purple-700/50 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs font-bold text-purple-300">4. OVER-OPTIMIZATION &amp; HARDWARE BACKDOORS</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Even a one-line C &ldquo;optimization&rdquo; annihilates RC4: replacing <code class="font-mono text-slate-200">swap(S[i], S[j])</code> with the XOR-swap macro <code class="font-mono text-rose-300">x^=y; y^=x; x^=y</code> silently zeroes <code class="font-mono text-rose-300">S[i]</code> whenever <code class="font-mono text-rose-300">i == j</code>, collapsing the keystream into <code class="font-mono text-rose-300">00 00 00...</code> within 64 KB (SC Ch.5 Listing 5-5). Worse, proprietary satphone ciphers (<strong class="text-white">GMR-1/GMR-2</strong>) baked broken LFSR designs directly into unpatchable hardware.
+            </p>
+          </div>
+        </div>
+
+        <!-- CROSS-SOURCE SYNTHESIS MATRIX -->
+        <div id="source-matrix" class="overflow-x-auto rounded-xl border border-slate-800 scroll-mt-20">
+          <table class="cryptex-table">
+            <thead>
+              <tr>
+                <th class="w-36">Dimension<span>Unified Lens</span></th>
+                <th>Serious Cryptography<span>Aumasson &middot; Ch. 5</span></th>
+                <th>Modern Cryptography 3E<span>Katz &amp; Lindell &middot; &sect;3.6.1, &sect;7.1</span></th>
+                <th>Stanford CS255<span>Boneh &middot; Lecture 2</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-mono text-xs text-emerald-300 font-bold">Core Model</td>
+                <td>Deterministic DRBG + public nonce; stateful vs. counter-based split.</td>
+                <td><code class="font-mono text-xs">(Init, Next)</code>: PRG (no IV, sync) vs. PRF (with IV, unsync Const. 3.31).</td>
+                <td>Practical One-Time Pad via PRG <code class="font-mono text-xs">G:{0,1}^s &rarr; {0,1}^n</code>; semantic security.</td>
+              </tr>
+              <tr>
+                <td class="font-mono text-xs text-amber-300 font-bold">Hardware FSRs</td>
+                <td>Primitive polynomials (<code class="font-mono text-xs">2^n&minus;1</code>), Berlekamp&ndash;Massey, A5/1 TMTO, Grain-128a.</td>
+                <td>Transition graph, <code class="font-mono text-xs">2n</code>-bit <code class="font-mono text-xs">GF(2)</code> linear system, combiner <code class="font-mono text-xs">3/4</code> correlation, Trivium.</td>
+                <td>Why predictable linear/short-seed PRGs (glibc, early CSS) collapse immediately.</td>
+              </tr>
+              <tr>
+                <td class="font-mono text-xs text-rose-300 font-bold">RC4 &amp; Nonce Reuse</td>
+                <td>WEP 24-bit IV collision (<code class="font-mono text-xs">2^12</code>), TLS broadcast bias, Word/Excel edit reuse, XOR-swap bug.</td>
+                <td>Exact proof of <code class="font-mono text-xs">Pr[y&#8322;=0] &approx; 2/256</code> and WEP <code class="font-mono text-xs">IV=(3,255,X)</code> key-byte recovery.</td>
+                <td>Project Venona, WEP, MS-PPTP two-time pad &amp; active ciphertext bit-flipping.</td>
+              </tr>
+              <tr>
+                <td class="font-mono text-xs text-sky-300 font-bold">Modern Standard</td>
+                <td>Salsa20/ChaCha20 4&times;4 matrix, 4-round full diffusion, Salsa20/8 <code class="font-mono text-xs">2^251</code> bias analysis.</td>
+                <td>ChaCha20 ARX permutation <code class="font-mono text-xs">P</code> + feed-forward <code class="font-mono text-xs">&#8862;</code> proved PRF in random-permutation model.</td>
+                <td>Use authenticated counter streams (<code class="font-mono text-xs">ChaCha20-Poly1305</code> / <code class="font-mono text-xs">AES-GCM</code>), never bare XOR.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: CRYPTEX PLAYGROUND (10 MIN)                    -->
+      <!-- ========================================================= -->
+      <section id="cryptex-playground" class="space-y-6 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-purple-400 font-mono text-sm">04</span>
+          Cryptex Playground: LFSR Ghost Probe &amp; ChaCha20 ARX Forge
+        </h2>
+
+        <!-- SIMULATOR 1: 4-BIT LFSR PRIMITIVE PERIOD & LINEARITY PROBE -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+            <div>
+              <div class="font-mono text-xs text-purple-300 font-bold uppercase tracking-wider">Cryptex Unit 1 &middot; 4-Bit LFSR Cycle &amp; Tap Explorer</div>
+              <p class="text-xs text-slate-400 mt-0.5">Compare SC Ch.5 Fig. 5-5 (non-primitive, period 6) vs. Fig. 5-6 (primitive, maximal period 15) and watch states cycle live.</p>
+            </div>
+            <div class="flex flex-wrap gap-2 text-xs font-mono">
+              <button id="preset-nonprim" type="button" class="cryptex-btn px-2.5 py-1.5 rounded-lg bg-rose-950/70 text-rose-200 border border-rose-700/70">1+X+X&sup3;+X&#8308; (P=6)</button>
+              <button id="preset-prim" type="button" class="cryptex-btn px-2.5 py-1.5 rounded-lg bg-emerald-950/80 text-emerald-200 border border-emerald-600/80">1+X&sup3;+X&#8308; (Max 15)</button>
+              <button id="lfsr-step" type="button" class="cryptex-btn px-2.5 py-1.5 rounded-lg bg-amber-950/80 text-amber-200 border border-amber-600/80">Clock +1</button>
+              <button id="lfsr-reset" type="button" class="cryptex-btn px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-200 border border-slate-700">Reset</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <svg id="lfsr-svg" viewBox="0 0 680 156" class="w-full min-w-[520px] h-auto block" role="img" aria-label="4-bit LFSR shift register state diagram">
+              <!-- Feedback bus -->
+              <path id="fb-wire" d="M 520 34 L 120 34 L 120 72" fill="none" stroke="#c084fc" stroke-width="2" />
+              <circle cx="340" cy="34" r="14" fill="#240b3b" stroke="#c084fc" stroke-width="1.8" />
+              <text x="340" y="39" fill="#e9d5ff" font-size="14" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">&oplus;</text>
+
+              <!-- Tap vertical wires (toggled by JS) -->
+              <line id="tap-wire-3" x1="170" y1="72" x2="170" y2="34" stroke="#34d399" stroke-width="2" stroke-dasharray="4 3" />
+              <line id="tap-wire-2" x1="280" y1="72" x2="280" y2="34" stroke="#34d399" stroke-width="2" stroke-dasharray="4 3" />
+              <line id="tap-wire-1" x1="390" y1="72" x2="390" y2="34" stroke="#34d399" stroke-width="2" stroke-dasharray="4 3" />
+              <line id="tap-wire-0" x1="500" y1="72" x2="500" y2="34" stroke="#34d399" stroke-width="2" stroke-dasharray="4 3" />
+
+              <!-- 4 Register cells: L4(s3), L3(s2), L2(s1), L1(s0) -->
+              <g font-family="ui-monospace, monospace" text-anchor="middle">
+                <rect x="125" y="72" width="90" height="54" rx="10" fill="#090e1a" stroke="#60a5fa" stroke-width="1.8" />
+                <text x="170" y="92" fill="#94a3b8" font-size="12">s&#8323; (X&#185;)</text>
+                <text id="lfsr-b3" x="170" y="116" fill="#f8fafc" font-size="20" font-weight="700">0</text>
+
+                <rect x="235" y="72" width="90" height="54" rx="10" fill="#090e1a" stroke="#60a5fa" stroke-width="1.8" />
+                <text x="280" y="92" fill="#94a3b8" font-size="12">s&#8322; (X&sup2;)</text>
+                <text id="lfsr-b2" x="280" y="116" fill="#f8fafc" font-size="20" font-weight="700">0</text>
+
+                <rect x="345" y="72" width="90" height="54" rx="10" fill="#090e1a" stroke="#60a5fa" stroke-width="1.8" />
+                <text x="390" y="92" fill="#94a3b8" font-size="12">s&#8321; (X&sup3;)</text>
+                <text id="lfsr-b1" x="390" y="116" fill="#f8fafc" font-size="20" font-weight="700">0</text>
+
+                <rect x="455" y="72" width="90" height="54" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.8" />
+                <text x="500" y="92" fill="#6ee7b7" font-size="12">s&#8320; (X&#8308;)</text>
+                <text id="lfsr-b0" x="500" y="116" fill="#34d399" font-size="20" font-weight="700">1</text>
+
+                <!-- Shift arrows -->
+                <text x="225" y="104" fill="#60a5fa" font-size="15" font-weight="700">&rarr;</text>
+                <text x="335" y="104" fill="#60a5fa" font-size="15" font-weight="700">&rarr;</text>
+                <text x="445" y="104" fill="#60a5fa" font-size="15" font-weight="700">&rarr;</text>
+                <text x="568" y="104" fill="#34d399" font-size="13" font-weight="700">&rarr; OUT</text>
+                <text id="lfsr-next-fb" x="72" y="104" fill="#c084fc" font-size="12" font-weight="700">fb = 1</text>
+              </g>
+            </svg>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+            <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-2.5">
+              <div class="text-slate-400">Active Polynomial &amp; Period</div>
+              <div id="lfsr-poly-readout" class="text-emerald-300 font-bold mt-1">1 + X&sup3; + X&#8308; &middot; Period = 15 (Maximal)</div>
+            </div>
+            <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-2.5">
+              <div class="text-slate-400">Clock Tick / Output Bits</div>
+              <div id="lfsr-stream-readout" class="text-sky-300 font-bold mt-1 truncate">Tick 0 &middot; Out: (none yet)</div>
+            </div>
+            <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-2.5">
+              <div class="text-slate-400">GF(2) Key+Tap Leak Status</div>
+              <div id="lfsr-leak-readout" class="text-amber-300 font-bold mt-1">Need 2n = 8 bits to crack</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SIMULATOR 2: CHACHA20 LIVE AVALANCHE + TWO-TIME PAD / MALLEABILITY -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+            <div>
+              <div class="font-mono text-xs text-emerald-300 font-bold uppercase tracking-wider">Cryptex Unit 2 &middot; ChaCha20 Avalanche &amp; Two-Time Pad Debugger</div>
+              <p class="text-xs text-slate-400 mt-0.5">Run real RFC 8439 ChaCha20 in your browser or test nonce reuse &amp; active ciphertext forgery.</p>
+            </div>
+            <div class="flex gap-2 text-xs font-mono">
+              <button id="tab-avalanche" type="button" class="cryptex-btn px-3 py-1.5 rounded-lg bg-emerald-950/90 text-emerald-200 border border-emerald-500">ARX Diffusion</button>
+              <button id="tab-malleable" type="button" class="cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-slate-700">Nonce Reuse &amp; Bit-Flip</button>
+            </div>
+          </div>
+
+          <!-- TAB A: LIVE CHACHA20 DIFFUSION -->
+          <div id="panel-avalanche" class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+              <label class="flex items-center gap-3 text-slate-300">
+                ChaCha Rounds:
+                <input id="cc-rounds" type="range" min="0" max="20" value="4" class="accent-emerald-400 w-40" />
+                <span id="cc-round-val" class="text-amber-300 font-bold w-16">4 / 20</span>
+              </label>
+              <div id="cc-hamming-badge" class="px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-600/70 text-emerald-300 font-bold">
+                Diff: 247 / 512 bits (48.2%)
+              </div>
+            </div>
+            <div class="text-xs text-slate-400">
+              Showing <code class="font-mono text-emerald-300">Block(counter=0) &oplus; Block(counter=1)</code> across the 4&times;4 matrix (single bit flipped in word <code class="font-mono text-amber-300">x[12]</code>):
+            </div>
+            <div id="cc-matrix" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+          </div>
+
+          <!-- TAB B: TWO-TIME PAD & ACTIVE BIT-FLIP -->
+          <div id="panel-malleable" class="hidden space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+              <div class="rounded-lg border border-rose-800/60 bg-[#090e1a] p-3 space-y-2">
+                <div class="text-rose-300 font-bold">ATTACK A &middot; TWO-TIME PAD (SAME KEY &amp; NONCE)</div>
+                <div class="text-slate-300">P&#8321;: <span class="text-emerald-300">PAY ALICE $100 NOW</span></div>
+                <div class="text-slate-300">P&#8322;: <span class="text-amber-300">PAY CAROL $950 NOW</span></div>
+                <div class="text-slate-400">C&#8321; &oplus; C&#8322; (keystream vanishes!):</div>
+                <div id="ttp-xor-hex" class="text-rose-300 break-all bg-slate-950 p-2 rounded border border-slate-800"></div>
+                <div class="text-emerald-300">Recovered P&#8322; = (C&#8321; &oplus; C&#8322;) &oplus; P&#8321; &rarr; <span id="ttp-rec" class="font-bold text-white"></span></div>
+              </div>
+              <div class="rounded-lg border border-sky-800/60 bg-[#090e1a] p-3 space-y-2">
+                <div class="text-sky-300 font-bold">ATTACK B &middot; ACTIVE MALLEABILITY (NO MAC)</div>
+                <div class="text-slate-300">Intercepted plaintext at byte 11: <span class="text-white">&lsquo;$100&rsquo;</span></div>
+                <div class="flex items-center gap-2">
+                  <span class="text-slate-400">Forge digit &lsquo;1&rsquo; &rarr;</span>
+                  <select id="forge-digit" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-amber-300">
+                    <option value="1">1 (original $100)</option>
+                    <option value="5">5 (forged $500)</option>
+                    <option value="9" selected>9 (forged $900)</option>
+                  </select>
+                </div>
+                <div class="text-slate-400">XOR mask applied to ciphertext byte 11: <span id="forge-mask" class="text-purple-300 font-bold">0x08</span></div>
+                <div class="text-slate-300">Receiver decrypts forged ciphertext as:</div>
+                <div id="forge-out" class="text-rose-300 font-bold bg-rose-950/40 border border-rose-700/60 rounded p-2">PAY ALICE $900 NOW</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 5: RED/BLUE PYTHON HACKER LAB (15 MIN)            -->
+      <!-- ========================================================= -->
+      <section id="hacker-lab" class="space-y-4 scroll-mt-20">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+            <span class="text-sky-400 font-mono text-sm">05</span>
+            Red/Blue Python Hacker Lab (Stdlib-Only)
+          </h2>
+          <a href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-06-a2-stream-ciphers-lfsr-rc4-chacha20.py" target="_blank" rel="noopener noreferrer" class="cryptex-btn inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-950/90 text-emerald-300 border border-emerald-600/70 text-xs font-mono font-bold no-underline">
+            View Full Lab on GitHub &rarr;
+          </a>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Run the zero-dependency Python 3 lab to execute all three Red/Blue missions locally: <strong class="text-white">(1)</strong> recover an unknown 16-bit LFSR&rsquo;s state and feedback taps from <code class="font-mono text-xs text-rose-300">2n=32</code> bits over <code class="font-mono text-xs text-rose-300">GF(2)</code>; <strong class="text-white">(2)</strong> measure RC4&rsquo;s empirical <code class="font-mono text-xs text-amber-300">2.0&times;</code> second-byte zero bias across 40,000 keys and trigger the Underhanded C XOR-swap zero collapse; and <strong class="text-white">(3)</strong> verify RFC 8439 ChaCha20 from scratch against the official test vector plus bit-flip forgery.
+        </p>
+
+        <div class="rounded-xl border border-slate-700 bg-[#090e1a] overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-2 bg-[#0f172a] border-b border-slate-800 text-xs font-mono">
+            <span class="text-slate-300">day-06-a2-stream-ciphers-lfsr-rc4-chacha20.py &middot; Core RFC 8439 ChaCha20 Excerpt</span>
+            <button id="copy-lab-btn" type="button" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700">Copy</button>
+          </div>
+<pre id="lab-code" class="p-4 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed"><code>def rotl32(v: int, c: int) -&gt; int:
+    return ((v &lt;&lt; c) &amp; 0xFFFFFFFF) | (v &gt;&gt; (32 - c))
+
+def chacha_quarter_round(st: list[int], a: int, b: int, c: int, d: int) -&gt; None:
+    st[a] = (st[a] + st[b]) &amp; 0xFFFFFFFF; st[d] ^= st[a]; st[d] = rotl32(st[d], 16)
+    st[c] = (st[c] + st[d]) &amp; 0xFFFFFFFF; st[b] ^= st[c]; st[b] = rotl32(st[b], 12)
+    st[a] = (st[a] + st[b]) &amp; 0xFFFFFFFF; st[d] ^= st[a]; st[d] = rotl32(st[d], 8)
+    st[c] = (st[c] + st[d]) &amp; 0xFFFFFFFF; st[b] ^= st[c]; st[b] = rotl32(st[b], 7)
+
+def chacha20_block(key: bytes, counter: int, nonce: bytes, rounds: int = 20) -&gt; bytes:
+    initial = list(struct.unpack("&lt;4I", b"expand 32-byte k")
+                   + struct.unpack("&lt;8I", key)
+                   + (counter &amp; 0xFFFFFFFF,)
+                   + struct.unpack("&lt;3I", nonce))
+    working = initial[:]
+    for r in range(rounds):
+        lanes = ((0,4,8,12),(1,5,9,13),(2,6,10,14),(3,7,11,15)) if r % 2 == 0 else \
+                ((0,5,10,15),(1,6,11,12),(2,7,8,13),(3,4,9,14))
+        for a, b, c, d in lanes:
+            chacha_quarter_round(working, a, b, c, d)
+    return struct.pack("&lt;16I", *((working[i] + initial[i]) &amp; 0xFFFFFFFF for i in range(16)))</code></pre>
+        </div>
+
+        <div class="rounded-xl border border-emerald-900/60 bg-[#051018] p-3.5 text-xs font-mono text-emerald-300/95 overflow-x-auto leading-relaxed">
+          <div class="text-slate-400 mb-1">$ python3 day-06-a2-stream-ciphers-lfsr-rc4-chacha20.py</div>
+          <div>[1] 4-bit non-primitive period: 6 | primitive period: 15 | 16-bit GF(2) tap recovery: True</div>
+          <div>[2] RC4 Pr[KS[1]==0] = 0.00800 (2.05x uniform!) | Buggy XOR-swap 64KB zero tail: 79.7%</div>
+          <div>[3] RFC 8439 vector: 10f1e7e4d13b5915500fdd1fa32071c4 (MATCH) | Active forgery: &#39;PAY ALICE $900.00 NOW&#39;</div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 6: BEYOND THE SEAL & KEEPER'S 3-SEAL CHECK        -->
+      <!-- ========================================================= -->
+      <section id="beyond-seal" class="space-y-6 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-amber-400 font-mono text-sm">06</span>
+          Keeper&rsquo;s 3-Seal Check &amp; Beyond the Seal
+        </h2>
+
+        <!-- Keeper's 3-Seal Check -->
+        <div class="space-y-3">
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 group">
+            <summary class="cursor-pointer font-mono text-xs md:text-sm font-bold text-amber-300">
+              Seal I &middot; Why does ChaCha20 add the initial matrix S&#8320; back after 20 ARX rounds?
+            </summary>
+            <p class="mt-2.5 text-xs md:text-sm text-slate-300 leading-relaxed">
+              Every ARX quarter-round is cleanly invertible (subtract instead of add, rotate right, XOR). Without the final word-wise feed-forward <code class="font-mono text-emerald-300">P(S&#8320;) &#8862; S&#8320;</code>, observing a single 64-byte known-plaintext keystream block would let an adversary invert <code class="font-mono text-rose-300">P&#8315;&#185;</code> and read the 256-bit key straight out of <code class="font-mono text-rose-300">S&#8320;</code>.
+            </p>
+          </details>
+
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 group">
+            <summary class="cursor-pointer font-mono text-xs md:text-sm font-bold text-emerald-300">
+              Seal II &middot; Why did WEP fail catastrophically even when using 104-bit secret keys?
+            </summary>
+            <p class="mt-2.5 text-xs md:text-sm text-slate-300 leading-relaxed">
+              Two compounding flaws: (1) WEP&rsquo;s 24-bit IV triggers random birthday nonce collisions after just <code class="font-mono text-rose-300">~2^12 = 4,096</code> frames; and (2) prepending the public IV directly to the RC4 key (<code class="font-mono text-amber-300">IV || K</code>) lets attackers exploit weak IVs like <code class="font-mono text-amber-300">(3, 255, X)</code> to recover secret key bytes linearly from early keystream bytes regardless of key length.
+            </p>
+          </details>
+
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 group">
+            <summary class="cursor-pointer font-mono text-xs md:text-sm font-bold text-purple-300">
+              Seal III &middot; Even with a fresh ChaCha20 nonce, why is raw stream encryption still unsafe against active attackers?
+            </summary>
+            <p class="mt-2.5 text-xs md:text-sm text-slate-300 leading-relaxed">
+              Stream ciphers provide confidentiality (IND-CPA), <em>never</em> integrity (CCA). Because <code class="font-mono text-sky-300">C = P &oplus; KS</code>, XORing any delta <code class="font-mono text-rose-300">&Delta;</code> into <code class="font-mono text-sky-300">C</code> deterministically flips the decrypted plaintext to <code class="font-mono text-rose-300">P &oplus; &Delta;</code>. Production protocols always bind an authenticator (e.g., <code class="font-mono text-emerald-300">ChaCha20-Poly1305</code> AEAD).
+            </p>
+          </details>
+        </div>
+
+        <!-- 3-Card Beyond the Seal Navigation Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-[11px] uppercase tracking-wider text-slate-400">Reminds &middot; Day 03</div>
+            <div class="font-bold text-sm text-amber-300">Shannon&rsquo;s One-Time Pad</div>
+            <p class="text-xs text-slate-400 leading-relaxed">Stream ciphers inherit both the OTP&rsquo;s XOR elegance and its lethal two-time pad rule whenever <code class="font-mono text-slate-300">(K, N)</code> repeats.</p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-[11px] uppercase tracking-wider text-slate-400">Reminds &middot; Day 05</div>
+            <div class="font-bold text-sm text-purple-300">Computational Security</div>
+            <p class="text-xs text-slate-400 leading-relaxed">RC4&rsquo;s <code class="font-mono text-slate-300">2/256</code> bias gives a non-negligible PRG distinguisher; ChaCha20 targets PRF indistinguishability.</p>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-[11px] uppercase tracking-wider text-emerald-400">Bridges To &middot; Day 07</div>
+            <div class="font-bold text-sm text-emerald-300">Block Ciphers &amp; AES</div>
+            <p class="text-xs text-slate-400 leading-relaxed">Next scroll: enter the Rijndael crucible&mdash;Feistel networks, SPNs, and <code class="font-mono text-slate-300">GF(2&#8312;)</code> S-boxes that power AES-CTR &amp; GCM.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- STICKY RIGHT SCROLL-SPY TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-4">
+      <div class="rounded-xl border border-slate-800 bg-[#0c1322]/90 p-4 space-y-3">
+        <div class="font-mono text-xs font-bold uppercase tracking-wider text-slate-300">On This Scroll</div>
+        <nav class="space-y-1">
+          <a href="#myth-hook" class="toc-link active">00 &middot; Venona &amp; WEP Hook</a>
+          <a href="#stream-architecture" class="toc-link">01 &middot; Stateful vs. Counter</a>
+          <a href="#chacha-anatomy" class="toc-link">02 &middot; ChaCha20 ARX Zoom</a>
+          <a href="#lfsr-rc4-graveyard" class="toc-link">03 &middot; LFSR &amp; RC4 Graveyard</a>
+          <a href="#source-matrix" class="toc-link">03b &middot; Cross-Source Matrix</a>
+          <a href="#cryptex-playground" class="toc-link">04 &middot; Cryptex Playground</a>
+          <a href="#hacker-lab" class="toc-link">05 &middot; Python Hacker Lab</a>
+          <a href="#beyond-seal" class="toc-link">06 &middot; 3-Seal Check &amp; Links</a>
+        </nav>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-[#090e1a] p-4 space-y-2 text-xs font-mono">
+        <div class="text-amber-300 font-bold">Key Formulae</div>
+        <div class="text-slate-300">C = P &oplus; SC(K, N)</div>
+        <div class="text-slate-300">F_k(x) = P(S&#8320;) &#8862; S&#8320;</div>
+        <div class="text-slate-400">Max LFSR = 2^n &minus; 1</div>
+        <div class="text-rose-300">Pr[RC4&#8322; = 0] &approx; 2/256</div>
+      </div>
+    </aside>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SCROLL-SPY TOC
+    // =========================================================================
+    (function () {
+      const links = Array.from(document.querySelectorAll('.toc-link'));
+      const sections = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+      const onScroll = () => {
+        const y = window.scrollY + 120;
+        let current = sections[0];
+        for (const s of sections) {
+          if (s.offsetTop <= y) current = s;
+        }
+        links.forEach(a => a.classList.toggle('active', current && a.getAttribute('href') === '#' + current.id));
+      };
+      window.addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
+    })();
+
+    // =========================================================================
+    // 2. UNIT 1: 4-BIT LFSR SIMULATOR
+    // =========================================================================
+    (function () {
+      // State [s0, s1, s2, s3] where s0 is rightmost output bit
+      let taps = [1, 1, 0, 0]; // Primitive: 1 + X^3 + X^4 (c0=1, c1=1)
+      let polyLabel = '1 + X³ + X⁴';
+      let state = [1, 0, 0, 0];
+      let outBits = [];
+
+      function calcPeriod(initSt, t) {
+        const key = initSt.join('');
+        let st = initSt.slice();
+        for (let step = 1; step <= 16; step++) {
+          const fb = (t[0] & st[0]) ^ (t[1] & st[1]) ^ (t[2] & st[2]) ^ (t[3] & st[3]);
+          st = [st[1], st[2], st[3], fb];
+          if (st.join('') === key) return step;
+        }
+        return 0;
+      }
+
+      function renderLfsr() {
+        document.getElementById('lfsr-b0').textContent = state[0];
+        document.getElementById('lfsr-b1').textContent = state[1];
+        document.getElementById('lfsr-b2').textContent = state[2];
+        document.getElementById('lfsr-b3').textContent = state[3];
+        const fb = (taps[0] & state[0]) ^ (taps[1] & state[1]) ^ (taps[2] & state[2]) ^ (taps[3] & state[3]);
+        document.getElementById('lfsr-next-fb').textContent = 'fb = ' + fb;
+        for (let i = 0; i < 4; i++) {
+          const el = document.getElementById('tap-wire-' + i);
+          el.setAttribute('opacity', taps[i] ? '1' : '0.12');
+          el.setAttribute('stroke', taps[i] ? '#34d399' : '#475569');
+        }
+        const period = calcPeriod([1, 0, 0, 0], taps);
+        const polyEl = document.getElementById('lfsr-poly-readout');
+        polyEl.textContent = polyLabel + ' · Period = ' + period + (period === 15 ? ' (Maximal)' : ' (Short Cycle!)');
+        polyEl.className = (period === 15 ? 'text-emerald-300' : 'text-rose-300') + ' font-bold mt-1';
+
+        document.getElementById('lfsr-stream-readout').textContent =
+          'Tick ' + outBits.length + ' · Out: ' + (outBits.length ? outBits.slice(-16).join('') : '(click Clock +1)');
+        const leakEl = document.getElementById('lfsr-leak-readout');
+        if (outBits.length >= 8) {
+          leakEl.textContent = 'BROKEN! >= 2n (8) bits solve taps & state!';
+          leakEl.className = 'text-rose-300 font-bold mt-1';
+        } else {
+          leakEl.textContent = 'Captured ' + outBits.length + ' / 8 bits (2n threshold)';
+          leakEl.className = 'text-amber-300 font-bold mt-1';
+        }
+      }
+
+      document.getElementById('lfsr-step').addEventListener('click', () => {
+        outBits.push(state[0]);
+        const fb = (taps[0] & state[0]) ^ (taps[1] & state[1]) ^ (taps[2] & state[2]) ^ (taps[3] & state[3]);
+        state = [state[1], state[2], state[3], fb]; renderLfsr();
+      });
+      document.getElementById('lfsr-reset').addEventListener('click', () => { state = [1, 0, 0, 0]; outBits = []; renderLfsr(); });
+      document.getElementById('preset-nonprim').addEventListener('click', () => { taps = [1, 1, 0, 1]; polyLabel = '1 + X + X³ + X⁴'; state = [1, 0, 0, 0]; outBits = []; renderLfsr(); });
+      document.getElementById('preset-prim').addEventListener('click', () => { taps = [1, 1, 0, 0]; polyLabel = '1 + X³ + X⁴'; state = [1, 0, 0, 0]; outBits = []; renderLfsr(); });
+      renderLfsr();
+    })();
+
+    // =========================================================================
+    // 3. UNIT 2: LIVE RFC 8439 CHACHA20 DIFFUSION & TWO-TIME PAD SANDBOX
+    // =========================================================================
+    (function () {
+      const rotl = (v, c) => ((v << c) | (v >>> (32 - c))) >>> 0;
+      function qr(s, a, b, c, d) {
+        s[a] = (s[a] + s[b]) >>> 0; s[d] = rotl(s[d] ^ s[a], 16);
+        s[c] = (s[c] + s[d]) >>> 0; s[b] = rotl(s[b] ^ s[c], 12);
+        s[a] = (s[a] + s[b]) >>> 0; s[d] = rotl(s[d] ^ s[a], 8);
+        s[c] = (s[c] + s[d]) >>> 0; s[b] = rotl(s[b] ^ s[c], 7);
+      }
+      function chachaWords(counter, rounds) {
+        const init = new Uint32Array([
+          0x61707865, 0x3320646e, 0x79622d32, 0x6b206574,
+          0x03020100, 0x07060504, 0x0b0a0908, 0x0f0e0d0c,
+          0x13121110, 0x17161514, 0x1b1a1918, 0x1f1e1d1c,
+          counter >>> 0, 0x09000000, 0x4a000000, 0x00000000
+        ]);
+        const w = new Uint32Array(init);
+        for (let r = 0; r < rounds; r++) {
+          if (r % 2 === 0) {
+            qr(w, 0, 4, 8, 12); qr(w, 1, 5, 9, 13); qr(w, 2, 6, 10, 14); qr(w, 3, 7, 11, 15);
+          } else {
+            qr(w, 0, 5, 10, 15); qr(w, 1, 6, 11, 12); qr(w, 2, 7, 8, 13); qr(w, 3, 4, 9, 14);
+          }
+        }
+        const out = new Uint32Array(16);
+        for (let i = 0; i < 16; i++) out[i] = (w[i] + init[i]) >>> 0;
+        return out;
+      }
+      function popcnt32(x) {
+        let n = 0;
+        while (x) { x &= (x - 1); n++; }
+        return n;
+      }
+
+      const labels = [
+        'c0','c1','c2','c3','k0','k1','k2','k3',
+        'k4','k5','k6','k7','ctr','n0','n1','n2'
+      ];
+      const matrixEl = document.getElementById('cc-matrix');
+      const roundSlider = document.getElementById('cc-rounds');
+      const roundVal = document.getElementById('cc-round-val');
+      const hamBadge = document.getElementById('cc-hamming-badge');
+
+      function renderDiffusion() {
+        const rounds = parseInt(roundSlider.value, 10);
+        roundVal.textContent = rounds + ' / 20';
+        const b0 = chachaWords(0, rounds);
+        const b1 = chachaWords(1, rounds);
+        let totalBits = 0;
+        matrixEl.innerHTML = '';
+        for (let i = 0; i < 16; i++) {
+          const diff = (b0[i] ^ b1[i]) >>> 0;
+          totalBits += popcnt32(diff);
+          const hex = diff.toString(16).padStart(8, '0');
+          const cell = document.createElement('div');
+          let cls = 'matrix-cell text-slate-500';
+          if (i === 12 && rounds === 0) cls = 'matrix-cell origin';
+          else if (diff !== 0) cls = 'matrix-cell changed';
+          cell.className = cls;
+          cell.innerHTML = '<div class="text-[10px] opacity-75">' + labels[i] + '</div><div>' + hex + '</div>';
+          matrixEl.appendChild(cell);
+        }
+        const pct = ((totalBits / 512) * 100).toFixed(1);
+        hamBadge.textContent = 'Diff: ' + totalBits + ' / 512 bits (' + pct + '%)';
+      }
+      roundSlider.addEventListener('input', renderDiffusion);
+      renderDiffusion();
+
+      // Tabs
+      const tabA = document.getElementById('tab-avalanche');
+      const tabB = document.getElementById('tab-malleable');
+      const panA = document.getElementById('panel-avalanche');
+      const panB = document.getElementById('panel-malleable');
+      tabA.addEventListener('click', () => {
+        panA.classList.remove('hidden'); panB.classList.add('hidden');
+        tabA.className = 'cryptex-btn px-3 py-1.5 rounded-lg bg-emerald-950/90 text-emerald-200 border border-emerald-500';
+        tabB.className = 'cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-slate-700';
+      });
+      tabB.addEventListener('click', () => {
+        panB.classList.remove('hidden'); panA.classList.add('hidden');
+        tabB.className = 'cryptex-btn px-3 py-1.5 rounded-lg bg-rose-950/90 text-rose-200 border border-rose-500';
+        tabA.className = 'cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-slate-700';
+      });
+
+      // Two-Time Pad & Malleability calculations
+      const p1 = 'PAY ALICE $100 NOW';
+      const p2 = 'PAY CAROL $950 NOW';
+      const ks = [0x10,0xf1,0xe7,0xe4,0xd1,0x3b,0x59,0x15,0x50,0x0f,0xdd,0x1f,0xa3,0x20,0x71,0xc4,0x8b,0x42];
+      const c1 = Array.from(p1).map((ch, idx) => ch.charCodeAt(0) ^ ks[idx]);
+      const c2 = Array.from(p2).map((ch, idx) => ch.charCodeAt(0) ^ ks[idx]);
+      const xorBytes = c1.map((b, idx) => b ^ c2[idx]);
+      document.getElementById('ttp-xor-hex').textContent =
+        xorBytes.map(b => b.toString(16).padStart(2, '0')).join(' ');
+      document.getElementById('ttp-rec').textContent =
+        xorBytes.map((b, idx) => String.fromCharCode(b ^ p1.charCodeAt(idx))).join('');
+
+      const forgeSel = document.getElementById('forge-digit');
+      function updateForge() {
+        const target = forgeSel.value;
+        const mask = '1'.charCodeAt(0) ^ target.charCodeAt(0);
+        document.getElementById('forge-mask').textContent = '0x' + mask.toString(16).padStart(2, '0');
+        const forgedCt = c1.slice();
+        forgedCt[11] ^= mask;
+        const forgedPt = forgedCt.map((b, idx) => String.fromCharCode(b ^ ks[idx])).join('');
+        document.getElementById('forge-out').textContent = forgedPt;
+      }
+      forgeSel.addEventListener('change', updateForge);
+      updateForge();
+
+      // Copy code button
+      const copyBtn = document.getElementById('copy-lab-btn');
+      copyBtn.addEventListener('click', () => {
+        const code = document.getElementById('lab-code').innerText;
+        navigator.clipboard?.writeText(code);
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
+      });
+    })();
+  </script>
+</body>
+</html>
