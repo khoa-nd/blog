@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 15 &mdash; Average-Case Complexity, One-Way &amp; Trap-Door Functions</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html {
+      scroll-behavior: smooth;
+      font-size: 125%;
+    }
+    .visual-stage {
+      background: #ffffff;
+      color: #111827;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+    }
+    .guide-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+      color: #111827;
+      background: #ffffff;
+    }
+    .guide-table th, .guide-table td {
+      border: 1.5px solid #1f2937;
+      padding: 10px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .guide-table th {
+      text-align: center;
+      font-weight: 700;
+      background: #f8fafc;
+    }
+    .guide-table th span {
+      display: block;
+      font-weight: 400;
+      font-style: italic;
+      color: #475569;
+      font-size: 0.74rem;
+      margin-top: 2px;
+    }
+    .toc-link {
+      display: block;
+      padding: 5px 0 5px 12px;
+      border-left: 2px solid transparent;
+      color: var(--muted-foreground);
+      font-size: 0.84rem;
+      text-decoration: none;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .toc-link:hover, .toc-link.active {
+      color: var(--primary);
+      border-left-color: var(--primary);
+      font-weight: 600;
+    }
+    .btn-pill {
+      transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+      cursor: pointer;
+    }
+    .btn-pill:active {
+      transform: scale(0.97);
+    }
+    input[type="range"] {
+      accent-color: #d97706;
+    }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #ffffff;
+    --content: #f8fafc;
+    --card: #ffffff;
+    --sidebar: #f8fafc;
+    --border: #e2e8f0;
+    --card-border: #e2e8f0;
+    --foreground: #0f172a;
+    --muted-foreground: #475569;
+    --placeholder: #94a3b8;
+    --code-foreground: #0f172a;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --secondary: #eff6ff;
+    --secondary-foreground: #1d4ed8;
+    --accent: #dbeafe;
+    --link: #2563eb;
+    --success: #16a34a;
+    --warning: #d97706;
+    --error: #dc2626;
+    --chart-1: #2563eb;
+    --chart-2: #0d9488;
+    --chart-3: #d97706;
+    --chart-4: #16a34a;
+    --chart-5: #7c3aed;
+    --chart-6: #dc2626;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .pub-nav-bar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #475569;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../math-comp.html">&larr; Math &amp; Computation</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/math-comp/labs/day-15-ch04-average-case-and-owf.py" target="_blank" rel="noopener">Hands-On Lab (GitHub)</a></div><div class="pub-nav-pills"><a href="day-14-ch04-csps-and-unique-games.html">&larr; Day 14</a> &middot; <span style="font-weight:600;color:#0f172a;">Day 15 / 75 &middot; §4.4–4.5</span></div></div></nav>
+
+
+  <!-- TOP DOCS HEADER BAR -->
+  <header class="sticky top-0 z-20 bg-[var(--card)] border-b border-[var(--border)] px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="w-6 h-6 shrink-0 rounded-md flex items-center justify-center text-xs font-bold text-white" style="background: #2563eb">&#10022;</span>
+        <span class="font-semibold text-sm tracking-tight truncate">Average-Case Complexity, One-Way &amp; Trap-Door Functions</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs shrink-0">
+        <span class="px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium">Day 15 / 75</span>
+        <span class="hidden sm:inline text-[var(--muted-foreground)]">Ch. 4 &middot; &sect;4.4&ndash;4.5 &middot; pp. 43&ndash;47</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN 2-COLUMN READING LAYOUT -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER READING ARTICLE -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- HERO & PARADOX HOOK                                       -->
+      <!-- ========================================================= -->
+      <section id="paradox" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Arc 1: Limits, Efficiency &amp; Hardness &rsaquo; Chapter 4 &middot; &sect;4.4&ndash;4.5</div>
+        <h1 class="text-3xl md:text-4xl font-bold tracking-tight leading-tight">
+          Average-Case Complexity, One-Way &amp; Trap-Door Functions
+        </h1>
+        <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+          Two total strangers shout across a crowded room packed with spies&mdash;and within seconds invent a <strong style="color:#15803d">private secret language</strong> that no eavesdropper can decode. If computing power were unlimited, information theory proves this feat is <strong style="color:#dc2626">mathematically impossible</strong>.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Even weirder: proving <strong class="text-[var(--foreground)]">P &ne; NP</strong> is <em>not enough</em> to build cryptography! Worst-case hardness only promises that <em>some</em> contrived input is tough. Securing passwords or online checkout requires problems that stay hard on <strong style="color:#d97706">typical random inputs</strong>&mdash;and nobody yet knows whether worst-case hardness implies average-case hardness at all.
+        </p>
+
+        <!-- Color Key Note Box -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm leading-relaxed flex gap-3">
+          <div class="shrink-0 w-1 rounded-full" style="background: #2563eb"></div>
+          <div>
+            <div class="font-semibold text-xs uppercase tracking-wider mb-1" style="color: #2563eb">Color Key &amp; Reading Map</div>
+            <p class="text-[var(--muted-foreground)] m-0">
+              <span class="inline-block px-1.5 py-0.5 rounded font-semibold text-xs" style="background:#dbeafe; color:#1d4ed8">Blue</span> = Public Input / Distribution <em>D</em> &nbsp;&middot;&nbsp;
+              <span class="inline-block px-1.5 py-0.5 rounded font-semibold text-xs" style="background:#c5f0b4; color:#15803d">Mint</span> = Fast Forward / Easy on Average &nbsp;&middot;&nbsp;
+              <span class="inline-block px-1.5 py-0.5 rounded font-semibold text-xs" style="background:#e9c5f5; color:#6d28d9">Lavender</span> = Sampler / Modular Engine &nbsp;&middot;&nbsp;
+              <span class="inline-block px-1.5 py-0.5 rounded font-semibold text-xs" style="background:#fca5a5; color:#b91c1c">Coral</span> = Hard Inversion / Adversary Wall &nbsp;&middot;&nbsp;
+              <span class="inline-block px-1.5 py-0.5 rounded font-semibold text-xs" style="background:#fef3b0; color:#92400e">Yellow</span> = Trap-Door Key / Robustness Knob
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: DISCOVERY FIRST — WHY NAIVE AVERAGE TIME BREAKS-->
+      <!-- ========================================================= -->
+      <section id="average-trap" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">1. Why &ldquo;Expected Polynomial Time&rdquo; Breaks (&sect;4.4)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Suppose an algorithm solves <strong style="color:#15803d">99.99% of inputs</strong> in linear time <code>T(x) = n</code>, and stalls for exponential time <code>T(x) = 2<sup>n</sup></code> on just one tiny <code>2<sup>&minus;n</sup></code> sliver of bad inputs. Its naive average time looks completely harmless: <code>E[T] &approx; n + 1</code>.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Now port that exact algorithm to a machine that runs quadratically slower (<code>T &rarr; T<sup>2</sup></code>)&mdash;a harmless change that never breaks worst-case <strong class="text-[var(--foreground)]">P</strong>. Drag the input-size slider or press <strong class="text-[var(--foreground)]">Play</strong> below to watch the naive average explode.
+        </p>
+
+        <!-- INTERACTIVE STAGE 1: EXPECTED TIME FRAGILITY -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="avg-mode-orig" class="btn-pill px-3 py-1.5 rounded-lg font-semibold border border-slate-900 bg-slate-900 text-white">Original: T(x)</button>
+              <button id="avg-mode-sq" class="btn-pill px-3 py-1.5 rounded-lg font-semibold border border-slate-300 bg-white text-slate-800">Quadratic Model: T(x)&sup2;</button>
+              <button id="avg-play" class="btn-pill px-3 py-1.5 rounded-lg font-semibold border border-amber-600 bg-amber-50 text-amber-900">&#9654; Play n = 4&rarr;20</button>
+            </div>
+            <label class="flex items-center gap-2 font-semibold text-slate-700">
+              Input bits <em>n</em>:
+              <input id="avg-n" type="range" min="4" max="20" value="12" class="w-28" />
+              <span id="avg-n-label" class="font-mono px-2 py-0.5 rounded bg-amber-100 text-amber-900">n = 12</span>
+            </label>
+          </div>
+
+          <div class="overflow-x-auto">
+            <svg viewBox="0 0 720 265" class="w-full min-w-[580px] h-auto" role="img" aria-label="Naive expected runtime breaks under quadratic slowdown">
+              <!-- Left: Distribution Box -->
+              <rect x="14" y="16" width="232" height="232" rx="12" fill="#dbeafe" stroke="#111827" stroke-width="1.6" />
+              <text x="130" y="38" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">Input Distribution D</text>
+              <text x="130" y="55" text-anchor="middle" font-size="12" fill="#334155">Uniform n-bit strings</text>
+
+              <!-- Typical Bulk -->
+              <rect x="30" y="70" width="200" height="86" rx="8" fill="#c5f0b4" stroke="#111827" stroke-width="1.5" />
+              <text x="130" y="92" text-anchor="middle" font-size="12.5" font-weight="700" fill="#14532d">Typical Inputs (1 &minus; 2&#8315;&#8319;)</text>
+              <text id="avg-fast-prob" x="130" y="112" text-anchor="middle" font-size="12" fill="#14532d">99.9756% of strings</text>
+              <text id="avg-fast-cost" x="130" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Cost = 12 steps</text>
+
+              <!-- Bad Sliver -->
+              <rect x="30" y="170" width="200" height="64" rx="8" fill="#fca5a5" stroke="#111827" stroke-width="1.5" />
+              <text x="130" y="191" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7f1d1d">1 Bad Input (prob 2&#8315;&#8319;)</text>
+              <text id="avg-bad-cost" x="130" y="216" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Cost = 4,096 steps</text>
+
+              <!-- Arrow -->
+              <line x1="252" y1="132" x2="294" y2="132" stroke="#111827" stroke-width="2" />
+              <polygon points="294,126 306,132 294,138" fill="#111827" />
+
+              <!-- Right: Expected Contribution Chart -->
+              <rect x="312" y="16" width="394" height="232" rx="12" fill="#f8fafc" stroke="#111827" stroke-width="1.6" />
+              <text id="avg-chart-title" x="509" y="38" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Weighted Contribution to Expected Time E[T(x)]</text>
+
+              <!-- Bar 1: Typical contribution -->
+              <text x="330" y="76" font-size="12" font-weight="600" fill="#14532d">Typical part: (1 &minus; 2&#8315;&#8319;) &middot; cost</text>
+              <rect x="330" y="84" width="356" height="24" rx="6" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1" />
+              <rect id="avg-bar-fast" x="330" y="84" width="140" height="24" rx="6" fill="#c5f0b4" stroke="#111827" stroke-width="1.4" />
+              <text id="avg-val-fast" x="680" y="101" text-anchor="end" font-size="12" font-weight="700" fill="#111827">12.0</text>
+
+              <!-- Bar 2: Sliver contribution -->
+              <text x="330" y="136" font-size="12" font-weight="600" fill="#7f1d1d">Bad-sliver part: 2&#8315;&#8319; &middot; cost</text>
+              <rect x="330" y="144" width="356" height="24" rx="6" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1" />
+              <rect id="avg-bar-bad" x="330" y="144" width="24" height="24" rx="6" fill="#fca5a5" stroke="#111827" stroke-width="1.4" />
+              <text id="avg-val-bad" x="680" y="161" text-anchor="end" font-size="12" font-weight="700" fill="#111827">1.0</text>
+
+              <!-- Verdict Banner -->
+              <rect id="avg-verdict-box" x="330" y="186" width="356" height="48" rx="8" fill="#c5f0b4" stroke="#111827" stroke-width="1.5" />
+              <text id="avg-verdict-main" x="508" y="207" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">E[T(x)] = 13.0 &mdash; Looks Polynomial!</text>
+              <text id="avg-verdict-sub" x="508" y="225" text-anchor="middle" font-size="12" fill="#14532d">Switch to T(x)&sup2; to see the hidden trap.</text>
+            </svg>
+          </div>
+          <p class="text-xs text-slate-600 m-0 leading-relaxed">
+            <strong>Levin&rsquo;s 1986 Breakthrough:</strong> Because naive expectation isn&rsquo;t even invariant under squaring runtime, Leonid Levin replaced it with a scale-invariant average polynomial-time definition (forming <strong>distP</strong>) and paired each problem <em>C</em> with an <em>efficiently sampleable</em> distribution <em>D</em>&mdash;anything Nature or a fast coin-flipping algorithm can generate&mdash;to define <strong>distNP</strong>. Remarkably, Levin proved a distributional <strong>Plane Tiling</strong> problem is <strong>distNP-complete</strong>!
+          </p>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: PROJECTED-COMPONENT DIAGRAM (FIVE WORLDS)      -->
+      <!-- ========================================================= -->
+      <section id="five-worlds" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">2. Impagliazzo&rsquo;s Five Worlds &amp; The Trap-Door Gate</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Even if <strong class="text-[var(--foreground)]">distP &ne; distNP</strong> holds, cryptography is still not guaranteed! You need more than hard random instances&mdash;you need an efficient way to <em>sample a hard puzzle together with its secret solution</em> (a <strong style="color:#6d28d9">one-way function</strong>), and for public-key encryption you need a secret backdoor (a <strong style="color:#d97706">trap-door</strong>).
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Russell Impagliazzo mapped these possibilities into <strong class="text-[var(--foreground)]">five possible worlds</strong>. The diagram below zooms into the focal jump between <em>Minicrypt</em> and <em>Cryptomania</em>&mdash;where modern e-commerce lives.
+        </p>
+
+        <!-- PROJECTED-COMPONENT ARCHITECTURE DIAGRAM -->
+        <div class="visual-stage p-5 overflow-x-auto">
+          <svg viewBox="0 0 740 485" class="w-full min-w-[620px] h-auto" role="img" aria-label="Impagliazzo Five Worlds escalator projected into One-Way vs Trap-Door detail">
+            <defs>
+              <marker id="arr-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+              </marker>
+            </defs>
+
+            <!-- TOP OVERVIEW: 5 WORLDS ESCALATOR -->
+            <text x="370" y="24" text-anchor="middle" font-size="14" font-weight="700" fill="#111827">The Hardness Escalator: Five Possible Computational Worlds (Impagliazzo 1995)</text>
+
+            <!-- World 1 -->
+            <rect x="16" y="42" width="122" height="92" rx="10" fill="#c5f0b4" stroke="#111827" stroke-width="1.6" />
+            <text x="77" y="64" text-anchor="middle" font-size="12.5" font-weight="700" fill="#14532d">1. Algorithmica</text>
+            <text x="77" y="84" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">P = NP</text>
+            <text x="77" y="104" text-anchor="middle" font-size="12" fill="#334155">Everything easy;</text>
+            <text x="77" y="121" text-anchor="middle" font-size="12" fill="#334155">no secrecy</text>
+
+            <line x1="138" y1="88" x2="156" y2="88" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <!-- World 2 -->
+            <rect x="160" y="42" width="122" height="92" rx="10" fill="#dbeafe" stroke="#111827" stroke-width="1.6" />
+            <text x="221" y="64" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">2. Heuristica</text>
+            <text x="221" y="84" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">distP = distNP</text>
+            <text x="221" y="104" text-anchor="middle" font-size="12" fill="#334155">Hard worst-case,</text>
+            <text x="221" y="121" text-anchor="middle" font-size="12" fill="#334155">easy on average</text>
+
+            <line x1="282" y1="88" x2="300" y2="88" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <!-- World 3 -->
+            <rect x="304" y="42" width="122" height="92" rx="10" fill="#fca5a5" stroke="#111827" stroke-width="1.6" />
+            <text x="365" y="64" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7f1d1d">3. Pessiland</text>
+            <text x="365" y="84" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">No OWFs</text>
+            <text x="365" y="104" text-anchor="middle" font-size="12" fill="#334155">Hard avg puzzles,</text>
+            <text x="365" y="121" text-anchor="middle" font-size="12" fill="#334155">still no crypto!</text>
+
+            <line x1="426" y1="88" x2="444" y2="88" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <!-- FOCAL HIGHLIGHTED COMPONENT: WORLDS 4 & 5 -->
+            <rect x="448" y="36" width="276" height="104" rx="12" fill="#fef3b0" stroke="#d97706" stroke-width="2.4" stroke-dasharray="6 4" />
+
+            <!-- World 4 -->
+            <rect x="458" y="46" width="122" height="84" rx="9" fill="#e9c5f5" stroke="#111827" stroke-width="1.6" />
+            <text x="519" y="67" text-anchor="middle" font-size="12.5" font-weight="700" fill="#581c87">4. Minicrypt</text>
+            <text x="519" y="87" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">OWFs Exist</text>
+            <text x="519" y="107" text-anchor="middle" font-size="12" fill="#334155">Passwords, PRG,</text>
+            <text x="519" y="122" text-anchor="middle" font-size="12" fill="#334155">Private Key, ZK</text>
+
+            <line x1="580" y1="88" x2="594" y2="88" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <!-- World 5 -->
+            <rect x="598" y="46" width="118" height="84" rx="9" fill="#fef3b0" stroke="#111827" stroke-width="1.8" />
+            <text x="657" y="67" text-anchor="middle" font-size="12.5" font-weight="700" fill="#78350f">5. Cryptomania</text>
+            <text x="657" y="87" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">Trap-Doors!</text>
+            <text x="657" y="107" text-anchor="middle" font-size="12" fill="#334155">Public-Key RSA,</text>
+            <text x="657" y="122" text-anchor="middle" font-size="12" fill="#334155">Lattices, MPC</text>
+
+            <!-- Dashed Open-Problem Callouts under Worlds 2-3 -->
+            <circle cx="292" cy="134" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+            <line x1="292" y1="138" x2="292" y2="178" stroke="#111827" stroke-width="1.4" stroke-dasharray="3 3" />
+            <text x="284" y="168" text-anchor="end" font-size="12" font-weight="700" fill="#dc2626">Open Prob. 4.6:</text>
+            <text x="284" y="184" text-anchor="end" font-size="12" fill="#334155">Does P &ne; NP imply distP &ne; distNP?</text>
+
+            <circle cx="436" cy="134" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+            <line x1="436" y1="138" x2="436" y2="210" stroke="#111827" stroke-width="1.4" stroke-dasharray="3 3" />
+            <text x="428" y="206" text-anchor="end" font-size="12" font-weight="700" fill="#dc2626">Open Prob. 4.10:</text>
+            <text x="428" y="222" text-anchor="end" font-size="12" fill="#334155">Does distP &ne; distNP yield OWFs?</text>
+
+            <!-- PROJECTED CONE + DASHED GUIDE RAYS FROM FOCAL BLOCK TO ZOOM PANEL -->
+            <polygon points="448,140 724,140 724,250 16,250" fill="#dbeafe" opacity="0.38" />
+            <line x1="448" y1="140" x2="16" y2="250" stroke="#64748b" stroke-width="1.6" stroke-dasharray="6 4" />
+            <line x1="724" y1="140" x2="724" y2="250" stroke="#64748b" stroke-width="1.6" stroke-dasharray="6 4" />
+
+            <!-- ZOOMED-IN DETAIL PANEL -->
+            <rect x="16" y="250" width="708" height="222" rx="14" fill="#ffffff" stroke="#111827" stroke-width="2" />
+            <rect x="16" y="250" width="708" height="32" rx="14" fill="#f8fafc" stroke="#111827" stroke-width="1.5" />
+            <text x="370" y="271" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Zoomed Inside the Focal Gate: One-Way Function vs. Trap-Door Function</text>
+
+            <!-- LEFT HALF OF ZOOM: ONE-WAY FUNCTION (ME) -->
+            <rect x="32" y="296" width="326" height="162" rx="10" fill="#faf5ff" stroke="#7c3aed" stroke-width="1.6" />
+            <text x="195" y="317" text-anchor="middle" font-size="13" font-weight="700" fill="#581c87">One-Way Permutation (No Backdoor)</text>
+
+            <rect x="46" y="332" width="78" height="38" rx="7" fill="#dbeafe" stroke="#111827" stroke-width="1.5" />
+            <text x="85" y="356" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">Secret x</text>
+
+            <!-- Forward green arrow -->
+            <line x1="124" y1="344" x2="258" y2="344" stroke="#15803d" stroke-width="2.2" marker-end="url(#arr-k)" />
+            <rect x="142" y="328" width="102" height="20" rx="5" fill="#c5f0b4" stroke="#15803d" stroke-width="1.2" />
+            <text x="193" y="342" text-anchor="middle" font-size="12" font-weight="700" fill="#14532d">f(x) &isin; P (fast)</text>
+
+            <!-- Backward red blocked arrow -->
+            <line x1="262" y1="362" x2="128" y2="362" stroke="#dc2626" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr-k)" />
+            <text x="195" y="382" text-anchor="middle" font-size="12" font-weight="700" fill="#b91c1c">Invert: Pr[success] &le; 1/2</text>
+
+            <rect x="266" y="332" width="78" height="38" rx="7" fill="#e9c5f5" stroke="#111827" stroke-width="1.5" />
+            <text x="305" y="356" text-anchor="middle" font-size="12.5" font-weight="700" fill="#581c87">y = f(x)</text>
+
+            <text x="195" y="410" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">Example: ME(x) = g&#739;&#8315;&sup1; mod p</text>
+            <text x="195" y="429" text-anchor="middle" font-size="12" fill="#475569">Even the server cannot invert y;</text>
+            <text x="195" y="446" text-anchor="middle" font-size="12" fill="#475569">implies NP &cap; coNP &ne; P (fn. 13)</text>
+
+            <!-- RIGHT HALF OF ZOOM: TRAP-DOOR FUNCTION (RSA MP) -->
+            <rect x="378" y="296" width="330" height="162" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.8" />
+            <text x="543" y="317" text-anchor="middle" font-size="13" font-weight="700" fill="#78350f">Trap-Door Permutation (Secret Backdoor)</text>
+
+            <rect x="392" y="332" width="78" height="38" rx="7" fill="#dbeafe" stroke="#111827" stroke-width="1.5" />
+            <text x="431" y="356" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">Msg x</text>
+
+            <!-- Forward green arrow -->
+            <line x1="470" y1="344" x2="608" y2="344" stroke="#15803d" stroke-width="2.2" marker-end="url(#arr-k)" />
+            <rect x="486" y="328" width="108" height="20" rx="5" fill="#c5f0b4" stroke="#15803d" stroke-width="1.2" />
+            <text x="540" y="342" text-anchor="middle" font-size="12" font-weight="700" fill="#14532d">x&#7580; mod N (pub)</text>
+
+            <!-- Backward red (spy) -->
+            <line x1="612" y1="362" x2="474" y2="362" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arr-k)" />
+            <text x="543" y="381" text-anchor="middle" font-size="12" font-weight="700" fill="#b91c1c">Spy (no p,q): Hard!</text>
+
+            <rect x="616" y="332" width="78" height="38" rx="7" fill="#dbeafe" stroke="#111827" stroke-width="1.5" />
+            <text x="655" y="356" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">Cipher y</text>
+
+            <!-- Secret trap-door arc underneath -->
+            <path d="M 655 370 C 655 414, 431 414, 431 372" fill="none" stroke="#15803d" stroke-width="2.2" marker-end="url(#arr-k)" />
+            <rect x="466" y="394" width="154" height="24" rx="6" fill="#fef3b0" stroke="#111827" stroke-width="1.5" />
+            <text x="543" y="410" text-anchor="middle" font-size="12" font-weight="700" fill="#78350f">Key (p,q) &rarr; y&#7496; mod N</text>
+
+            <text x="543" y="444" text-anchor="middle" font-size="12" fill="#475569">Anyone locks; only key-holder unlocks!</text>
+          </svg>
+        </div>
+
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Notice Wigderson&rsquo;s remarkable observation on page 45: any one-way <em>permutation</em> (like <code>ME</code>) implies <strong class="text-[var(--foreground)]">NP &cap; coNP &ne; P</strong>! Because inverses exist and are unique, asking &ldquo;is the inverse <em>x</em> inside interval <code>[a, b]</code>?&rdquo; has a short witness for <em>both</em> YES and NO&mdash;and binary search would invert <code>f</code> if that decision problem were in <strong>P</strong>.
+        </p>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: INTERACTIVE BUILDER — ME VS RSA TRAP-DOOR      -->
+      <!-- ========================================================= -->
+      <section id="crypto-lab" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">3. Interactive Lab: One-Way vs. Trap-Door Machine (&sect;4.5)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Test both of Wigderson&rsquo;s landmark functions live. Watch how <strong style="color:#15803d">repeated squaring</strong> races forward in logarithmic steps, why a blind eavesdropper stalls, and how knowing the primes <code>(p, q)</code> opens a secret shortcut in RSA that simply does not exist for modular exponentiation.
+        </p>
+
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 text-xs">
+            <div class="flex flex-wrap gap-2">
+              <button id="tab-me" class="btn-pill px-3 py-1.5 rounded-lg font-semibold border border-slate-900 bg-slate-900 text-white">1. One-Way: ME (p=47, g=5)</button>
+              <button id="tab-rsa" class="btn-pill px-3 py-1.5 rounded-lg font-semibold border border-slate-300 bg-white text-slate-800">2. Trap-Door: RSA MP (N=55, c=3)</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="lab-play" class="btn-pill px-3 py-1.5 rounded-lg font-semibold border border-emerald-700 bg-emerald-50 text-emerald-900">&#9654; Animate Squaring</button>
+              <button id="lab-step" class="btn-pill px-3 py-1.5 rounded-lg font-semibold border border-slate-300 bg-white text-slate-800">Step</button>
+              <button id="lab-rand" class="btn-pill px-3 py-1.5 rounded-lg font-semibold border border-blue-600 bg-blue-50 text-blue-900">Random x</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
+            <label class="flex items-center gap-2 font-semibold text-slate-700">
+              Secret input <em>x</em>:
+              <input id="lab-x" type="range" min="2" max="46" value="19" class="w-40" />
+              <span id="lab-x-val" class="font-mono px-2 py-0.5 rounded bg-blue-100 text-blue-900">x = 19</span>
+            </label>
+            <div id="lab-formula-pill" class="font-mono px-2.5 py-1 rounded-md font-semibold" style="background:#e9c5f5; color:#581c87">
+              ME(x) = 5^(x&minus;1) mod 47
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <svg viewBox="0 0 720 315" class="w-full min-w-[600px] h-auto" role="img" aria-label="Interactive modular exponentiation and RSA trap-door simulator">
+              <!-- Top: Forward Fast Track -->
+              <rect x="14" y="12" width="692" height="122" rx="12" fill="#f0fdf4" stroke="#15803d" stroke-width="1.6" />
+              <text id="lab-fwd-title" x="30" y="34" font-size="13" font-weight="700" fill="#14532d">Forward Direction (Fast in P via Repeated Squaring)</text>
+              <text id="lab-bin-label" x="690" y="34" text-anchor="end" font-size="12" font-weight="700" fill="#15803d">exp = 18 = (10010)&#8322;</text>
+
+              <!-- Dynamic squaring step chips -->
+              <g id="lab-sq-steps"></g>
+
+              <!-- Bottom Left: Adversary Blind Inversion -->
+              <rect x="14" y="150" width="338" height="152" rx="12" fill="#fef2f2" stroke="#dc2626" stroke-width="1.6" />
+              <text x="30" y="173" font-size="13" font-weight="700" fill="#7f1d1d">Eavesdropper (No Trap-Door)</text>
+              <text id="lab-spy-sub" x="30" y="192" font-size="12" fill="#991b1b">Must invert y without secret factors:</text>
+              <rect x="30" y="204" width="306" height="24" rx="6" fill="#ffffff" stroke="#111827" stroke-width="1.4" />
+              <rect id="lab-spy-bar" x="30" y="204" width="120" height="24" rx="6" fill="#fca5a5" stroke="#111827" stroke-width="1.4" />
+              <text id="lab-spy-count" x="183" y="221" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">19 brute-force probes</text>
+              <text id="lab-spy-scale" x="30" y="252" font-size="12" fill="#7f1d1d">At real 2048-bit keys: &gt; 10&#179;&#8304; steps</text>
+              <text x="30" y="272" font-size="12" fill="#7f1d1d">Longer than the age of the universe!</text>
+
+              <!-- Bottom Right: Owner / Server View -->
+              <rect id="lab-owner-box" x="368" y="150" width="338" height="152" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="1.8" />
+              <text id="lab-owner-title" x="384" y="173" font-size="13" font-weight="700" fill="#78350f">Server Vault (Needham Mode)</text>
+              <text id="lab-owner-l1" x="384" y="198" font-size="12" fill="#111827">No trap-door exists for ME!</text>
+              <text id="lab-owner-l2" x="384" y="219" font-size="12" fill="#334155">Stores only (user, y). To verify login z,</text>
+              <text id="lab-owner-l3" x="384" y="238" font-size="12" fill="#334155">checks ME(z) == y in 5 fast steps.</text>
+              <rect id="lab-owner-pill" x="384" y="254" width="306" height="32" rx="7" fill="#e9c5f5" stroke="#111827" stroke-width="1.4" />
+              <text id="lab-owner-pill-txt" x="537" y="275" text-anchor="middle" font-size="12" font-weight="700" fill="#581c87">Stored Hash y = ? &middot; Cannot Decrypt!</text>
+            </svg>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: CRISP COMPARISON TABLE                         -->
+      <!-- ========================================================= -->
+      <section id="comparison" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">4. Comparing Hardness Regimes &amp; Cryptographic Candidates</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Wigderson highlights a stark asymmetry at the end of Chapter 4: we have plenty of candidate one-way functions (almost any messy program looks hard to invert), yet <strong class="text-[var(--foreground)]">precious few trap-door candidates</strong>&mdash;a dangerous single point of failure in the era of quantum computers.
+        </p>
+
+        <div class="overflow-x-auto">
+          <table class="guide-table">
+            <thead>
+              <tr>
+                <th>Primitive / Class<span>Where it lives</span></th>
+                <th>Hardness Guarantee<span>Worst vs. typical</span></th>
+                <th>Secret Backdoor?<span>Trap-door inversion</span></th>
+                <th>What It Unlocks<span>Applications</span></th>
+                <th>Quantum Threat<span>Ch. 11 preview</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>NP-Complete</strong><br/><span class="text-xs text-slate-600">3-SAT, Clique</span></td>
+                <td>Worst-case only (may be easy on random instances)</td>
+                <td>No</td>
+                <td>Ordering difficulty via reductions</td>
+                <td>Survives (no known poly quantum solver)</td>
+              </tr>
+              <tr>
+                <td><strong>distNP-Complete</strong><br/><span class="text-xs text-slate-600">Levin&rsquo;s Plane Tiling</span></td>
+                <td>Hard on average under efficiently sampleable <em>D</em></td>
+                <td>No (hard to sample solved pairs)</td>
+                <td>Average-case completeness theory</td>
+                <td>Open / depends on instance</td>
+              </tr>
+              <tr>
+                <td><strong>One-Way Function</strong><br/><span class="text-xs text-slate-600">ME: g<sup>x&minus;1</sup> mod p</span></td>
+                <td>Easy forward; hard to invert on uniform random <em>x</em></td>
+                <td>No (one-way street for everyone)</td>
+                <td>Passwords, private-key crypto, PRGs, ZK proofs</td>
+                <td style="background:#fca5a5; color:#7f1d1d"><strong>Broken!</strong> (Shor&rsquo;s discrete-log algorithm)</td>
+              </tr>
+              <tr>
+                <td><strong>RSA Trap-Door</strong><br/><span class="text-xs text-slate-600">MP: x<sup>c</sup> mod N</span></td>
+                <td>Hard on random <em>x</em> without factors <em>p, q</em> of <em>N</em></td>
+                <td style="background:#c5f0b4; color:#14532d"><strong>Yes:</strong> (p,q) &rarr; d = c<sup>&minus;1</sup> mod &phi;(N)</td>
+                <td>Public-key HTTPS, signatures, secure MPC</td>
+                <td style="background:#fca5a5; color:#7f1d1d"><strong>Broken!</strong> (Shor&rsquo;s factoring algorithm)</td>
+              </tr>
+              <tr>
+                <td><strong>Lattice Trap-Door</strong><br/><span class="text-xs text-slate-600">Ajtai / Regev / Peikert</span></td>
+                <td>Short vectors in random lattices (&sect;13.8)</td>
+                <td style="background:#c5f0b4; color:#14532d"><strong>Yes:</strong> Short trap-door lattice basis</td>
+                <td>Post-quantum public-key encryption &amp; FHE</td>
+                <td style="background:#c5f0b4; color:#14532d"><strong>Resilient!</strong> (No fast quantum attack known)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 5: ORIGIN STORY & RUNNABLE PYTHON LAB             -->
+      <!-- ========================================================= -->
+      <section id="story-lab" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">5. Origin Story &amp; Hands-On Python Lab</h2>
+
+        <!-- Origin Story Card -->
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-2.5">
+          <div class="text-xs font-bold uppercase tracking-wider" style="color: #7c3aed">Origin Story &middot; Cambridge 1966 &rarr; Stanford 1976 &rarr; The &ldquo;Crazy 1980s&rdquo;</div>
+          <p class="text-sm text-[var(--muted-foreground)] leading-relaxed m-0">
+            Modern cryptography did not begin with spies&mdash;it began with college students hacking a 1960s Cambridge mainframe! To stop intruders from reading the system password file, <strong class="text-[var(--foreground)]">Roger Needham</strong> (documented by Maurice Wilkes in 1975) stopped storing passwords altogether and saved only scrambled outputs <code>y<sub>i</sub> = f(x<sub>i</sub>)</code>. A decade later, <strong class="text-[var(--foreground)]">Whitfield Diffie and Martin Hellman (1976)</strong> turned Needham&rsquo;s practical trick into a revolutionary complexity-based manifesto, proposing modular exponentiation (crediting John Gill) and dreaming up public-key trap-doors. <strong class="text-[var(--foreground)]">Rivest, Shamir, and Adleman</strong> immediately answered with RSA modular powering; once Goldwasser and Micali (1984) formalized security definitions, the &ldquo;crazy 1980s&rdquo; exploded with supposedly impossible protocols&mdash;playing poker over the telephone, signing digital contracts, and computing on encrypted secrets (Yao 1986; GMW 1987).
+          </p>
+        </div>
+
+        <!-- Runnable Python Lab Preview -->
+        <div class="visual-stage p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider" style="color: #15803d">Runnable Python Lab &middot; Standard Library Only</div>
+              <div class="font-bold text-base text-slate-900">day-15-ch04-average-case-and-owf.py</div>
+            </div>
+            <a href="https://github.com/khoa-nd/blog/blob/main/books/math-comp/labs/day-15-ch04-average-case-and-owf.py" target="_blank" rel="noopener noreferrer" class="btn-pill px-3 py-1.5 rounded-lg text-xs font-semibold no-underline text-white" style="background:#15803d">View Full Script on GitHub &rarr;</a>
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed m-0">
+            Run this script locally to reproduce all three experiments from today&rsquo;s chapter: (1) watching <code>E[T(x)&sup2;]</code> explode exponentially while <code>E[T(x)]</code> stays linear, (2) running Needham&rsquo;s <code>ME<sub>p,g</sub></code> password vault on a safe prime <code>p = 2q + 1</code>, and (3) benchmarking RSA trap-door decryption <code>y<sup>d</sup> mod N</code> against blind inversion without <code>(p, q)</code>.
+          </p>
+          <div class="relative rounded-xl bg-slate-900 text-slate-100 p-4 text-xs font-mono overflow-x-auto leading-relaxed">
+            <button id="copy-lab-btn" class="btn-pill absolute top-3 right-3 px-2.5 py-1 rounded-md text-xs font-sans font-semibold bg-slate-700 text-white hover:bg-slate-600">Copy snippet</button>
+<pre id="lab-code-preview" class="m-0 pr-24"><code># RSA Trap-Door Permutation MP_{N,c}(x) = x^c mod N (Wigderson §4.5)
+p, q = 1009, 1013
+N, phi_N = p * q, (p - 1) * (q - 1)
+c = 65537
+d = pow(c, -1, phi_N)      # Secret trap-door from (p, q)
+
+x = 314159                 # Secret message
+y = pow(x, c, N)           # Public encryption (anyone can lock)
+x_back = pow(y, d, N)      # Trap-door decryption (only key-holder)
+assert x_back == x</code></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 6: PLAIN-ENGLISH 3-SENTENCE CHECKPOINT            -->
+      <!-- ========================================================= -->
+      <section id="checkpoint" class="space-y-4 scroll-mt-20">
+        <div class="rounded-2xl border-2 border-[var(--border)] bg-[var(--card)] p-5 space-y-2.5">
+          <div class="text-xs font-bold uppercase tracking-wider" style="color: #d97706">Explain It Simply &mdash; The 3-Sentence Coffee-Table Check</div>
+          <p class="text-sm text-[var(--foreground)] leading-relaxed m-0">
+            <strong>1.</strong> Worst-case hardness only promises that some rare, contrived puzzle is tough, whereas real cryptography needs problems that stay hard on <em>typical</em> random inputs&mdash;which forced Levin to build a careful average-case theory (<code>distP</code> vs. <code>distNP</code>) because naive averages break under tiny slowdowns.
+            <strong>2.</strong> A <em>one-way function</em> is a mathematical meat-grinder that runs forward effortlessly for everyone yet resists inversion on random inputs, powering password vaults, pseudorandomness, and private-key encryption.
+            <strong>3.</strong> Adding a secret <em>trap-door</em>&mdash;like knowing the prime factors <code>p, q</code> behind RSA&rsquo;s <code>N = pq</code>&mdash;lets anyone snap a padlock shut in public while only the key-holder can unlock it, making secure communication between strangers possible solely because computation has limits.
+          </p>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- WHAT'S NEXT 3-CARD GRID                                   -->
+      <!-- ========================================================= -->
+      <section id="whats-next" class="space-y-4 scroll-mt-20 pt-2">
+        <h2 class="text-xl font-bold tracking-tight">What&rsquo;s Next</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <a href="day-14-ch04-csps-and-unique-games.html" class="block rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 no-underline hover:border-[var(--primary)] transition-colors">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)] mb-1">&larr; Day 14 Recap</div>
+            <div class="font-bold text-sm text-[var(--foreground)] mb-1">CSPs: Dichotomy &amp; Unique Games</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">Revisit Schaefer&rsquo;s sharp algebraic cliff and how Unique Games governs approximation limits.</p>
+          </a>
+          <a href="../math-comp.html" class="block rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 no-underline hover:border-[var(--primary)] transition-colors">
+            <div class="text-xs font-semibold mb-1" style="color:#2563eb">Up Next &middot; Day 16 (&sect;5.1) &rarr;</div>
+            <div class="font-bold text-sm text-[var(--foreground)] mb-1">Attacking P vs. NP: Diagonalization</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">Enter Chapter 5 to see why proving lower bounds is so hard&mdash;and how oracles block diagonalization.</p>
+          </a>
+          <a href="https://github.com/khoa-nd/blog/blob/main/books/math-comp/labs/day-15-ch04-average-case-and-owf.py" target="_blank" rel="noopener noreferrer" class="block rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 no-underline hover:border-[var(--primary)] transition-colors">
+            <div class="text-xs font-semibold mb-1" style="color:#15803d">Hands-On Code &rarr;</div>
+            <div class="font-bold text-sm text-[var(--foreground)] mb-1">Run Day 15 Python Lab</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">Benchmark naive average blowup, Needham&rsquo;s ME password vault, and RSA trap-door speedups locally.</p>
+          </a>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- RIGHT STICKY "ON THIS PAGE" TOC -->
+    <aside class="hidden lg:block lg:col-span-3 sticky top-20 space-y-2">
+      <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] pl-3 mb-2">On This Page</div>
+      <nav id="toc-nav" class="space-y-1 border-l border-[var(--border)]">
+        <a href="#paradox" class="toc-link active">The Secrecy Paradox</a>
+        <a href="#average-trap" class="toc-link">1. Why E[T] Breaks</a>
+        <a href="#five-worlds" class="toc-link">2. Impagliazzo&rsquo;s 5 Worlds</a>
+        <a href="#crypto-lab" class="toc-link">3. ME vs. RSA Lab</a>
+        <a href="#comparison" class="toc-link">4. Hardness Table</a>
+        <a href="#story-lab" class="toc-link">5. Origin Story &amp; Lab</a>
+        <a href="#checkpoint" class="toc-link">Plain-English Check</a>
+        <a href="#whats-next" class="toc-link">What&rsquo;s Next</a>
+      </nav>
+    </aside>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // WIDGET 1: NAIVE EXPECTED-TIME FRAGILITY (T(x) vs T(x)^2)
+    // =========================================================================
+    let avgSquared = false;
+    let avgN = 12;
+    let avgTimer = null;
+
+    function fmtNum(v) {
+      if (v >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+      if (v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+      if (v >= 1e4) return Math.round(v).toLocaleString();
+      return v.toFixed(1);
+    }
+
+    function renderAvg() {
+      const n = avgN;
+      const pBad = Math.pow(2, -n);
+      const pFast = 1 - pBad;
+      const fastCost = avgSquared ? n * n : n;
+      const badCost = avgSquared ? Math.pow(4, n) : Math.pow(2, n);
+      const fastContrib = pFast * fastCost;
+      const badContrib = pBad * badCost;
+      const total = fastContrib + badContrib;
+
+      document.getElementById('avg-n-label').textContent = `n = ${n}`;
+      document.getElementById('avg-fast-prob').textContent = `${(pFast * 100).toFixed(Math.min(4, Math.max(2, Math.floor(n / 3))))}% of strings`;
+      document.getElementById('avg-fast-cost').textContent = avgSquared ? `Cost = n² = ${fastCost.toLocaleString()}` : `Cost = n = ${fastCost}`;
+      document.getElementById('avg-bad-cost').textContent = avgSquared ? `Cost = 4ⁿ = ${fmtNum(badCost)}` : `Cost = 2ⁿ = ${fmtNum(badCost)}`;
+      document.getElementById('avg-chart-title').textContent = avgSquared
+        ? 'Weighted Contribution After Quadratic Slowdown E[T(x)²]'
+        : 'Weighted Contribution to Expected Time E[T(x)]';
+
+      // Log-scaled visual bars so both stay visible while dramatizing explosion
+      const maxLog = Math.log10(Math.max(total, 200) + 1);
+      const wFast = Math.max(18, Math.min(350, (Math.log10(fastContrib + 1) / maxLog) * 340));
+      const wBad = Math.max(12, Math.min(350, (Math.log10(badContrib + 1) / maxLog) * 340));
+      document.getElementById('avg-bar-fast').setAttribute('width', wFast.toFixed(1));
+      document.getElementById('avg-bar-bad').setAttribute('width', wBad.toFixed(1));
+      document.getElementById('avg-val-fast').textContent = fmtNum(fastContrib);
+      document.getElementById('avg-val-bad').textContent = fmtNum(badContrib);
+
+      const vBox = document.getElementById('avg-verdict-box');
+      const vMain = document.getElementById('avg-verdict-main');
+      const vSub = document.getElementById('avg-verdict-sub');
+
+      if (!avgSquared) {
+        vBox.setAttribute('fill', '#c5f0b4');
+        vMain.setAttribute('fill', '#14532d');
+        vSub.setAttribute('fill', '#14532d');
+        vMain.textContent = `E[T(x)] = ${fmtNum(total)} — Looks Linear (≈ n + 1)!`;
+        vSub.textContent = 'Click "Quadratic Model: T(x)²" to expose the fragility.';
+      } else {
+        vBox.setAttribute('fill', '#fca5a5');
+        vMain.setAttribute('fill', '#7f1d1d');
+        vSub.setAttribute('fill', '#7f1d1d');
+        vMain.textContent = `E[T(x)²] = ${fmtNum(total)} — EXPONENTIAL BLOWUP (≈ 2ⁿ)!`;
+        vSub.textContent = 'One 2⁻ⁿ sliver wrecks E[T²], forcing Levin’s robust distP.';
+      }
+    }
+
+    function stopAvgPlay() {
+      if (avgTimer) { clearInterval(avgTimer); avgTimer = null; }
+      document.getElementById('avg-play').textContent = '▶ Play n = 4→20';
+    }
+
+    document.getElementById('avg-mode-orig').addEventListener('click', () => {
+      avgSquared = false;
+      document.getElementById('avg-mode-orig').className = 'btn-pill px-3 py-1.5 rounded-lg font-semibold border border-slate-900 bg-slate-900 text-white';
+      document.getElementById('avg-mode-sq').className = 'btn-pill px-3 py-1.5 rounded-lg font-semibold border border-slate-300 bg-white text-slate-800';
+      renderAvg();
+    });
+    document.getElementById('avg-mode-sq').addEventListener('click', () => {
+      avgSquared = true;
+      document.getElementById('avg-mode-sq').className = 'btn-pill px-3 py-1.5 rounded-lg font-semibold border border-red-700 bg-red-600 text-white';
+      document.getElementById('avg-mode-orig').className = 'btn-pill px-3 py-1.5 rounded-lg font-semibold border border-slate-300 bg-white text-slate-800';
+      renderAvg();
+    });
+    document.getElementById('avg-n').addEventListener('input', (e) => {
+      stopAvgPlay();
+      avgN = Number(e.target.value);
+      renderAvg();
+    });
+    document.getElementById('avg-play').addEventListener('click', () => {
+      if (avgTimer) { stopAvgPlay(); return; }
+      avgSquared = true;
+      document.getElementById('avg-mode-sq').className = 'btn-pill px-3 py-1.5 rounded-lg font-semibold border border-red-700 bg-red-600 text-white';
+      document.getElementById('avg-mode-orig').className = 'btn-pill px-3 py-1.5 rounded-lg font-semibold border border-slate-300 bg-white text-slate-800';
+      avgN = 4;
+      document.getElementById('avg-n').value = '4';
+      renderAvg();
+      document.getElementById('avg-play').textContent = '❚❚ Pause';
+      avgTimer = setInterval(() => {
+        if (avgN < 20) {
+          avgN++;
+          document.getElementById('avg-n').value = String(avgN);
+          renderAvg();
+        } else {
+          stopAvgPlay();
+        }
+      }, 320);
+    });
+    renderAvg();
+
+    // =========================================================================
+    // WIDGET 2: ONE-WAY ME VS RSA TRAP-DOOR MP SIMULATOR
+    // =========================================================================
+    // ME: p = 47 (safe prime: 47 = 2*23 + 1), generator g = 5
+    // RSA: p = 5, q = 11 => N = 55, phi(N) = 40, c = 3, d = 27 (3*27 = 81 ≡ 1 mod 40)
+    let labMode = 'me';
+    let labX = 19;
+    let labStep = 99;
+    let labTimer = null;
+
+    function modPow(base, exp, mod) {
+      let r = 1, b = ((base % mod) + mod) % mod, e = exp;
+      while (e > 0) {
+        if (e & 1) r = (r * b) % mod;
+        b = (b * b) % mod;
+        e >>= 1;
+      }
+      return r;
+    }
+
+    function squaringTrace(base, exp, mod) {
+      const bits = exp.toString(2).split('');
+      let acc = 1;
+      const steps = [];
+      for (let i = 0; i < bits.length; i++) {
+        const bit = Number(bits[i]);
+        const sq = (acc * acc) % mod;
+        const next = bit === 1 ? (sq * base) % mod : sq;
+        steps.push({ bit, before: acc, sq, after: next });
+        acc = next;
+      }
+      return { bits: bits.join(''), steps, finalVal: acc };
+    }
+
+    function renderLab() {
+      const isMe = labMode === 'me';
+      const base = isMe ? 5 : labX;
+      const exp = isMe ? (labX - 1) : 3;
+      const mod = isMe ? 47 : 55;
+      const trace = squaringTrace(base, exp, mod);
+      const totalSteps = trace.steps.length;
+      const shown = Math.min(labStep, totalSteps);
+      const curY = shown > 0 ? trace.steps[shown - 1].after : 1;
+
+      document.getElementById('lab-x-val').textContent = `x = ${labX}`;
+      document.getElementById('lab-formula-pill').textContent = isMe
+        ? `ME(x) = 5^(x−1) mod 47`
+        : `MP(x) = x³ mod 55  (p=5, q=11, d=27)`;
+      document.getElementById('lab-formula-pill').style.background = isMe ? '#e9c5f5' : '#fef3b0';
+      document.getElementById('lab-formula-pill').style.color = isMe ? '#581c87' : '#78350f';
+      document.getElementById('lab-bin-label').textContent = `exp = ${exp} = (${trace.bits})₂ · ${totalSteps} steps`;
+
+      // Render squaring chain chips
+      const chipW = Math.min(116, Math.floor(650 / Math.max(totalSteps, 1)) - 10);
+      const gap = 12;
+      const startX = 28;
+      let html = '';
+      for (let i = 0; i < totalSteps; i++) {
+        const st = trace.steps[i];
+        const x0 = startX + i * (chipW + gap);
+        const active = i < shown;
+        const isCur = i === shown - 1;
+        const fill = !active ? '#f1f5f9' : (isCur ? '#fef3b0' : '#c5f0b4');
+        const stroke = isCur ? '#d97706' : (active ? '#111827' : '#94a3b8');
+        html += `
+          <rect x="${x0}" y="48" width="${chipW}" height="70" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${isCur ? 2.2 : 1.5}" />
+          <text x="${x0 + chipW / 2}" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">bit ${st.bit}</text>
+          <text x="${x0 + chipW / 2}" y="87" text-anchor="middle" font-size="12" fill="#334155">${st.bit === 1 ? 'sq × b' : 'square'}</text>
+          <text x="${x0 + chipW / 2}" y="108" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">${active ? st.after : '?'}</text>
+        `;
+        if (i < totalSteps - 1) {
+          html += `<line x1="${x0 + chipW + 2}" y1="83" x2="${x0 + chipW + gap - 2}" y2="83" stroke="#111827" stroke-width="1.6" />`;
+        }
+      }
+      document.getElementById('lab-sq-steps').innerHTML = html;
+
+      // Adversary brute-force count
+      const yFinal = trace.finalVal;
+      let probes = 0;
+      if (isMe) {
+        for (let k = 1; k < 47; k++) { probes++; if (modPow(5, k - 1, 47) === yFinal) break; }
+      } else {
+        for (let k = 1; k < 55; k++) { probes++; if (modPow(k, 3, 55) === yFinal) break; }
+      }
+      const maxDomain = isMe ? 46 : 54;
+      const spyW = Math.max(36, Math.min(306, (probes / maxDomain) * 306));
+      document.getElementById('lab-spy-bar').setAttribute('width', spyW.toFixed(1));
+      document.getElementById('lab-spy-count').textContent = `${probes} / ${maxDomain} blind probes to find x=${labX}`;
+      document.getElementById('lab-spy-sub').textContent = isMe
+        ? `Given y = ${yFinal}, solve 5^(x−1) ≡ ${yFinal} (mod 47):`
+        : `Given y = ${yFinal}, solve x³ ≡ ${yFinal} (mod 55) blindly:`;
+
+      // Owner / Trap-door panel
+      const oBox = document.getElementById('lab-owner-box');
+      const oPill = document.getElementById('lab-owner-pill');
+      const oPillTxt = document.getElementById('lab-owner-pill-txt');
+      if (isMe) {
+        oBox.setAttribute('fill', '#faf5ff');
+        oBox.setAttribute('stroke', '#7c3aed');
+        document.getElementById('lab-owner-title').textContent = 'Needham Password Server (No Trap-Door)';
+        document.getElementById('lab-owner-title').setAttribute('fill', '#581c87');
+        document.getElementById('lab-owner-l1').textContent = `Stored public file: (alice, y = ${yFinal})`;
+        document.getElementById('lab-owner-l2').textContent = 'No backdoor key exists to recover x from y.';
+        document.getElementById('lab-owner-l3').textContent = `Login z checks ME(z) == ${yFinal} in ${totalSteps} fast steps.`;
+        oPill.setAttribute('fill', '#e9c5f5');
+        oPillTxt.setAttribute('fill', '#581c87');
+        oPillTxt.textContent = `y = ${curY} · Verify Only (One-Way Street)`;
+      } else {
+        const decrypted = modPow(yFinal, 27, 55);
+        oBox.setAttribute('fill', '#fffbeb');
+        oBox.setAttribute('stroke', '#d97706');
+        document.getElementById('lab-owner-title').textContent = 'Key-Holder with Trap-Door (p=5, q=11)';
+        document.getElementById('lab-owner-title').setAttribute('fill', '#78350f');
+        document.getElementById('lab-owner-l1').textContent = `Computes φ(55) = 4×10 = 40 ⇒ d = 3⁻¹ = 27`;
+        document.getElementById('lab-owner-l2').textContent = `Runs y²⁷ mod 55 = ${yFinal}²⁷ mod 55 = ${decrypted}!`;
+        document.getElementById('lab-owner-l3').textContent = 'Only 5 repeated squarings — instant unlock!';
+        oPill.setAttribute('fill', '#c5f0b4');
+        oPillTxt.setAttribute('fill', '#14532d');
+        oPillTxt.textContent = `Cipher y = ${yFinal} ⇒ Unlocked x = ${decrypted} ✓`;
+      }
+    }
+
+    function stopLab() {
+      if (labTimer) { clearInterval(labTimer); labTimer = null; }
+      document.getElementById('lab-play').textContent = '▶ Animate Squaring';
+    }
+
+    function setLabMode(mode) {
+      stopLab();
+      labMode = mode;
+      const slider = document.getElementById('lab-x');
+      if (mode === 'me') {
+        slider.min = '2'; slider.max = '46';
+        if (labX > 46) labX = 19;
+        slider.value = String(labX);
+        document.getElementById('tab-me').className = 'btn-pill px-3 py-1.5 rounded-lg font-semibold border border-slate-900 bg-slate-900 text-white';
+        document.getElementById('tab-rsa').className = 'btn-pill px-3 py-1.5 rounded-lg font-semibold border border-slate-300 bg-white text-slate-800';
+      } else {
+        slider.min = '2'; slider.max = '54';
+        if (labX % 5 === 0 || labX % 11 === 0) labX = 19;
+        slider.value = String(labX);
+        document.getElementById('tab-rsa').className = 'btn-pill px-3 py-1.5 rounded-lg font-semibold border border-amber-700 bg-amber-600 text-white';
+        document.getElementById('tab-me').className = 'btn-pill px-3 py-1.5 rounded-lg font-semibold border border-slate-300 bg-white text-slate-800';
+      }
+      labStep = 99;
+      renderLab();
+    }
+
+    document.getElementById('tab-me').addEventListener('click', () => setLabMode('me'));
+    document.getElementById('tab-rsa').addEventListener('click', () => setLabMode('rsa'));
+    document.getElementById('lab-x').addEventListener('input', (e) => {
+      stopLab();
+      labX = Number(e.target.value);
+      labStep = 99;
+      renderLab();
+    });
+    document.getElementById('lab-rand').addEventListener('click', () => {
+      stopLab();
+      const max = labMode === 'me' ? 46 : 54;
+      labX = 2 + Math.floor(Math.random() * (max - 2));
+      document.getElementById('lab-x').value = String(labX);
+      labStep = 99;
+      renderLab();
+    });
+    document.getElementById('lab-step').addEventListener('click', () => {
+      stopLab();
+      const exp = labMode === 'me' ? (labX - 1) : 3;
+      const total = exp.toString(2).length;
+      labStep = labStep >= total ? 1 : labStep + 1;
+      renderLab();
+    });
+    document.getElementById('lab-play').addEventListener('click', () => {
+      if (labTimer) { stopLab(); return; }
+      const exp = labMode === 'me' ? (labX - 1) : 3;
+      const total = exp.toString(2).length;
+      labStep = 1;
+      renderLab();
+      document.getElementById('lab-play').textContent = '❚❚ Pause';
+      labTimer = setInterval(() => {
+        if (labStep < total) {
+          labStep++;
+          renderLab();
+        } else {
+          stopLab();
+        }
+      }, 480);
+    });
+    renderLab();
+
+    // =========================================================================
+    // COPY PYTHON LAB SNIPPET & SCROLL-SPY TOC
+    // =========================================================================
+    document.getElementById('copy-lab-btn').addEventListener('click', () => {
+      const code = document.getElementById('lab-code-preview').innerText;
+      navigator.clipboard?.writeText(code);
+      const btn = document.getElementById('copy-lab-btn');
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = 'Copy snippet'; }, 1400);
+    });
+
+    const tocLinks = Array.from(document.querySelectorAll('#toc-nav a'));
+    const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          tocLinks.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + entry.target.id));
+        }
+      });
+    }, { rootMargin: '-20% 0px -65% 0px' });
+    sections.forEach(s => observer.observe(s));
+  </script>
+</body>
+</html>
