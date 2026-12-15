@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ngày 11 &middot; Tham Số Denavit&ndash;Hartenberg (D&ndash;H), PoE vs. D&ndash;H &amp; URDF</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 125%; }
+    .visual-stage { background: #ffffff; color: #111827; border: 1px solid var(--border); border-radius: 16px; }
+    .spec-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; color: #111827; background: #ffffff; }
+    .spec-table th, .spec-table td { border: 1.5px solid #1f2937; padding: 9px 12px; text-align: left; vertical-align: top; }
+    .spec-table th { text-align: center; font-weight: 700; background: #f8fafc; }
+    .spec-table th span { display: block; font-weight: 400; font-style: italic; color: #475569; font-size: 0.78rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: var(--muted-foreground); font-size: 0.85rem; text-decoration: none; transition: color 0.15s, border-color 0.15s; }
+    .toc-link:hover, .toc-link.active { color: var(--primary); border-left-color: var(--primary); font-weight: 600; }
+    input[type="range"] { accent-color: #2563eb; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #ffffff;
+    --content: #f8fafc;
+    --card: #ffffff;
+    --sidebar: #f8fafc;
+    --border: #e2e8f0;
+    --card-border: #e2e8f0;
+    --foreground: #0f172a;
+    --muted-foreground: #475569;
+    --placeholder: #94a3b8;
+    --code-foreground: #0f172a;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --secondary: #eff6ff;
+    --secondary-foreground: #1d4ed8;
+    --accent: #dbeafe;
+    --link: #2563eb;
+    --success: #16a34a;
+    --warning: #d97706;
+    --error: #dc2626;
+    --chart-1: #2563eb;
+    --chart-2: #0d9488;
+    --chart-3: #d97706;
+    --chart-4: #16a34a;
+    --chart-5: #7c3aed;
+    --chart-6: #dc2626;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .pub-nav-bar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #475569;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../robotics-all-in-one.html">&larr; Mục lục Robotics All-in-One</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/robotics-all-in-one/labs/day-11-p03-dh-parameters-and-urdf.py" target="_blank" rel="noopener">Python Lab (GitHub)</a></div><div class="pub-nav-pills"><a href="day-10-p03-forward-kinematics-poe.html">&larr; Ngày 10</a> &middot; <span style="font-weight:600;color:#0f172a;">Ngày 11 / 50 &middot; MR §4.2, App.C · RVC §7.1–7.2, §7.5</span></div></div></nav>
+
+
+  <!-- TOP DOCS HEADER -->
+  <header class="sticky top-0 z-20 bg-[var(--card)] border-b border-[var(--border)] px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold text-white" style="background: #2563eb">&#10022;</span>
+        <span class="font-semibold text-sm tracking-tight">Robotics All-in-One &middot; Ngày 11 / 50</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium">Phần 3 &middot; Động học tay máy</span>
+        <span class="hidden sm:inline text-[var(--muted-foreground)]">MR &sect;4.2, App. C &middot; RVC &sect;7.1&ndash;7.2, &sect;7.5</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING LAYOUT -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER READING COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- HERO -->
+      <section id="overview" class="space-y-4">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Phần 3: Động Học Tay Máy (Manipulator Kinematics) &rsaquo; MR &sect;4.2, App. C &middot; RVC &sect;7.1&ndash;7.2, &sect;7.5</div>
+        <h1 class="text-3xl md:text-4xl font-bold tracking-tight leading-tight">
+          Tham Số Denavit&ndash;Hartenberg (D&ndash;H), PoE vs. D&ndash;H &amp; URDF
+        </h1>
+        <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+          Hôm qua ta đã thấy <strong class="text-[var(--foreground)]">tích các hàm mũ (Product of Exponentials &mdash; PoE)</strong> giải động học thuận chỉ bằng hai hệ tọa độ. Trước khi PoE phổ biến, toàn ngành robot công nghiệp từ năm 1955 mô tả tay máy bằng <strong class="text-[var(--foreground)]">quy ước Denavit&ndash;Hartenberg (D&ndash;H)</strong>, còn hệ sinh thái ROS hiện đại lại dùng <strong class="text-[var(--foreground)]">URDF</strong>. Câu hỏi nguyên lý gốc hôm nay: <strong class="text-[var(--foreground)]">vì sao chỉ cần đúng 4 con số là đủ để liên kết hai đường trục khớp bất kỳ trong không gian 3D (D&ndash;H), và khi nào kỹ sư nên chọn PoE hay URDF thay thế?</strong>
+        </p>
+
+        <!-- First-Principles Axiom Box -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm leading-relaxed flex gap-3">
+          <div class="shrink-0 w-1 rounded-full" style="background: #2563eb"></div>
+          <div class="space-y-1">
+            <div class="font-semibold text-xs uppercase tracking-wider" style="color: #2563eb">Tiên Đề Cốt Lõi (First-Principles Core Axiom)</div>
+            <p class="text-[var(--muted-foreground)] m-0">
+              Một phép dời hình tổng quát giữa hai hệ tọa độ 3D <code class="font-mono text-xs">T &isin; SE(3)</code> cần <strong class="text-[var(--foreground)]">6 tham số độc lập</strong> (3 tịnh tiến + 3 quay). D&ndash;H rút gọn xuống còn <strong class="text-[var(--foreground)]">4 tham số tối thiểu</strong> (MR App. C &sect;C.2) bằng cách <em>hy sinh quyền đặt hệ trục tùy ý</em>: ép trục <code class="font-mono text-xs">z&#770;</code> trùng trục khớp và trục <code class="font-mono text-xs">x&#770;</code> nằm dọc <strong class="text-[var(--foreground)]">đường vuông góc chung (common normal)</strong> giữa hai trục khớp liên tiếp &mdash; triệt tiêu hoàn toàn phép tịnh tiến và phép quay quanh trục <code class="font-mono text-xs">y&#770;</code>!
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 1: WHY 4 PARAMETERS SUFFICE -->
+      <section id="why-four" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">1. Vì Sao 4 Con Số Là Đủ? Tiên Đề Đường Vuông Góc Chung</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Xét hai đường trục khớp chéo nhau bất kỳ trong 3D (axis <code class="font-mono text-xs">i&minus;1</code> và axis <code class="font-mono text-xs">i</code>). Trong hình học Euclid 3D, hai đường thẳng chéo nhau luôn có <strong class="text-[var(--foreground)]">duy nhất một đoạn vuông góc chung (common normal)</strong> ngắn nhất nối giữa chúng. Khi gắn trục <code class="font-mono text-xs">z&#770;</code> theo trục khớp và trục <code class="font-mono text-xs">x&#770;</code> theo đoạn vuông góc chung này (gốc tọa độ nằm ngay tại giao điểm), ta đã khóa cứng 2 bậc tự do vị trí/hướng.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Hệ quả trực tiếp: ta <strong class="text-[var(--foreground)]">chỉ cần thao tác trên trục z&#770; và trục x&#770;</strong> &mdash; không bao giờ có <code class="font-mono text-xs">Trans_y</code> hay <code class="font-mono text-xs">Rot_y</code> (MR Fig. C.3 chứng minh không tồn tại bộ 4 số D&ndash;H nào mô tả được phép dịch thuần dọc <code class="font-mono text-xs">y&#770;</code>). Bốn phép biến đổi sơ cấp còn lại tạo thành bộ <strong class="text-[var(--foreground)]">4 tham số Denavit&ndash;Hartenberg</strong>: góc khớp <code class="font-mono text-xs">&theta;&#7522;</code>, độ lệch khớp <code class="font-mono text-xs">d&#7522;</code>, chiều dài khâu <code class="font-mono text-xs">a&#7522;</code>, và góc xoắn khâu <code class="font-mono text-xs">&alpha;&#7522;</code>.
+        </p>
+
+        <!-- PROJECTED-COMPONENT ARCHITECTURE SVG -->
+        <div class="visual-stage p-5 overflow-x-auto">
+          <svg viewBox="0 0 740 485" class="w-full min-w-[600px] h-auto" role="img" aria-label="Sơ đồ tổng quan chuỗi biến đổi khâu D-H phóng đại vào giao điểm đường vuông góc chung giữa hai trục khớp chéo nhau trong không gian 3D và 4 tham số theta, d, a, alpha">
+            <defs>
+              <marker id="arr-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+              </marker>
+              <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+              </marker>
+              <marker id="arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626" />
+              </marker>
+            </defs>
+
+            <!-- TOP-LEVEL SERIAL CHAIN -->
+            <text x="16" y="20" font-size="12" font-weight="700" fill="#475569">CHUỖI ĐỘNG HỌC THUẬN D&ndash;H (RVC &sect;7.1&ndash;7.2 &middot; MR APP. C)</text>
+
+            <rect x="16" y="34" width="118" height="58" rx="10" fill="#e8d9be" stroke="#111827" stroke-width="1.8" />
+            <text x="75" y="57" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Hệ Đế {0}</text>
+            <text x="75" y="75" text-anchor="middle" font-size="12" fill="#475569">Base Frame</text>
+
+            <line x1="134" y1="63" x2="162" y2="63" stroke="#111827" stroke-width="2" marker-end="url(#arr-k)" />
+
+            <rect x="166" y="34" width="104" height="58" rx="10" fill="#dbeafe" stroke="#111827" stroke-width="1.8" />
+            <text x="218" y="57" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">A&#8321;(q&#8321;)</text>
+            <text x="218" y="75" text-anchor="middle" font-size="12" fill="#1e3a8a">Khâu 1</text>
+
+            <line x1="270" y1="63" x2="296" y2="63" stroke="#111827" stroke-width="2" marker-end="url(#arr-k)" />
+
+            <!-- FOCAL HIGHLIGHTED COMPONENT -->
+            <rect x="300" y="28" width="204" height="70" rx="10" fill="#fef3b0" stroke="#2563eb" stroke-width="2.6" stroke-dasharray="6 4" />
+            <text x="402" y="53" text-anchor="middle" font-size="13.5" font-weight="700" fill="#111827">Biến Đổi Khâu A&#7522; (4 Số)</text>
+            <text x="402" y="74" text-anchor="middle" font-size="12" font-weight="600" fill="#1e3a8a">(&theta;&#7522;, d&#7522;, a&#7522;, &alpha;&#7522;) &isin; SE(3)</text>
+
+            <line x1="504" y1="63" x2="532" y2="63" stroke="#111827" stroke-width="2" marker-end="url(#arr-k)" />
+
+            <rect x="536" y="34" width="80" height="58" rx="10" fill="#e9c5f5" stroke="#111827" stroke-width="1.8" />
+            <text x="576" y="57" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">&hellip; A&#8345;</text>
+            <text x="576" y="75" text-anchor="middle" font-size="12" fill="#4c1d95">Khâu n</text>
+
+            <line x1="616" y1="63" x2="640" y2="63" stroke="#111827" stroke-width="2" marker-end="url(#arr-k)" />
+
+            <rect x="644" y="34" width="80" height="58" rx="10" fill="#c5f0b4" stroke="#111827" stroke-width="1.8" />
+            <text x="684" y="57" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">T&#8320;&#8345;</text>
+            <text x="684" y="75" text-anchor="middle" font-size="12" fill="#166534">TCP</text>
+
+            <!-- DIVERGING PROJECTION CONE -->
+            <polygon points="300,98 504,98 724,142 16,142" fill="#dbeafe" opacity="0.38" />
+            <line x1="300" y1="98" x2="16" y2="142" stroke="#475569" stroke-width="1.5" stroke-dasharray="5 4" />
+            <line x1="504" y1="98" x2="724" y2="142" stroke="#475569" stroke-width="1.5" stroke-dasharray="5 4" />
+
+            <!-- ZOOMED-IN DETAIL PANEL -->
+            <rect x="16" y="142" width="708" height="330" rx="14" fill="#f8fafc" stroke="#111827" stroke-width="2" />
+            <text x="34" y="166" font-size="13" font-weight="700" fill="#111827">PHÓNG ĐẠI: RÚT GỌN 6 DOF &rarr; 4 THAM SỐ BẰNG ĐƯỜNG VUÔNG GÓC CHUNG (STANDARD D&ndash;H)</text>
+
+            <!-- Left Schematic: Two Skew Joint Axes + Common Normal -->
+            <rect x="34" y="180" width="420" height="276" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4" />
+
+            <!-- Link body cylinder (tan) -->
+            <path d="M 118 292 L 322 292 L 322 316 L 118 316 Z" fill="#e8d9be" stroke="#111827" stroke-width="1.6" />
+            <text x="220" y="309" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Khâu j (Link j)</text>
+
+            <!-- Joint j cylinder (axis z_{j-1}) -->
+            <rect x="92" y="330" width="52" height="58" rx="8" fill="#dbeafe" stroke="#111827" stroke-width="1.8" />
+            <line x1="118" y1="422" x2="118" y2="208" stroke="#2563eb" stroke-width="2.6" marker-end="url(#arr-b)" />
+            <text x="103" y="216" text-anchor="end" font-size="13" font-weight="700" fill="#2563eb">z&#770;&#8339;&#8331;&#8321;</text>
+            <text x="118" y="438" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Trục khớp j</text>
+
+            <!-- Origin {j-1} + x_{j-1} -->
+            <circle cx="118" cy="360" r="4.5" fill="#111827" />
+            <line x1="118" y1="360" x2="178" y2="392" stroke="#111827" stroke-width="2" marker-end="url(#arr-k)" />
+            <text x="192" y="400" font-size="12.5" font-weight="700" fill="#111827">x&#770;&#8339;&#8331;&#8321;</text>
+
+            <!-- d_j bracket along z_{j-1} -->
+            <line x1="76" y1="360" x2="76" y2="304" stroke="#dc2626" stroke-width="2" marker-start="url(#arr-r)" marker-end="url(#arr-r)" />
+            <rect x="44" y="320" width="28" height="22" rx="5" fill="#111827" />
+            <text x="58" y="335" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">d&#7522;</text>
+
+            <!-- theta_j rotation arc around z_{j-1} -->
+            <path d="M 142 368 A 28 14 0 0 0 144 344" fill="none" stroke="#dc2626" stroke-width="2" marker-end="url(#arr-r)" />
+            <rect x="148" y="330" width="30" height="22" rx="5" fill="#111827" />
+            <text x="163" y="345" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">&theta;&#7522;</text>
+
+            <!-- Common Normal x_j -->
+            <line x1="118" y1="304" x2="404" y2="304" stroke="#16a34a" stroke-width="2.6" stroke-dasharray="6 3" marker-end="url(#arr-k)" />
+            <text x="412" y="308" font-size="13" font-weight="700" fill="#166534">x&#770;&#7522;</text>
+            <!-- Right-angle markers -->
+            <rect x="118" y="294" width="10" height="10" fill="none" stroke="#166534" stroke-width="1.4" />
+            <rect x="312" y="294" width="10" height="10" fill="none" stroke="#166534" stroke-width="1.4" />
+
+            <!-- a_j length pill -->
+            <line x1="124" y1="274" x2="316" y2="274" stroke="#111827" stroke-width="1.8" marker-start="url(#arr-k)" marker-end="url(#arr-k)" />
+            <rect x="205" y="246" width="30" height="22" rx="5" fill="#111827" />
+            <text x="220" y="261" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">a&#7522;</text>
+            <text x="220" y="238" text-anchor="middle" font-size="11.5" font-style="italic" fill="#166534">đường vuông góc chung</text>
+
+            <!-- Joint j+1 cylinder (tilted axis z_j) -->
+            <g transform="translate(322, 304) rotate(26)">
+              <rect x="-24" y="-30" width="48" height="60" rx="8" fill="#c5f0b4" stroke="#111827" stroke-width="1.8" />
+              <line x1="0" y1="68" x2="0" y2="-102" stroke="#16a34a" stroke-width="2.6" marker-end="url(#arr-k)" />
+            </g>
+            <circle cx="322" cy="304" r="4.5" fill="#111827" />
+            <text x="378" y="218" font-size="13" font-weight="700" fill="#166534">z&#770;&#7522;</text>
+            <text x="334" y="438" text-anchor="middle" font-size="12" font-weight="700" fill="#166534">Trục khớp j+1</text>
+
+            <!-- alpha_j twist angle -->
+            <line x1="322" y1="304" x2="322" y2="215" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 3" />
+            <path d="M 322 238 A 66 66 0 0 1 350 245" fill="none" stroke="#9333ea" stroke-width="2.2" marker-end="url(#arr-k)" />
+            <rect x="334" y="198" width="30" height="22" rx="5" fill="#111827" />
+            <text x="349" y="213" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">&alpha;&#7522;</text>
+
+            <!-- Right Panel: 4 Ordered Steps + Dashed Callouts -->
+            <rect x="470" y="180" width="236" height="176" rx="12" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+            <text x="588" y="201" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">4 Phép Sơ Cấp (RVC Eq. 7.1)</text>
+
+            <rect x="484" y="212" width="208" height="28" rx="6" fill="#dbeafe" stroke="#111827" stroke-width="1.3" />
+            <text x="588" y="231" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">1. Rot_z(&theta;&#7522;) &mdash; biến khớp R</text>
+
+            <rect x="484" y="246" width="208" height="28" rx="6" fill="#e9c5f5" stroke="#111827" stroke-width="1.3" />
+            <text x="588" y="265" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">2. Trans_z(d&#7522;) &mdash; biến khớp P</text>
+
+            <rect x="484" y="280" width="208" height="28" rx="6" fill="#c5f0b4" stroke="#111827" stroke-width="1.3" />
+            <text x="588" y="299" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">3. Trans_x(a&#7522;) &mdash; dài khâu</text>
+
+            <rect x="484" y="314" width="208" height="28" rx="6" fill="#fef3b0" stroke="#111827" stroke-width="1.3" />
+            <text x="588" y="333" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">4. Rot_x(&alpha;&#7522;) &mdash; xoắn trục</text>
+
+            <!-- Dashed o---- callout bottom right -->
+            <rect x="470" y="370" width="236" height="86" rx="10" fill="#fca5a5" stroke="#111827" stroke-width="1.6" />
+            <circle cx="486" cy="390" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.5" />
+            <line x1="490" y1="390" x2="512" y2="390" stroke="#111827" stroke-width="1.4" stroke-dasharray="3 3" />
+            <text x="518" y="394" font-size="12" font-weight="700" fill="#111827">2 Bậc Bị Khóa = 0</text>
+            <text x="484" y="416" font-size="12" fill="#111827">&bull; Không có Trans_y và Rot_y</text>
+            <text x="484" y="436" font-size="12" font-style="italic" fill="#7f1d1d">(6 DOF &minus; 2 ràng buộc = 4 số!)</text>
+          </svg>
+        </div>
+
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Hai trường hợp đặc biệt cần nhớ khi gắn hệ trục (MR App. C &sect;C.1): nếu hai trục khớp <strong class="text-[var(--foreground)]">cắt nhau</strong> thì <code class="font-mono text-xs">a = 0</code> và chọn <code class="font-mono text-xs">x&#770;</code> vuông góc mặt phẳng chứa hai trục; nếu hai trục <strong class="text-[var(--foreground)]">song song</strong> thì có vô số đường vuông góc chung &mdash; ta chọn đường nào cho nhiều tham số bằng 0 nhất. Với <strong class="text-[var(--foreground)]">khớp quay (R)</strong>, <code class="font-mono text-xs">&theta;&#7522;</code> là biến khớp; với <strong class="text-[var(--foreground)]">khớp tịnh tiến (P)</strong>, <code class="font-mono text-xs">d&#7522;</code> là biến khớp.
+        </p>
+      </section>
+
+      <!-- SECTION 2: STANDARD VS MODIFIED D-H -->
+      <section id="std-vs-mod" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">2. Chuẩn (Standard) vs. Cải Biên (Modified) D&ndash;H &mdash; Tổng Hợp Hai Sách</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Một nguồn lỗi kinh điển khi đọc bài báo robot là hai sách kinh điển dùng <strong class="text-[var(--foreground)]">hai quy ước D&ndash;H khác thứ tự nhân ma trận</strong>! RVC (&sect;7.1&ndash;7.2) dùng <strong class="text-[var(--foreground)]">Standard D&ndash;H</strong> (gắn hệ <code class="font-mono text-xs">{j}</code> ở <em>đầu xa / distal</em> của khâu <code class="font-mono text-xs">j</code>), trong khi MR (App. C) và Craig dùng <strong class="text-[var(--foreground)]">Modified D&ndash;H</strong> (gắn hệ <code class="font-mono text-xs">{i}</code> ở <em>đầu gần / proximal</em> tại khớp <code class="font-mono text-xs">i</code>). Vì phép quay 3D không giao hoán, nhân đảo cặp <code class="font-mono text-xs">z</code> và <code class="font-mono text-xs">x</code> cho ra hai ma trận hoàn toàn khác nhau!
+        </p>
+
+        <!-- Cross-book synthesis table -->
+        <div class="overflow-x-auto">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Tiêu Chí<span>Criterion</span></th>
+                <th>Standard D&ndash;H (RVC &sect;7.1&ndash;7.2)<span>Distal frame &middot; Denavit&ndash;Hartenberg 1955</span></th>
+                <th>Modified D&ndash;H (MR App. C &middot; RVC &sect;7.5.3)<span>Proximal frame &middot; Craig 1986</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Vị trí hệ tọa độ</strong></td>
+                <td>Hệ <code class="font-mono text-xs">{j}</code> gắn ở <strong>đầu xa</strong> khâu <code class="font-mono text-xs">j</code>; trục khớp <code class="font-mono text-xs">j</code> là <code class="font-mono text-xs">z&#770;&#8339;&#8331;&#8321;</code>.</td>
+                <td>Hệ <code class="font-mono text-xs">{i}</code> gắn ở <strong>đầu gần</strong> khâu <code class="font-mono text-xs">i</code>; trục khớp <code class="font-mono text-xs">i</code> là <code class="font-mono text-xs">z&#770;&#7522;</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Thứ tự nhân ma trận</strong></td>
+                <td><code class="font-mono text-xs">A&#7522; = Rot_z(&theta;&#7522;) Trans_z(d&#7522;) Trans_x(a&#7522;) Rot_x(&alpha;&#7522;)</code></td>
+                <td><code class="font-mono text-xs">T&#7522;&#8331;&#8321;,&#7522; = Rot_x(&alpha;&#7522;&#8331;&#8321;) Trans_x(a&#7522;&#8331;&#8321;) Trans_z(d&#7522;) Rot_z(&phi;&#7522;)</code></td>
+              </tr>
+              <tr>
+                <td><strong>Mẹo nhận diện bảng</strong></td>
+                <td>Mọi cột <strong>cùng chỉ số</strong>: <code class="font-mono text-xs">(&theta;&#7522;, d&#7522;, a&#7522;, &alpha;&#7522;)</code>.</td>
+                <td>Chỉ số <strong>lệch đôi</strong>: <code class="font-mono text-xs">(&alpha;&#7522;&#8331;&#8321;, a&#7522;&#8331;&#8321;, d&#7522;, &phi;&#7522;)</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Tính giao hoán cục bộ</strong></td>
+                <td>Cặp <code class="font-mono text-xs">z</code> giao hoán nhau, cặp <code class="font-mono text-xs">x</code> giao hoán nhau &mdash; nhưng <code class="font-mono text-xs">z</code> đứng <strong>trước</strong> <code class="font-mono text-xs">x</code>.</td>
+                <td>Cặp <code class="font-mono text-xs">x</code> giao hoán nhau, cặp <code class="font-mono text-xs">z</code> giao hoán nhau &mdash; nhưng <code class="font-mono text-xs">x</code> đứng <strong>trước</strong> <code class="font-mono text-xs">z</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- INTERACTIVE WIDGET 1: LIVE D-H 4-PARAMETER EXPLORER -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider text-blue-600">Tương Tác 1 &middot; Trình Khám Phá Ma Trận D&ndash;H (4 Tham Số)</div>
+              <div class="text-sm font-bold text-slate-900">So Sánh Trực Tiếp Standard D&ndash;H (RVC) vs. Modified D&ndash;H (MR)</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-xs">
+              <button id="dh-mode-std" type="button" class="px-2.5 py-1 rounded-lg font-semibold border border-slate-900 bg-slate-900 text-white cursor-pointer">Standard (RVC)</button>
+              <button id="dh-mode-mod" type="button" class="px-2.5 py-1 rounded-lg font-semibold border border-slate-300 bg-slate-100 text-slate-900 cursor-pointer">Modified (MR)</button>
+              <button id="dh-preset-puma" type="button" class="px-2.5 py-1 rounded-lg font-medium border border-blue-300 bg-blue-50 text-blue-900 cursor-pointer">Puma 560 Link 3</button>
+              <button id="dh-preset-2r" type="button" class="px-2.5 py-1 rounded-lg font-medium border border-emerald-300 bg-emerald-50 text-emerald-900 cursor-pointer">Khâu 2R Phẳng</button>
+            </div>
+          </div>
+
+          <!-- 4 Sliders -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <label class="space-y-1">
+              <div class="flex justify-between font-semibold"><span>Góc khớp &theta; (&phi;)</span><span id="dh-v-th" class="font-mono text-blue-700">30&deg;</span></div>
+              <input id="dh-th" type="range" min="-180" max="180" step="5" value="30" class="w-full" />
+            </label>
+            <label class="space-y-1">
+              <div class="flex justify-between font-semibold"><span>Độ lệch d [m]</span><span id="dh-v-d" class="font-mono text-purple-700">0.20</span></div>
+              <input id="dh-d" type="range" min="-0.40" max="0.50" step="0.05" value="0.20" class="w-full" />
+            </label>
+            <label class="space-y-1">
+              <div class="flex justify-between font-semibold"><span>Dài khâu a [m]</span><span id="dh-v-a" class="font-mono text-emerald-700">0.35</span></div>
+              <input id="dh-a" type="range" min="0.00" max="0.60" step="0.05" value="0.35" class="w-full" />
+            </label>
+            <label class="space-y-1">
+              <div class="flex justify-between font-semibold"><span>Góc xoắn &alpha;</span><span id="dh-v-al" class="font-mono text-amber-700">-90&deg;</span></div>
+              <input id="dh-al" type="range" min="-180" max="180" step="15" value="-90" class="w-full" />
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <!-- Isometric 3D SVG -->
+            <div class="md:col-span-6">
+              <svg id="dh-svg" viewBox="0 0 360 250" class="w-full h-auto bg-slate-50 rounded-xl border border-slate-200" role="img" aria-label="Biểu diễn chiếu 3D trực quan hệ tọa độ ban đầu và hệ tọa độ sau phép biến đổi D-H">
+                <defs>
+                  <marker id="dh-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#dc2626"/></marker>
+                  <marker id="dh-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#16a34a"/></marker>
+                  <marker id="dh-arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#2563eb"/></marker>
+                </defs>
+                <g id="dh-scene"></g>
+              </svg>
+            </div>
+            <!-- Live 4x4 Matrix & Breakdown -->
+            <div class="md:col-span-6 space-y-2.5 text-xs">
+              <div id="dh-eq-label" class="font-mono font-bold text-slate-800 bg-amber-50 border border-amber-300 rounded-lg px-3 py-1.5"></div>
+              <div class="rounded-xl border border-slate-900 bg-slate-900 text-slate-100 p-3 font-mono text-xs overflow-x-auto">
+                <div class="text-slate-400 mb-1">T&#7522;&#8331;&#8321;,&#7522; &isin; SE(3) [R | p]</div>
+                <pre id="dh-mat" class="m-0 leading-relaxed"></pre>
+              </div>
+              <div id="dh-note" class="text-slate-600 leading-relaxed"></div>
+            </div>
+          </div>
+        </div>
+
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Ví dụ chuẩn công nghiệp <strong class="text-[var(--foreground)]">Puma 560</strong> (RVC &sect;7.2.2, 6 khớp quay <code class="font-mono text-xs">stdDH</code>): với bảng bên dưới tại tư thế không <code class="font-mono text-xs">q_z = (0,0,0,0,0,0)</code>, tích <code class="font-mono text-xs">A&#8321;A&#8322;A&#8323;A&#8324;A&#8325;A&#8326;</code> cho hướng <code class="font-mono text-xs">R = I&#8323;</code> và tâm cổ tay cầu tại <code class="font-mono text-xs">p = (0.4521, &minus;0.1500, 0.4318) m</code> (đúng tới từng milimét: <code class="font-mono text-xs">a&#8322;+a&#8323; = 0.4318+0.0203 = 0.4521</code>, <code class="font-mono text-xs">y = &minus;d&#8323; = &minus;0.1500</code>, <code class="font-mono text-xs">z = d&#8324; = 0.4318</code>).
+        </p>
+
+        <div class="overflow-x-auto">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Khớp j<span>Joint</span></th>
+                <th>&theta;&#7522;<span>Joint Angle</span></th>
+                <th>d&#7522; [m]<span>Link Offset</span></th>
+                <th>a&#7522; [m]<span>Link Length</span></th>
+                <th>&alpha;&#7522; [rad]<span>Link Twist</span></th>
+                <th>Vai Trò Cơ Khí<span>Mechanical Role</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td class="text-center font-bold">1</td><td><code class="font-mono text-xs">q&#8321;</code></td><td>0</td><td>0</td><td><code class="font-mono text-xs">+&pi;/2</code></td><td>Eo quay (Waist)</td></tr>
+              <tr><td class="text-center font-bold">2</td><td><code class="font-mono text-xs">q&#8322;</code></td><td>0</td><td>0.4318</td><td>0</td><td>Vai &amp; cánh tay trên (Shoulder)</td></tr>
+              <tr><td class="text-center font-bold">3</td><td><code class="font-mono text-xs">q&#8323;</code></td><td>0.1500</td><td>0.0203</td><td><code class="font-mono text-xs">&minus;&pi;/2</code></td><td>Khuỷu tay &amp; độ lệch vai (Elbow)</td></tr>
+              <tr><td class="text-center font-bold">4&ndash;6</td><td><code class="font-mono text-xs">q&#8324;, q&#8325;, q&#8326;</code></td><td>0.4318, 0, 0</td><td>0, 0, 0</td><td><code class="font-mono text-xs">+&pi;/2, &minus;&pi;/2, 0</code></td><td>Cổ tay cầu 3 trục cắt nhau (Spherical Wrist)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SECTION 3: ALGEBRAIC BRIDGE & ILL-CONDITIONING -->
+      <section id="poe-bridge" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">3. Cầu Nối Đại Số D&ndash;H &hArr; PoE &amp; Bẫy Nhạy Sai Số (Ill-Conditioning)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          D&ndash;H và PoE không phải hai thế giới tách rời &mdash; chúng là <strong class="text-[var(--foreground)]">cùng một phép biến đổi trên SE(3)</strong> (MR App. C &sect;C.5)! Với Modified D&ndash;H, hãy gom 3 tham số hằng của mỗi khâu vào một ma trận cố định <code class="font-mono text-xs">M&#7522;</code> và tách riêng biến khớp thành hàm mũ quanh trục <code class="font-mono text-xs">z&#770;</code> cục bộ <code class="font-mono text-xs">[A&#7522;]</code>: <code class="font-mono text-xs">T&#7522;&#8331;&#8321;,&#7522; = M&#7522; e^{[A&#7522;]&theta;&#7522;}</code>.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Bây giờ dùng đúng một đồng nhất thức ma trận sơ cấp <strong class="text-[var(--foreground)]"><code class="font-mono text-xs">M e^P = e^{M P M^{-1}} M</code></strong> để &ldquo;đẩy&rdquo; mọi hằng số <code class="font-mono text-xs">M&#7522;</code> sang tận bên phải (MR Eq. C.10&ndash;C.13):
+        </p>
+
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-3 text-center font-mono text-xs md:text-sm font-bold text-[var(--foreground)] space-y-1">
+          <div>T&#8320;&#8345; = M&#8321; e<sup>[A&#8321;]&theta;&#8321;</sup> M&#8322; e<sup>[A&#8322;]&theta;&#8322;</sup> &hellip; M&#8345; e<sup>[A&#8345;]&theta;&#8345;</sup> = e<sup>[S&#8321;]&theta;&#8321;</sup> e<sup>[S&#8322;]&theta;&#8322;</sup> &hellip; e<sup>[S&#8345;]&theta;&#8345;</sup> M</div>
+          <div class="text-xs font-normal text-[var(--muted-foreground)]">với M = M&#8321;M&#8322;&hellip;M&#8345; và [S&#7522;] = (M&#8321;&hellip;M&#7522;)[A&#7522;](M&#8321;&hellip;M&#7522;)<sup>&minus;1</sup> (biến đổi adjoint trục vít về hệ gốc)</div>
+        </div>
+
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Vậy nếu hai công thức tương đương toán học, tại sao <strong class="text-[var(--foreground)]">PoE vượt trội hơn D&ndash;H</strong> khi hiệu chuẩn robot thực tế (MR App. C &sect;C.6)? Câu trả lời nằm ở tính <strong class="text-[var(--foreground)]">nhạy sai số (ill-conditioning)</strong> của đường vuông góc chung: nếu hai trục khớp theo thiết kế song song nhưng sai số gia công làm chúng nghiêng lệch một góc rất nhỏ <code class="font-mono text-xs">&epsilon;</code> và lệch ngang <code class="font-mono text-xs">&Delta;y</code>, giao điểm đường vuông góc chung trượt dọc trục <code class="font-mono text-xs">z&#770;</code> một khoảng <code class="font-mono text-xs">d &approx; &Delta;y / sin(&epsilon;) &rarr; &infin;</code>!
+        </p>
+
+        <!-- INTERACTIVE WIDGET 2: ILL-CONDITIONING EXPERIMENT -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider text-rose-600">Tương Tác 2 &middot; Thí Nghiệm Ill-Conditioning (MR App. C &sect;C.6)</div>
+              <div class="text-sm font-bold text-slate-900">Khi Hai Trục Khớp Gần Song Song: D&ndash;H Bùng Nổ vs. PoE Trơn Tru</div>
+            </div>
+            <span id="ill-badge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300"></span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <label class="space-y-1">
+              <div class="flex justify-between font-semibold"><span>Góc lệch gia công &epsilon; giữa hai trục</span><span id="ill-v-eps" class="font-mono text-rose-700">0.50&deg;</span></div>
+              <input id="ill-eps" type="range" min="0.05" max="10" step="0.05" value="0.50" class="w-full" />
+            </label>
+            <label class="space-y-1">
+              <div class="flex justify-between font-semibold"><span>Sai số lệch ngang &Delta;y [mm]</span><span id="ill-v-dy" class="font-mono text-blue-700">1.0 mm</span></div>
+              <input id="ill-dy" type="range" min="0.5" max="5.0" step="0.5" value="1.0" class="w-full" />
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <div class="md:col-span-7">
+              <svg id="ill-svg" viewBox="0 0 420 210" class="w-full h-auto bg-slate-50 rounded-xl border border-slate-200" role="img" aria-label="Biểu đồ tương tác so sánh độ nhạy của độ lệch d trong D-H và độ ổn định của trục vít S trong PoE khi hai trục khớp gần song song"></svg>
+            </div>
+            <div class="md:col-span-5 space-y-2.5 text-xs">
+              <div class="rounded-xl p-3 border-2 border-rose-700 bg-rose-50">
+                <div class="font-bold text-rose-900">D&ndash;H Offset d (Common Normal)</div>
+                <div id="ill-dh-val" class="font-mono text-lg font-extrabold text-rose-700 mt-0.5"></div>
+                <div class="text-slate-700 mt-1">Vọt lên hàng chục mét khi <code class="font-mono">&epsilon; &rarr; 0</code> &rarr; cực khó hiệu chuẩn (calibration).</div>
+              </div>
+              <div class="rounded-xl p-3 border-2 border-emerald-700 bg-emerald-50">
+                <div class="font-bold text-emerald-900">PoE Screw Axis S&#8322; = (&omega;&#8322;, v&#8322;)</div>
+                <div id="ill-poe-val" class="font-mono text-xs font-bold text-emerald-900 mt-1 leading-relaxed"></div>
+                <div class="text-slate-700 mt-1">Biến thiên tuyến tính mượt theo <code class="font-mono">O(&epsilon;)</code>, không bao giờ nhảy gián đoạn!</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 4: URDF & ENGINEERING DECISION MATRIX -->
+      <section id="urdf-comparison" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">4. URDF (Universal Robot Description Format) &amp; Khi Nào Chọn Gì?</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Trong phần mềm robot thực tế (ROS, MoveIt, MuJoCo, Isaac Sim), ta cần mô tả nhiều hơn là chuỗi 4 số D&ndash;H: ta cần <strong class="text-[var(--foreground)]">cây phân nhánh (kinematic tree)</strong> như bàn tay 5 ngón hay robot hình người, khối lượng, <strong class="text-[var(--foreground)]">ma trận quán tính 3&times;3 đối xứng</strong> (6 phần tử trên tam giác trên), và lưới hình học để kiểm tra va chạm. Đó là lý do <strong class="text-[var(--foreground)]">URDF</strong> (MR &sect;4.2, Fig. 4.10&ndash;4.11) ra đời.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Một tệp XML URDF gồm hai thực thể cốt lõi: <strong class="text-[var(--foreground)]">nút <code class="font-mono text-xs">&lt;link&gt;</code></strong> chứa tính chất động lực học (<code class="font-mono text-xs">mass</code>, khung tâm khối lượng, <code class="font-mono text-xs">inertia</code>) và <strong class="text-[var(--foreground)]">cạnh <code class="font-mono text-xs">&lt;joint&gt;</code></strong> nối <code class="font-mono text-xs">parent</code> &rarr; <code class="font-mono text-xs">child</code> bằng một phép biến đổi 6-DOF tự do <code class="font-mono text-xs">&lt;origin xyz=&quot;&hellip;&quot; rpy=&quot;&hellip;&quot;/&gt;</code> (roll quanh <code class="font-mono text-xs">x&#770;</code> cố định, pitch quanh <code class="font-mono text-xs">y&#770;</code>, yaw quanh <code class="font-mono text-xs">z&#770;</code>) cùng vector trục khớp tự do <code class="font-mono text-xs">&lt;axis xyz=&quot;&hellip;&quot;/&gt;</code>. Điểm hạn chế duy nhất: vì là cấu trúc cây, URDF chuẩn không mô tả trực tiếp được <strong class="text-[var(--foreground)]">chuỗi kín (closed kinematic loop)</strong> như bệ Stewart.
+        </p>
+
+        <!-- Engineering Decision Table -->
+        <div class="overflow-x-auto">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Tiêu Chí Kỹ Thuật<span>Engineering Dimension</span></th>
+                <th>Denavit&ndash;Hartenberg<span>D&ndash;H (Std / Mod)</span></th>
+                <th>Product of Exponentials<span>PoE (Screw Theory)</span></th>
+                <th>URDF (XML Tree)<span>ROS / Simulators</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Số tham số / khớp</strong></td>
+                <td><strong>4</strong> (tối thiểu toán học)</td>
+                <td>6 (trục vít <code class="font-mono text-xs">S&#7522;</code>) + <code class="font-mono text-xs">M</code></td>
+                <td>6 (<code class="font-mono text-xs">xyz, rpy</code>) + 3 (<code class="font-mono text-xs">axis</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>Đặt hệ đế &amp; TCP tùy ý</strong></td>
+                <td>Khó (cần thêm <code class="font-mono text-xs">base/tool</code> như RVC &sect;7.2)</td>
+                <td><strong>Hoàn toàn tự do</strong> (chỉ cần <code class="font-mono text-xs">{s}</code> và <code class="font-mono text-xs">{b}</code>)</td>
+                <td><strong>Hoàn toàn tự do</strong> (dùng <code class="font-mono text-xs">fixed</code> joint)</td>
+              </tr>
+              <tr>
+                <td><strong>Trục gần song song</strong></td>
+                <td>Nhạy sai số (<code class="font-mono text-xs">d &rarr; &infin;</code>)</td>
+                <td><strong>Trơn tru toàn cục</strong> (dễ hiệu chuẩn)</td>
+                <td><strong>Ổn định</strong> (không phụ thuộc đường vuông góc chung)</td>
+              </tr>
+              <tr>
+                <td><strong>Cây phân nhánh &amp; Quán tính</strong></td>
+                <td>Chỉ chuỗi nối tiếp; thuần hình học</td>
+                <td>Đẹp cho chuỗi hở &amp; giải tích Jacobian/Dynamics</td>
+                <td><strong>Chuẩn công nghiệp</strong> (cây, inertia, mesh va chạm)</td>
+              </tr>
+              <tr>
+                <td><strong>Khi nào nên chọn?</strong></td>
+                <td>Đọc datasheet công nghiệp cũ, bài giải IK đóng cổ điển</td>
+                <td>Nghiên cứu, hiệu chuẩn, đạo hàm Jacobian &amp; điều khiển</td>
+                <td>Mô phỏng, ROS/MoveIt, xuất từ CAD (SolidWorks/Onshape)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SECTION 5: HANDS-ON PYTHON LAB -->
+      <section id="lab" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">5. Thực Hành Python: D&ndash;H, Cầu Nối PoE &amp; Chuỗi UR5 URDF</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Đoạn mã dưới đây (thuần thư viện chuẩn Python, không cần cài gói ngoài) cài đặt cả <strong class="text-[var(--foreground)]">Standard D&ndash;H</strong> (RVC), <strong class="text-[var(--foreground)]">Modified D&ndash;H</strong> (MR), và phép biến đổi tương đồng <code class="font-mono text-xs">M e^P = e^{M P M^{-1}} M</code> kiểm chứng sai số <code class="font-mono text-xs">&lt; 10<sup>&minus;15</sup></code> giữa D&ndash;H và PoE. Bản đầy đủ trên GitHub còn kiểm tra Puma 560, hiện tượng ill-conditioning, và UR5 URDF (MR Fig. 4.11).
+        </p>
+
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[var(--border)] text-xs">
+            <span class="font-mono font-semibold text-[var(--foreground)]">day-11-p03-dh-parameters-and-urdf.py</span>
+            <div class="flex items-center gap-2">
+              <button id="copy-lab-btn" type="button" class="px-2.5 py-1 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium hover:opacity-90 cursor-pointer">Sao chép mã</button>
+              <a href="https://github.com/khoa-nd/blog/blob/main/books/robotics-all-in-one/labs/day-11-p03-dh-parameters-and-urdf.py" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md font-medium text-white no-underline" style="background: #2563eb">Mở full lab trên GitHub &rarr;</a>
+            </div>
+          </div>
+          <pre id="lab-code" class="m-0 p-4 text-xs font-mono overflow-x-auto leading-relaxed bg-slate-950 text-slate-100"><code>import math
+
+def dh_standard(theta, d, a, alpha):
+    """Standard D-H (RVC Eq. 7.1): Rot_z(theta) Trans_z(d) Trans_x(a) Rot_x(alpha)."""
+    ct, st = math.cos(theta), math.sin(theta)
+    ca, sa = math.cos(alpha), math.sin(alpha)
+    return [
+        [ct, -st * ca,  st * sa, a * ct],
+        [st,  ct * ca, -ct * sa, a * st],
+        [0.0,      sa,       ca,      d],
+        [0.0,     0.0,      0.0,    1.0],
+    ]
+
+def dh_modified(alpha_prev, a_prev, d, phi):
+    """Modified D-H (MR Eq. C.2): Rot_x(alpha_{i-1}) Trans_x(a_{i-1}) Trans_z(d_i) Rot_z(phi_i)."""
+    cf, sf = math.cos(phi), math.sin(phi)
+    ca, sa = math.cos(alpha_prev), math.sin(alpha_prev)
+    return [
+        [cf,       -sf,      0.0,    a_prev],
+        [sf * ca,   cf * ca, -sa,   -d * sa],
+        [sf * sa,   cf * sa,  ca,    d * ca],
+        [0.0,       0.0,     0.0,       1.0],
+    ]
+
+# Puma 560 zero pose (RVC §7.2.2) -> p = [+0.4521, -0.1500, +0.4318] m, R = I_3
+# Modified D-H -> Space-Form PoE bridge (MR §C.5): |T_modDH - T_PoE| = 3.93e-16!</code></pre>
+        </div>
+      </section>
+
+      <!-- SECTION 6: FIRST-PRINCIPLES RECONSTRUCT CHECK -->
+      <section id="reconstruct" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">6. Kiểm Tra Tái Dựng Nguyên Lý Gốc (First-Principles Reconstruct Check)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Nếu ngày mai bạn quên sạch hai ma trận 4&times;4 của D&ndash;H, chỉ cần nhớ đúng 3 tiên đề sau để dựng lại toàn bộ bài học từ giấy trắng:
+        </p>
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3 text-sm leading-relaxed">
+          <div class="flex gap-3">
+            <span class="shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white" style="background: #2563eb">1</span>
+            <p class="m-0 text-[var(--muted-foreground)]"><strong class="text-[var(--foreground)]">6 &minus; 2 = 4:</strong> Mọi hệ tọa độ 3D có 6 DOF, nhưng khi ép <code class="font-mono text-xs">z&#770;</code> trùng trục khớp và <code class="font-mono text-xs">x&#770;</code> trùng đường vuông góc chung, cả <code class="font-mono text-xs">Trans_y</code> lẫn <code class="font-mono text-xs">Rot_y</code> đều bị triệt tiêu &mdash; chỉ còn lại 4 phép trên <code class="font-mono text-xs">z&#770;</code> và <code class="font-mono text-xs">x&#770;</code>.</p>
+          </div>
+          <div class="flex gap-3">
+            <span class="shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white" style="background: #2563eb">2</span>
+            <p class="m-0 text-[var(--muted-foreground)]"><strong class="text-[var(--foreground)]">Nhìn chỉ số để biết thứ tự nhân:</strong> Cùng chỉ số <code class="font-mono text-xs">(&theta;&#7522;, d&#7522;, a&#7522;, &alpha;&#7522;)</code> là Standard D&ndash;H (<code class="font-mono text-xs">z</code> trước <code class="font-mono text-xs">x</code>, RVC); lệch chỉ số <code class="font-mono text-xs">(&alpha;&#7522;&#8331;&#8321;, a&#7522;&#8331;&#8321;, d&#7522;, &phi;&#7522;)</code> là Modified D&ndash;H (<code class="font-mono text-xs">x</code> trước <code class="font-mono text-xs">z</code>, MR).</p>
+          </div>
+          <div class="flex gap-3">
+            <span class="shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white" style="background: #2563eb">3</span>
+            <p class="m-0 text-[var(--muted-foreground)]"><strong class="text-[var(--foreground)]">Đẩy M sang phải để ra PoE &amp; dùng URDF cho hệ thống thật:</strong> Áp dụng <code class="font-mono text-xs">M e^P = e^{M P M^{-1}} M</code> biến mọi bảng D&ndash;H thành PoE mượt không nhạy sai số gần song song; còn URDF mở rộng thành cây 6-DOF tổng quát kèm quán tính và va chạm.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- WHAT'S NEXT 3-CARD GRID -->
+      <section class="pt-4 border-t border-[var(--border)] space-y-4">
+        <h3 class="text-lg font-bold tracking-tight">Bước Tiếp Theo (What&rsquo;s Next)</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <a href="day-10-p03-forward-kinematics-poe.html" class="block rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 no-underline hover:border-[var(--primary)] transition-colors">
+            <div class="font-semibold text-[var(--muted-foreground)] mb-1">&larr; Ôn Lại &middot; Ngày 10</div>
+            <div class="font-bold text-sm text-[var(--foreground)] mb-1">Động Học Thuận PoE</div>
+            <p class="m-0 text-[var(--muted-foreground)] leading-relaxed">Nền tảng trục vít ở tư thế không và công thức Space/Body PoE mà bảng D&ndash;H vừa quy đổi về.</p>
+          </a>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+            <div class="font-semibold mb-1" style="color: #2563eb">Tiếp Theo &middot; Ngày 12 &rarr;</div>
+            <div class="font-bold text-sm text-[var(--foreground)] mb-1">Ma Trận Jacobian Tay Máy</div>
+            <p class="m-0 text-[var(--muted-foreground)] leading-relaxed">Lấy đạo hàm theo thời gian để biến vận tốc khớp thành vận tốc xoắn đầu công tác <code class="font-mono">V = J(&theta;)&theta;&#775;</code>.</p>
+          </div>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+            <div class="font-semibold text-[var(--muted-foreground)] mb-1">Liên Kết Xa &middot; Ngày 14</div>
+            <div class="font-bold text-sm text-[var(--foreground)] mb-1">Động Học Ngược Giải Tích</div>
+            <p class="m-0 text-[var(--muted-foreground)] leading-relaxed">Cách cổ tay cầu của Puma 560 tách bài toán 6-DOF thành hai bài toán 3-DOF giải đóng tức thì.</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- STICKY RIGHT TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-3">
+      <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Nội Dung Trang Này</div>
+      <nav id="toc-nav" class="space-y-1">
+        <a href="#overview" class="toc-link active">Tổng Quan &amp; Tiên Đề</a>
+        <a href="#why-four" class="toc-link">1. Vì Sao 4 Con Số Là Đủ?</a>
+        <a href="#std-vs-mod" class="toc-link">2. Standard vs. Modified D&ndash;H</a>
+        <a href="#poe-bridge" class="toc-link">3. Cầu Nối PoE &amp; Ill-Conditioning</a>
+        <a href="#urdf-comparison" class="toc-link">4. URDF &amp; Chọn Công Cụ</a>
+        <a href="#lab" class="toc-link">5. Thực Hành Python</a>
+        <a href="#reconstruct" class="toc-link">6. Kiểm Tra Tái Dựng</a>
+      </nav>
+    </aside>
+
+  </div>
+
+  <script>
+    // ---------- Scroll-Spy TOC ----------
+    (function () {
+      const links = Array.from(document.querySelectorAll('#toc-nav a'));
+      const secs = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+      const obs = new IntersectionObserver(entries => {
+        entries.forEach(e => {
+          if (e.isIntersecting) {
+            links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + e.target.id));
+          }
+        });
+      }, { rootMargin: '-20% 0px -65% 0px' });
+      secs.forEach(s => obs.observe(s));
+    })();
+
+    // ---------- Copy Lab Code ----------
+    (function () {
+      const btn = document.getElementById('copy-lab-btn');
+      const code = document.getElementById('lab-code');
+      if (!btn || !code) return;
+      btn.addEventListener('click', () => {
+        navigator.clipboard?.writeText(code.innerText).then(() => {
+          btn.textContent = 'Đã sao chép ✓';
+          setTimeout(() => (btn.textContent = 'Sao chép mã'), 1600);
+        });
+      });
+    })();
+
+    // ---------- Interactive Widget 1: Standard vs Modified D-H Explorer ----------
+    (function () {
+      let mode = 'std';
+      const elTh = document.getElementById('dh-th');
+      const elD  = document.getElementById('dh-d');
+      const elA  = document.getElementById('dh-a');
+      const elAl = document.getElementById('dh-al');
+      const btnStd = document.getElementById('dh-mode-std');
+      const btnMod = document.getElementById('dh-mode-mod');
+      const scene = document.getElementById('dh-scene');
+
+      function proj(p) {
+        // Simple clean isometric projection: x right-down, y right-up, z up
+        const s = 185;
+        const sx = 120 + (p[0] * 0.86 - p[1] * 0.55) * s;
+        const sy = 185 - (p[2] * 0.92 + p[0] * 0.28 + p[1] * 0.42) * s;
+        return [sx, sy];
+      }
+
+      function mul4(A, B) {
+        const C = Array.from({ length: 4 }, () => [0, 0, 0, 0]);
+        for (let i = 0; i < 4; i++)
+          for (let j = 0; j < 4; j++)
+            for (let k = 0; k < 4; k++) C[i][j] += A[i][k] * B[k][j];
+        return C;
+      }
+
+      function rx(a) { const c = Math.cos(a), s = Math.sin(a); return [[1,0,0,0],[0,c,-s,0],[0,s,c,0],[0,0,0,1]]; }
+      function rz(t) { const c = Math.cos(t), s = Math.sin(t); return [[c,-s,0,0],[s,c,0,0],[0,0,1,0],[0,0,0,1]]; }
+      function tx(x) { return [[1,0,0,x],[0,1,0,0],[0,0,1,0],[0,0,0,1]]; }
+      function tz(z) { return [[1,0,0,0],[0,1,0,0],[0,0,1,z],[0,0,0,1]]; }
+      function tfPt(T, p) {
+        return [
+          T[0][0]*p[0] + T[0][1]*p[1] + T[0][2]*p[2] + T[0][3],
+          T[1][0]*p[0] + T[1][1]*p[1] + T[1][2]*p[2] + T[1][3],
+          T[2][0]*p[0] + T[2][1]*p[1] + T[2][2]*p[2] + T[2][3],
+        ];
+      }
+
+      function drawFrame(T, len, prefix, opacity) {
+        const o = proj(tfPt(T, [0, 0, 0]));
+        const px = proj(tfPt(T, [len, 0, 0]));
+        const py = proj(tfPt(T, [0, len, 0]));
+        const pz = proj(tfPt(T, [0, 0, len]));
+        return `
+          <g opacity="${opacity}">
+            <line x1="${o[0]}" y1="${o[1]}" x2="${px[0]}" y2="${px[1]}" stroke="#dc2626" stroke-width="2.2" marker-end="url(#dh-arr-r)"/>
+            <line x1="${o[0]}" y1="${o[1]}" x2="${py[0]}" y2="${py[1]}" stroke="#16a34a" stroke-width="2.2" marker-end="url(#dh-arr-g)"/>
+            <line x1="${o[0]}" y1="${o[1]}" x2="${pz[0]}" y2="${pz[1]}" stroke="#2563eb" stroke-width="2.2" marker-end="url(#dh-arr-b)"/>
+            <circle cx="${o[0]}" cy="${o[1]}" r="3.5" fill="#111827"/>
+            <text x="${px[0]+4}" y="${px[1]+3}" font-size="11.5" font-weight="700" fill="#dc2626">x${prefix}</text>
+            <text x="${py[0]+4}" y="${py[1]-2}" font-size="11.5" font-weight="700" fill="#16a34a">y${prefix}</text>
+            <text x="${pz[0]+4}" y="${pz[1]-2}" font-size="11.5" font-weight="700" fill="#2563eb">z${prefix}</text>
+          </g>`;
+      }
+
+      function render() {
+        const thDeg = parseFloat(elTh.value), d = parseFloat(elD.value), a = parseFloat(elA.value), alDeg = parseFloat(elAl.value);
+        const th = thDeg * Math.PI / 180, al = alDeg * Math.PI / 180;
+        document.getElementById('dh-v-th').textContent = thDeg + '°';
+        document.getElementById('dh-v-d').textContent = d.toFixed(2);
+        document.getElementById('dh-v-a').textContent = a.toFixed(2);
+        document.getElementById('dh-v-al').textContent = alDeg + '°';
+
+        const I = [[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]];
+        let Tmid, T;
+        if (mode === 'std') {
+          Tmid = mul4(rz(th), tz(d));
+          T = mul4(Tmid, mul4(tx(a), rx(al)));
+          document.getElementById('dh-eq-label').textContent = 'Standard: A_j = Rot_z(θ) · Trans_z(d) · Trans_x(a) · Rot_x(α)';
+          document.getElementById('dh-note').textContent = 'Dịch d dọc z_{j-1} và quay θ trước, rồi trượt a dọc đường vuông góc chung x_j và xoắn α.';
+        } else {
+          Tmid = mul4(rx(al), tx(a));
+          T = mul4(Tmid, mul4(tz(d), rz(th)));
+          document.getElementById('dh-eq-label').textContent = 'Modified: T_{i-1,i} = Rot_x(α) · Trans_x(a) · Trans_z(d) · Rot_z(φ)';
+          document.getElementById('dh-note').textContent = 'Xoắn α và trượt a dọc x_{i-1} trước, rồi mới dịch d và quay φ quanh trục khớp mới z_i.';
+        }
+
+        const p0 = proj([0, 0, 0]);
+        const pm = proj(tfPt(Tmid, [0, 0, 0]));
+        const p1 = proj(tfPt(T, [0, 0, 0]));
+        scene.innerHTML = `
+          <text x="12" y="20" font-size="11.5" font-weight="700" fill="#475569">{i-1} (mờ) &rarr; {i} (đậm)</text>
+          <line x1="${p0[0]}" y1="${p0[1]}" x2="${pm[0]}" y2="${pm[1]}" stroke="#9333ea" stroke-width="2.4" stroke-dasharray="4 3"/>
+          <line x1="${pm[0]}" y1="${pm[1]}" x2="${p1[0]}" y2="${p1[1]}" stroke="#0f766e" stroke-width="3"/>
+          <circle cx="${pm[0]}" cy="${pm[1]}" r="3.5" fill="#9333ea"/>
+          ${drawFrame(I, 0.24, '₀', 0.42)}
+          ${drawFrame(T, 0.26, '₁', 1.0)}
+        `;
+
+        const fmt = v => (v >= 0 ? ' ' : '') + v.toFixed(3);
+        document.getElementById('dh-mat').textContent = T.map(r => '[ ' + r.map(fmt).join('  ') + ' ]').join('\n');
+      }
+
+      function setMode(m) {
+        mode = m;
+        btnStd.className = m === 'std' ? 'px-2.5 py-1 rounded-lg font-semibold border border-slate-900 bg-slate-900 text-white cursor-pointer' : 'px-2.5 py-1 rounded-lg font-semibold border border-slate-300 bg-slate-100 text-slate-900 cursor-pointer';
+        btnMod.className = m === 'mod' ? 'px-2.5 py-1 rounded-lg font-semibold border border-slate-900 bg-slate-900 text-white cursor-pointer' : 'px-2.5 py-1 rounded-lg font-semibold border border-slate-300 bg-slate-100 text-slate-900 cursor-pointer';
+        render();
+      }
+
+      btnStd.addEventListener('click', () => setMode('std'));
+      btnMod.addEventListener('click', () => setMode('mod'));
+      document.getElementById('dh-preset-puma').addEventListener('click', () => {
+        elTh.value = 0; elD.value = 0.15; elA.value = 0.05; elAl.value = -90; setMode('std');
+      });
+      document.getElementById('dh-preset-2r').addEventListener('click', () => {
+        elTh.value = 45; elD.value = 0; elA.value = 0.40; elAl.value = 0; render();
+      });
+      [elTh, elD, elA, elAl].forEach(el => el.addEventListener('input', render));
+      render();
+    })();
+
+    // ---------- Interactive Widget 2: Near-Parallel Ill-Conditioning ----------
+    (function () {
+      const elEps = document.getElementById('ill-eps');
+      const elDy = document.getElementById('ill-dy');
+      const svg = document.getElementById('ill-svg');
+
+      function render() {
+        const epsDeg = parseFloat(elEps.value);
+        const dyMm = parseFloat(elDy.value);
+        const eps = epsDeg * Math.PI / 180;
+        const dy = dyMm / 1000;
+        const dJump = dy / Math.sin(eps);
+        const wy = -Math.sin(eps), wz = Math.cos(eps);
+        const vx = dy * wz, vy = -0.4 * wz, vz = -0.4 * wy;
+
+        document.getElementById('ill-v-eps').textContent = epsDeg.toFixed(2) + '°';
+        document.getElementById('ill-v-dy').textContent = dyMm.toFixed(1) + ' mm';
+        document.getElementById('ill-dh-val').textContent = 'd = ' + dJump.toFixed(3) + ' m';
+        document.getElementById('ill-poe-val').textContent =
+          `ω₂ = [0, ${wy.toFixed(4)}, ${wz.toFixed(4)}]\nv₂ = [${vx.toFixed(4)}, ${vy.toFixed(4)}, ${vz.toFixed(4)}]`;
+
+        const badge = document.getElementById('ill-badge');
+        if (dJump > 0.5) {
+          badge.textContent = 'Cảnh báo: D-H nhảy cực mạnh!';
+          badge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300';
+        } else {
+          badge.textContent = 'Góc lớn: D-H còn ổn định';
+          badge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300';
+        }
+
+        // Plot log-scaled curve of d(eps) for eps in [0.05..10]
+        const x0 = 52, y0 = 172, W = 345, H = 136;
+        const mapX = e => x0 + (e / 10) * W;
+        const mapY = val => {
+          const lv = Math.min(2, Math.max(-3, Math.log10(Math.max(val, 1e-3))));
+          return y0 - ((lv + 3) / 5) * H;
+        };
+        let pts = '';
+        for (let e = 0.05; e <= 10.01; e += 0.1) {
+          const val = dy / Math.sin(e * Math.PI / 180);
+          pts += `${mapX(e).toFixed(1)},${mapY(val).toFixed(1)} `;
+        }
+        const cx = mapX(epsDeg), cy = mapY(dJump);
+        const y1m = mapY(1.0), y001 = mapY(0.01);
+
+        svg.innerHTML = `
+          <text x="14" y="20" font-size="11.5" font-weight="700" fill="#111827">Độ nhảy tham số d = &Delta;y / sin(&epsilon;) (trục tung thang log)</text>
+          <line x1="${x0}" y1="${y0}" x2="${x0+W}" y2="${y0}" stroke="#111827" stroke-width="1.6"/>
+          <line x1="${x0}" y1="${y0}" x2="${x0}" y2="${y0-H}" stroke="#111827" stroke-width="1.6"/>
+          <line x1="${x0}" y1="${y1m}" x2="${x0+W}" y2="${y1m}" stroke="#fca5a5" stroke-width="1.2" stroke-dasharray="4 3"/>
+          <text x="${x0-6}" y="${y1m+4}" text-anchor="end" font-size="10.5" fill="#b91c1c">1 m</text>
+          <line x1="${x0}" y1="${y001}" x2="${x0+W}" y2="${y001}" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3 3"/>
+          <text x="${x0-6}" y="${y001+4}" text-anchor="end" font-size="10.5" fill="#475569">1 cm</text>
+          <polyline fill="none" stroke="#dc2626" stroke-width="2.5" points="${pts}"/>
+          <line x1="${x0}" y1="${mapY(0.005)}" x2="${x0+W}" y2="${mapY(0.005)}" stroke="#16a34a" stroke-width="2" stroke-dasharray="6 3"/>
+          <text x="${x0+W-4}" y="${mapY(0.005)-5}" text-anchor="end" font-size="10.5" font-weight="700" fill="#166534">Sai lệch PoE &prop; O(&epsilon;)</text>
+          <circle cx="${cx}" cy="${cy}" r="5.5" fill="#fef3b0" stroke="#dc2626" stroke-width="2.4"/>
+          <text x="${Math.min(cx+10, 295)}" y="${Math.max(cy-8, 42)}" font-size="11" font-weight="700" fill="#b91c1c">d = ${dJump.toFixed(2)} m</text>
+          <text x="${x0+W/2}" y="198" text-anchor="middle" font-size="11.5" fill="#475569">Góc lệch trục &epsilon; (độ: 0.05&deg; &rarr; 10&deg;)</text>
+        `;
+      }
+
+      elEps.addEventListener('input', render);
+      elDy.addEventListener('input', render);
+      render();
+    })();
+  </script>
+</body>
+</html>
