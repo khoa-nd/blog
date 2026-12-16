@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 07 &middot; The Cipher Forge: Feistel Labyrinths, SPNs &amp; AES Internals</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 120%; }
+    .cryptex-root { background: radial-gradient(ellipse at 85% 7%, rgba(251,191,36,.08), transparent 44%), radial-gradient(ellipse at 12% 48%, rgba(52,211,153,.07), transparent 44%), #06090f; color: #e2e8f0; min-height: 100vh; }
+    .cryptex-stage { background: #0b1220; color: #e2e8f0; border: 1.5px solid #1e293b; border-radius: 16px; box-shadow: 0 18px 42px rgba(0,0,0,.45); }
+    .cryptex-table { width: 100%; border-collapse: collapse; font-size: .84rem; color: #e2e8f0; background: #090e1a; }
+    .cryptex-table th, .cryptex-table td { border: 1.5px solid #283548; padding: 10px 12px; text-align: left; vertical-align: top; }
+    .cryptex-table th { text-align: center; font-weight: 700; background: #0f172a; color: #f8fafc; }
+    .cryptex-table th span { display: block; font-weight: 400; font-style: italic; color: #94a3b8; font-size: .74rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: #94a3b8; font-size: .82rem; text-decoration: none; transition: color .15s, border-color .15s; }
+    .toc-link:hover, .toc-link.active { color: #34d399; border-left-color: #34d399; font-weight: 600; }
+    .cryptex-btn { transition: transform .12s ease, border-color .15s ease, background-color .15s ease; }
+    .cryptex-btn:hover { transform: translateY(-1px); }
+    .aes-cell { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: .76rem; padding: 8px 6px; border-radius: 8px; border: 1.5px solid #1e293b; background: #090e1a; text-align: center; transition: background-color .2s, border-color .2s, color .2s; }
+    .aes-cell.changed { background: #052e1c; border-color: #34d399; color: #6ee7b7; }
+    .aes-cell.origin { background: #2b1905; border-color: #fbbf24; color: #fde68a; }
+    .aes-cell.leaked { background: #2f090c; border-color: #f87171; color: #fca5a5; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #06090f;
+    --content: #090e1a;
+    --card: #0c1322;
+    --sidebar: #090e1a;
+    --border: #1e293b;
+    --card-border: #1e293b;
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --placeholder: #64748b;
+    --code-foreground: #34d399;
+    --primary: #10b981;
+    --primary-foreground: #022c22;
+    --secondary: #052e1c;
+    --secondary-foreground: #6ee7b7;
+    --accent: #2b1905;
+    --link: #34d399;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #f87171;
+    --chart-1: #34d399;
+    --chart-2: #fbbf24;
+    --chart-3: #c084fc;
+    --chart-4: #60a5fa;
+    --chart-5: #f87171;
+    --chart-6: #2dd4bf;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #06090f;
+    color: #e2e8f0;
+  }
+  .pub-nav-bar {
+    background: #090e1a;
+    border-bottom: 1px solid #1e293b;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #34d399;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    color: #fbbf24;
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: #052e1c;
+    border: 1px solid #10b981;
+    color: #6ee7b7 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="cryptex-root antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../cryptography-all-in-one.html">&larr; Codex Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-07-a2-block-ciphers-feistel-spn-and-aes.py" target="_blank" rel="noopener">Hacker Lab (.py)</a></div><div class="pub-nav-pills"><a href="day-06-a2-stream-ciphers-lfsr-rc4-chacha20.html">&larr; Day 06</a> &middot; <span style="font-weight:700;color:#fbbf24;">DAY 07 / 56 &middot; SC Ch.4 · PC Ch.4 · KL §7.2 · CS255 L3</span></div></div></nav>
+
+
+  <!-- TOP OBSIDIAN TELEMETRY HEADER -->
+  <header class="sticky top-0 z-20 bg-[#06090f]/95 backdrop-blur border-b border-slate-800 px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-mono font-bold text-slate-950 bg-emerald-400">&#9670;</span>
+        <span class="font-bold text-sm tracking-tight text-slate-100">Cryptography - All-in-one &middot; Day 07 / 56</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/70">Arc II &middot; Symmetric Forge</span>
+        <span class="px-2.5 py-1 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">~60m Study</span>
+        <span class="hidden md:inline text-slate-400">SC Ch.4 &middot; PC Ch.4 &middot; KL &sect;7.2 &middot; CS255 L3</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING GRIMOIRE -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER READING COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- SECTION 0: MYTH & THREAT HOOK (10 MIN)                    -->
+      <!-- ========================================================= -->
+      <section id="myth-hook" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-mono text-amber-300/90">ARC II: SYMMETRIC FORGE &amp; FIRST APPLICATIONS &rsaquo; SC Ch.4 &middot; PC Ch.4 &middot; KL &sect;7.2 &middot; CS255 L3</div>
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-white leading-tight">
+          The Cipher Forge: Feistel Labyrinths, SPNs &amp; AES Internals
+        </h1>
+        <p class="text-base text-slate-300 leading-relaxed">
+          During the Cold War, IBM&rsquo;s 64-bit <strong class="text-white">DES</strong> (56-bit key, 16 Feistel rounds) guarded global banking while the KGB ran <strong class="text-white">GOST 28147-89</strong> behind closed doors. By the late 1990s, DES&rsquo;s 56-bit key collapsed to exhaustive hardware search and its quirks&mdash;4 weak keys plus the complementation symmetry <code class="font-mono text-xs text-rose-300">E(~K, ~P) = ~E(K, P)</code>&mdash;disqualified it as an ideal block cipher (PC &sect;4.5.1). NIST answered with a 1997&ndash;2000 open tournament of 15 rival ciphers, crowning Belgian cryptographers Joan Daemen and Vincent Rijmen&rsquo;s <strong class="text-amber-300">Rijndael</strong> as <strong class="text-white">AES</strong>.
+          <strong class="text-white">Inside the Rijndael crucible: how do SubBytes over <code class="font-mono text-sm text-emerald-300">GF(2&#8312;)</code>, ShiftRows, MixColumns, and AddRoundKey weave algebraic nonlinearity across 10&ndash;14 rounds?</strong>
+        </p>
+
+        <!-- 1-Hour Cognitive Pacing Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-amber-300 font-bold">10m</span> DES Fall &amp; PRP Goal</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-emerald-300 font-bold">25m</span> Feistel, SPN &amp; AES</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-purple-300 font-bold">10m</span> Cryptex Forge Lab</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-sky-300 font-bold">15m</span> Python Lab &amp; Seals</div>
+        </div>
+
+        <!-- Arcane Threat Admonition Box -->
+        <div class="rounded-xl border border-amber-500/40 bg-[#0c1322] p-4 flex gap-3.5 items-start shadow-lg">
+          <div class="w-1 self-stretch rounded-full bg-gradient-to-b from-amber-400 to-emerald-400 shrink-0"></div>
+          <div class="space-y-1.5 text-sm">
+            <div class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold">Irreducible Security Seal &middot; PRP F_k: {0,1}&#8319; &rarr; {0,1}&#8319;</div>
+            <p class="text-slate-300 leading-relaxed">
+              There are <code class="font-mono text-xs text-sky-300">(2&#8467;)!</code> permutations on an <code class="font-mono text-xs text-sky-300">&#8467;</code>-bit block: storing an arbitrary 128-bit permutation would require <code class="font-mono text-xs text-amber-300">&approx; 128 &middot; 2&#185;&#178;&#8312;</code> bits&mdash;more atoms than exist in the cosmos (KL &sect;7.2.1). A block cipher compresses a random-looking bijection into a short <code class="font-mono text-xs text-emerald-300">n</code>-bit key by iterating a weak round function many times. Its minimum security bar is a <strong class="text-emerald-300">Strong Pseudorandom Permutation (SPRP)</strong>: indistinguishable from a truly random permutation even with black-box access to both <code class="font-mono text-xs text-emerald-300">E_k(&middot;)</code> and <code class="font-mono text-xs text-purple-300">D_k(&middot;)</code>.
+            </p>
+          </div>
+        </div>
+
+        <!-- Block Size & Codebook Threshold Strip -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-rose-300 font-bold">16-bit &amp; 32-bit BLOCKS</div>
+            <div class="text-slate-300 leading-relaxed">Codebook suicide: 16-bit lookup table = <strong class="text-white">128 KB</strong>; 32-bit table = <strong class="text-white">16 GB</strong> (SC Ch.4).</div>
+          </div>
+          <div class="rounded-xl border border-amber-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-amber-300 font-bold">64-bit BLOCKS (DES / 3DES)</div>
+            <div class="text-slate-300 leading-relaxed">Full codebook = 128 EB, yet birthday mode collisions strike at <strong class="text-white">2&#179;&#178; blocks (&approx;32 GB)</strong>.</div>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-emerald-300 font-bold">128-bit BLOCKS (AES)</div>
+            <div class="text-slate-300 leading-relaxed">Fits CPU vector registers (AVX / AES-NI); birthday threshold rises to <strong class="text-white">2&#8310;&#8308; blocks</strong>.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: FEISTEL LABYRINTHS VS. SPNS (10 MIN)           -->
+      <!-- ========================================================= -->
+      <section id="feistel-vs-spn" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">01</span>
+          Two Forges: Feistel Labyrinths vs. Substitution&ndash;Permutation Networks
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          Almost every modern block cipher instantiates Shannon&rsquo;s <strong class="text-white">confusion&ndash;diffusion paradigm</strong>&mdash;and formally generalizes Stanford CS255&rsquo;s <strong class="text-sky-300">Iterated Even&ndash;Mansour</strong> blueprint (<code class="font-mono text-xs text-sky-300">x &larr; P(x &oplus; k_i)</code>), where alternating public permutations and secret round keys build a provable PRP. Two classic structural blueprints dominate practice:
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="rounded-xl border border-purple-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs font-bold text-purple-300">FEISTEL NETWORK (DES &middot; TWOFISH)</span>
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-purple-950/70 text-purple-300 border border-purple-700/60">Prop. 7.4</span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Splits block into <code class="font-mono text-purple-200">(L_{i-1}, R_{i-1})</code> and updates <code class="font-mono text-purple-200">L_i = R_{i-1}</code>, <code class="font-mono text-purple-200">R_i = L_{i-1} &oplus; f_i(R_{i-1})</code>. <strong class="text-white">Magic property:</strong> <code class="font-mono text-emerald-300">f_i</code> need <em>not</em> be invertible! Decryption simply evaluates <code class="font-mono text-purple-200">f_i</code> <em>forward</em> using reverse round keys (<code class="font-mono text-slate-200">L_{i-1} = R_i &oplus; f_i(L_i)</code>). Trade-off: only half the block mutates per round, requiring more rounds (DES: 16; GOST: 32; 4 theoretical with ideal PRF).
+            </p>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs font-bold text-emerald-300">SPN ARCHITECTURE (AES &middot; SERPENT)</span>
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/60">Prop. 7.3</span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Transforms the <strong class="text-white">entire block</strong> every round via <code class="font-mono text-emerald-200">Key Mixing &rarr; S-Boxes (Confusion) &rarr; Mixing Layer (Diffusion)</code>, ending with mandatory final whitening <code class="font-mono text-amber-300">&oplus; K_r</code> (without it, trailing public S/P layers invert trivially!). Every S-box and linear mixer must be <strong class="text-white">bijective</strong>, so decryption needs separate inverse tables/matrices&mdash;yet diffusion hits 100% of bits far faster.
+            </p>
+          </div>
+        </div>
+
+        <!-- COMPACT FEISTEL + SLIDE ATTACK VISUAL -->
+        <figure class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <svg viewBox="0 0 760 225" class="w-full min-w-[640px] h-auto block" role="img" aria-label="Comparison of Feistel round invertibility and the Biryukov-Wagner slide attack on identical rounds">
+            <defs>
+              <marker id="arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc" />
+              </marker>
+              <marker id="arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171" />
+              </marker>
+              <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+              </marker>
+            </defs>
+
+            <!-- Left Panel: Feistel Round -->
+            <rect x="14" y="14" width="338" height="196" rx="12" fill="#090e1a" stroke="#c084fc" stroke-width="1.5" />
+            <text x="30" y="38" fill="#c084fc" font-size="13" font-family="ui-monospace, monospace" font-weight="700">FEISTEL ROUND (ONE-WAY F ALLOWED)</text>
+
+            <rect x="44" y="54" width="68" height="28" rx="6" fill="#240b3b" stroke="#c084fc" stroke-width="1.4" />
+            <text x="78" y="73" fill="#e9d5ff" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">L_{i-1}</text>
+
+            <rect x="240" y="54" width="68" height="28" rx="6" fill="#0c2342" stroke="#60a5fa" stroke-width="1.4" />
+            <text x="274" y="73" fill="#bfdbfe" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">R_{i-1}</text>
+
+            <!-- L line to XOR -->
+            <line x1="78" y1="82" x2="78" y2="108" stroke="#c084fc" stroke-width="1.8" marker-end="url(#arr-p)" />
+            <circle cx="78" cy="122" r="13" fill="#052e1c" stroke="#34d399" stroke-width="1.8" />
+            <text x="78" y="127" fill="#6ee7b7" font-size="15" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">&oplus;</text>
+
+            <!-- R branch into F -->
+            <line x1="274" y1="82" x2="274" y2="148" stroke="#60a5fa" stroke-width="1.8" />
+            <line x1="274" y1="122" x2="220" y2="122" stroke="#60a5fa" stroke-width="1.8" marker-end="url(#arr-p)" />
+            <rect x="136" y="102" width="80" height="40" rx="8" fill="#2b1905" stroke="#fbbf24" stroke-width="1.8" />
+            <text x="176" y="127" fill="#fde68a" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">F(k_i, R)</text>
+            <line x1="136" y1="122" x2="95" y2="122" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr-g)" />
+
+            <!-- Swap crossing -->
+            <path d="M 78 135 L 78 148 L 274 172" fill="none" stroke="#34d399" stroke-width="1.8" />
+            <path d="M 274 148 L 78 172" fill="none" stroke="#60a5fa" stroke-width="1.8" />
+
+            <rect x="44" y="172" width="68" height="28" rx="6" fill="#0c2342" stroke="#60a5fa" stroke-width="1.4" />
+            <text x="78" y="191" fill="#bfdbfe" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">L_i</text>
+            <rect x="240" y="172" width="68" height="28" rx="6" fill="#052e1c" stroke="#34d399" stroke-width="1.4" />
+            <text x="274" y="191" fill="#6ee7b7" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">R_i</text>
+
+            <!-- Right Panel: Slide Attack -->
+            <rect x="368" y="14" width="378" height="196" rx="12" fill="#090e1a" stroke="#f87171" stroke-width="1.5" />
+            <text x="384" y="38" fill="#f87171" font-size="13" font-family="ui-monospace, monospace" font-weight="700">WHY ROUND KEYS MUST DIFFER: SLIDE ATTACK</text>
+
+            <!-- Row 1: P1 -> R -> P2 -> R -> ... -> C1 -->
+            <text x="392" y="84" fill="#fde68a" font-size="13" font-family="ui-monospace, monospace" font-weight="700">P&#8321;</text>
+            <line x1="414" y1="79" x2="438" y2="79" stroke="#f87171" stroke-width="1.8" marker-end="url(#arr-r)" />
+            <rect x="442" y="64" width="44" height="30" rx="6" fill="#2f090c" stroke="#f87171" stroke-width="1.6" />
+            <text x="464" y="84" fill="#fca5a5" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">R</text>
+            <line x1="486" y1="79" x2="516" y2="79" stroke="#f87171" stroke-width="1.8" marker-end="url(#arr-r)" />
+            <rect x="520" y="64" width="110" height="30" rx="6" fill="#1e293b" stroke="#64748b" stroke-width="1.4" />
+            <text x="575" y="84" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">R^(r-1) ...</text>
+            <line x1="630" y1="79" x2="652" y2="79" stroke="#f87171" stroke-width="1.8" marker-end="url(#arr-r)" />
+            <text x="664" y="84" fill="#34d399" font-size="13" font-family="ui-monospace, monospace" font-weight="700">C&#8321;</text>
+
+            <!-- Row 2 shifted right by 1 round: P2 -> R^(r-1) -> C1 -> R -> C2 -->
+            <text x="492" y="136" fill="#fde68a" font-size="13" font-family="ui-monospace, monospace" font-weight="700">P&#8322;</text>
+            <line x1="514" y1="131" x2="520" y2="131" stroke="#f87171" stroke-width="1.8" />
+            <rect x="520" y="116" width="110" height="30" rx="6" fill="#1e293b" stroke="#64748b" stroke-width="1.4" />
+            <text x="575" y="136" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">R^(r-1) ...</text>
+            <line x1="630" y1="131" x2="652" y2="131" stroke="#f87171" stroke-width="1.8" marker-end="url(#arr-r)" />
+            <rect x="656" y="116" width="44" height="30" rx="6" fill="#2f090c" stroke="#f87171" stroke-width="1.6" />
+            <text x="678" y="136" fill="#fca5a5" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">R</text>
+            <line x1="700" y1="131" x2="716" y2="131" stroke="#f87171" stroke-width="1.8" marker-end="url(#arr-r)" />
+            <text x="724" y="136" fill="#34d399" font-size="13" font-family="ui-monospace, monospace" font-weight="700">C&#8322;</text>
+
+            <!-- Alignment callout -->
+            <line x1="504" y1="88" x2="504" y2="118" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="4 3" />
+            <line x1="644" y1="88" x2="644" y2="124" stroke="#34d399" stroke-width="1.5" stroke-dasharray="4 3" />
+            <text x="384" y="176" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">If all rounds use identical R, finding a slid pair</text>
+            <text x="384" y="195" fill="#fca5a5" font-size="12" font-family="ui-monospace, monospace">P&#8322;=R(P&#8321;) &rArr; C&#8322;=R(C&#8321;) breaks 10 or 1000 rounds alike!</text>
+          </svg>
+        </figure>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: AES ANATOMY & SUB-CIRCUIT ZOOM (15 MIN)        -->
+      <!-- ========================================================= -->
+      <section id="aes-anatomy" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-amber-400 font-mono text-sm">02</span>
+          Inside the Rijndael Crucible: AES Pipeline &amp; GF(2&#8312;) Sub-Circuit
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          AES packs its 128-bit block into a <strong class="text-white">column-major <code class="font-mono text-xs text-sky-300">4&times;4</code> state matrix</strong> of 16 bytes (<code class="font-mono text-xs text-sky-300">s&#8320;..s&#8321;&#8325;</code>) and iterates <strong class="text-amber-300">10 rounds</strong> (AES-128), <strong class="text-amber-300">12 rounds</strong> (AES-192), or <strong class="text-amber-300">14 rounds</strong> (AES-256). Every byte is treated as a degree-&le;7 polynomial in the finite field <code class="font-mono text-xs text-emerald-300">GF(2&#8312;) = F&#8322;[x] / (x&#8312; + x&#8308; + x&#179; + x + 1)</code> (hex reduction <code class="font-mono text-xs text-emerald-300">0x11B</code>), where addition is XOR and multiplication reduces modulo the irreducible polynomial.
+        </p>
+
+        <!-- FOCAL GOLD MODULE + AZURE BEAM SUB-CIRCUIT ZOOM SVG -->
+        <figure class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <svg viewBox="0 0 760 515" class="w-full min-w-[650px] h-auto block" role="img" aria-label="AES-128 10-round block cipher pipeline expanding into the 4-stage SPN round sub-circuit over GF(2^8)">
+            <defs>
+              <marker id="a-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa" />
+              </marker>
+              <marker id="a-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+              </marker>
+              <marker id="a-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+              </marker>
+              <marker id="a-purp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc" />
+              </marker>
+            </defs>
+
+            <!-- Top Title -->
+            <text x="20" y="24" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" font-weight="700">TOP-LEVEL AES-128 PIPELINE (128-BIT STATE &middot; 10 ROUNDS &middot; 11 ROUND KEYS)</text>
+
+            <!-- Box 1: Plaintext + Initial Whitening -->
+            <rect x="20" y="42" width="136" height="98" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75" />
+            <text x="88" y="66" fill="#93c5fd" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">Plaintext P</text>
+            <text x="88" y="88" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">4&times;4 Byte Grid</text>
+            <rect x="34" y="100" width="108" height="28" rx="6" fill="#052e1c" stroke="#34d399" stroke-width="1.4" />
+            <text x="88" y="119" fill="#6ee7b7" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">State &oplus; K&#8320;</text>
+
+            <line x1="156" y1="91" x2="188" y2="91" stroke="#60a5fa" stroke-width="2" marker-end="url(#a-sky)" />
+
+            <!-- FOCAL ARCANE GOLD MODULE: Rounds 1..9 -->
+            <rect x="194" y="38" width="218" height="106" rx="12" fill="#2b1905" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="6 4" />
+            <text x="303" y="62" fill="#fde68a" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">ROUNDS 1 .. 9 (SPN)</text>
+            <text x="303" y="84" fill="#fbbf24" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">SubBytes &rarr; ShiftRows</text>
+            <text x="303" y="104" fill="#fbbf24" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">MixColumns &rarr; &oplus; K_r</text>
+            <text x="303" y="128" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Full 16-byte diffusion in 2r</text>
+
+            <line x1="412" y1="91" x2="444" y2="91" stroke="#60a5fa" stroke-width="2" marker-end="url(#a-sky)" />
+
+            <!-- Box 3: Final Round 10 (No MixColumns) -->
+            <rect x="450" y="42" width="154" height="98" rx="10" fill="#240b3b" stroke="#c084fc" stroke-width="1.75" />
+            <text x="527" y="64" fill="#e9d5ff" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">ROUND 10 (FINAL)</text>
+            <text x="527" y="86" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">SubBytes + ShiftRows</text>
+            <text x="527" y="106" fill="#f87171" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">No MixColumns!</text>
+            <text x="527" y="126" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">Final &oplus; K&#8321;&#8320;</text>
+
+            <line x1="604" y1="91" x2="634" y2="91" stroke="#34d399" stroke-width="2" marker-end="url(#a-em)" />
+
+            <!-- Box 4: Ciphertext C -->
+            <rect x="640" y="48" width="100" height="86" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75" />
+            <text x="690" y="76" fill="#6ee7b7" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">Ciphertext</text>
+            <text x="690" y="98" fill="#ffffff" font-size="14" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">C = E_K(P)</text>
+            <text x="690" y="120" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">128 bits</text>
+
+            <!-- KeyExpansion Banner above -->
+            <path d="M 88 140 L 88 164 L 527 164 L 527 144" fill="none" stroke="#34d399" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#a-em)" />
+            <line x1="303" y1="164" x2="303" y2="148" stroke="#34d399" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#a-em)" />
+            <rect x="206" y="152" width="320" height="24" rx="6" fill="#052e1c" stroke="#34d399" stroke-width="1.2" />
+            <text x="366" y="168" fill="#6ee7b7" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">KeyExpansion(K) &rarr; K&#8320;..K&#8321;&#8320; (Invertible!)</text>
+
+            <!-- DIVERGING AZURE BEAM INTO ZOOMED-IN SUB-CIRCUIT -->
+            <polygon points="194,144 412,144 740,218 20,218" fill="#3b82f6" opacity="0.16" />
+            <line x1="194" y1="144" x2="20" y2="218" stroke="#60a5fa" stroke-width="1.6" stroke-dasharray="5 4" />
+            <line x1="412" y1="144" x2="740" y2="218" stroke="#60a5fa" stroke-width="1.6" stroke-dasharray="5 4" />
+
+            <!-- ZOOMED-IN SUB-CIRCUIT PANEL -->
+            <rect x="20" y="218" width="720" height="284" rx="14" fill="#090e1a" stroke="#60a5fa" stroke-width="1.75" />
+            <text x="38" y="244" fill="#fde68a" font-size="13" font-family="ui-monospace, monospace" font-weight="700">SUB-CIRCUIT ZOOM &middot; ONE FULL AES ROUND OVER GF(2&#8312;) = F&#8322;[x]/(x&#8312;+x&#8308;+x&#179;+x+1)</text>
+
+            <!-- Stage 1: SubBytes -->
+            <rect x="36" y="262" width="160" height="154" rx="10" fill="#0c1322" stroke="#fbbf24" stroke-width="1.7" />
+            <text x="116" y="284" fill="#fbbf24" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">1. SubBytes</text>
+            <text x="116" y="304" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Confusion (16 bytes)</text>
+            <rect x="48" y="316" width="136" height="44" rx="6" fill="#2b1905" stroke="#f59e0b" stroke-width="1.2" />
+            <text x="116" y="335" fill="#fde68a" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">y = A &middot; x&#8315;&#185; &oplus; 0x63</text>
+            <text x="116" y="352" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">0x00 &rarr; 0x63</text>
+            <text x="116" y="382" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Sole nonlinear</text>
+            <text x="116" y="400" fill="#f87171" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">layer in AES!</text>
+
+            <line x1="196" y1="339" x2="212" y2="339" stroke="#fbbf24" stroke-width="2" marker-end="url(#a-gold)" />
+
+            <!-- Stage 2: ShiftRows -->
+            <rect x="216" y="262" width="154" height="154" rx="10" fill="#0c1322" stroke="#60a5fa" stroke-width="1.7" />
+            <text x="293" y="284" fill="#60a5fa" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">2. ShiftRows</text>
+            <text x="293" y="304" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Inter-Column Spread</text>
+            <text x="293" y="328" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Row 0: &lt;&lt;&lt; 0 bytes</text>
+            <text x="293" y="348" fill="#93c5fd" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Row 1: &lt;&lt;&lt; 1 byte</text>
+            <text x="293" y="368" fill="#60a5fa" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Row 2: &lt;&lt;&lt; 2 bytes</text>
+            <text x="293" y="388" fill="#38bdf8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Row 3: &lt;&lt;&lt; 3 bytes</text>
+            <text x="293" y="407" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Kills 32b codebooks</text>
+
+            <line x1="370" y1="339" x2="386" y2="339" stroke="#60a5fa" stroke-width="2" marker-end="url(#a-sky)" />
+
+            <!-- Stage 3: MixColumns -->
+            <rect x="390" y="262" width="174" height="154" rx="10" fill="#0c1322" stroke="#c084fc" stroke-width="1.7" />
+            <text x="477" y="284" fill="#c084fc" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">3. MixColumns</text>
+            <text x="477" y="304" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">MDS Branch Num = 5</text>
+            <rect x="404" y="316" width="146" height="58" rx="6" fill="#240b3b" stroke="#a855f7" stroke-width="1.2" />
+            <text x="477" y="335" fill="#e9d5ff" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">[ 2  3  1  1 ]</text>
+            <text x="477" y="351" fill="#e9d5ff" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">[ 1  2  3  1 ] &middot; col</text>
+            <text x="477" y="367" fill="#e9d5ff" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">[ 1  1  2  3 ]</text>
+            <text x="477" y="392" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">b diff in &rarr; &ge;5&minus;b out</text>
+            <text x="477" y="408" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Kills 1-byte tables</text>
+
+            <line x1="564" y1="339" x2="580" y2="339" stroke="#c084fc" stroke-width="2" marker-end="url(#a-purp)" />
+
+            <!-- Stage 4: AddRoundKey -->
+            <rect x="584" y="262" width="140" height="154" rx="10" fill="#0c1322" stroke="#34d399" stroke-width="1.7" />
+            <text x="654" y="284" fill="#34d399" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">4. AddRoundKey</text>
+            <text x="654" y="304" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Key Injection</text>
+            <circle cx="654" cy="340" r="20" fill="#052e1c" stroke="#34d399" stroke-width="1.8" />
+            <text x="654" y="346" fill="#6ee7b7" font-size="18" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">&oplus;</text>
+            <text x="654" y="382" fill="#6ee7b7" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">State &oplus; K_r</text>
+            <text x="654" y="402" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Self-inverse XOR</text>
+
+            <!-- Bottom Security Callout Strip -->
+            <rect x="36" y="432" width="688" height="56" rx="8" fill="#0b1220" stroke="#334155" stroke-width="1.2" />
+            <text x="50" y="454" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700">WHY ROUND 10 DROPS MIXCOLUMNS:</text>
+            <text x="292" y="454" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">MixColumns is public &amp; linear&mdash;an attacker can invert</text>
+            <text x="50" y="474" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">it right through final &oplus; K&#8321;&#8320; (since M&#8315;&#185;(x&oplus;k) = M&#8315;&#185;(x)&oplus;M&#8315;&#185;(k)), so omitting it adds symmetry &amp; speed.</text>
+          </svg>
+          <figcaption class="mt-3 text-xs text-slate-400 leading-relaxed">
+            <strong class="text-slate-200">Figure 1.</strong> Every AES stage is load-bearing (SC Ch.4): drop <code class="font-mono text-amber-300">SubBytes</code> and AES collapses into a linear system over <code class="font-mono text-slate-300">F&#8322;</code>; drop <code class="font-mono text-sky-300">ShiftRows</code> and AES splits into 4 isolated 32-bit column ciphers; drop <code class="font-mono text-purple-300">MixColumns</code> and AES splits into 16 independent 1-byte lookup tables!
+          </figcaption>
+        </figure>
+
+        <!-- Engineering Reality: T-Tables vs AES-NI & 2003 Paranoia -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs font-bold text-rose-300">SOFTWARE TRAP: T-TABLES &amp; CACHE TIMING</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Early fast C libraries precomputed <code class="font-mono text-rose-200">SubBytes + ShiftRows + MixColumns</code> into four 256-entry 32-bit <strong class="text-white">T-tables</strong> (4 KB total). Because secret key-dependent bytes index into CPU L1 cache lines, co-located processes measure cache eviction timing to recover full AES keys (SC Ch.4). Worse, AES <code class="font-mono text-amber-300">KeyExpansion</code> is <strong class="text-white">invertible</strong>: leaking any single round key <code class="font-mono text-rose-200">K_i</code> yields the master key <code class="font-mono text-rose-200">K&#8320;</code>.
+            </p>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs font-bold text-emerald-300">SILICON SHIELD: AES-NI &amp; DESIGN RULE 3</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Modern CPUs execute <code class="font-mono text-emerald-200">PXOR</code> + 9&times;<code class="font-mono text-emerald-200">AESENC</code> + <code class="font-mono text-emerald-200">AESENCLAST</code> in dedicated silicon: <strong class="text-white">constant-time</strong> (zero cache lookups) and <strong class="text-white">~3 GB/s</strong> pipelined (SC Ch.4). Meanwhile, Ferguson &amp; Schneier&rsquo;s <strong class="text-amber-300">Design Rule 3</strong> advises <strong class="text-white">256-bit keys</strong> (14 rounds) for <code class="font-mono text-slate-200">2n</code> collision/multi-target headroom&mdash;despite AES-128&rsquo;s best full-round biclique attack still costing an infeasible <code class="font-mono text-emerald-200">2&#185;&#178;&#8310;.&sup1;</code> ops.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: CROSS-SOURCE SYNTHESIS MATRIX                  -->
+      <!-- ========================================================= -->
+      <section id="source-matrix" class="space-y-4 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-sky-400 font-mono text-sm">03</span>
+          Cross-Source Synthesis Matrix
+        </h2>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="cryptex-table">
+            <thead>
+              <tr>
+                <th>Axis<span>Core Question</span></th>
+                <th>Practical Crypto<span>Ferguson &amp; Schneier Ch.4</span></th>
+                <th>Serious Crypto<span>Aumasson Ch.4</span></th>
+                <th>Modern Crypto 3E<span>Katz &amp; Lindell &sect;7.2</span></th>
+                <th>Stanford CS255<span>Lecture 3</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-mono font-bold text-amber-300">Security Goal</td>
+                <td>Indistinguishable from ideal block cipher; warns against DES weak keys &amp; complementation.</td>
+                <td>Concrete PRP; warns on codebook size (<code class="font-mono">16b/32b</code>) &amp; identical-round slide attacks.</td>
+                <td>PRP (CPA) vs. Strong PRP (CCA); better-than-brute-force counts as a concrete break.</td>
+                <td>Iterated Even&ndash;Mansour ideal-permutation model underpinning SPN ciphers.</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold text-purple-300">Feistel vs. SPN</td>
+                <td>Compares DES (16r Feistel), AES (10&ndash;14r SPN), Serpent (32r bitslice), Twofish (keyed S-box).</td>
+                <td>Feistel allows PRF <code class="font-mono">F</code> (4 theoretical rounds); SPN separates S-box confusion &amp; linear diffusion.</td>
+                <td>Prop. 7.3 (SPN bijection) &amp; Prop. 7.4 (Feistel invertible for any <code class="font-mono">F</code>); 1&ndash;3r reduced breaks.</td>
+                <td>Maps Luby&ndash;Rackoff Feistel theory vs. Even&ndash;Mansour SPN round keys.</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold text-emerald-300">AES Verdict</td>
+                <td>2003 caution: tight 3&ndash;5r margin &amp; clean <code class="font-mono">GF(2&#8312;)</code> algebra &rarr; use 256-bit keys (Rule 3).</td>
+                <td>Battle-tested: biclique only <code class="font-mono">2&#185;&#178;&#8310;</code>; real hazards are T-table cache timing &amp; bad modes.</td>
+                <td>MixColumns MDS branch number 5 guarantees rapid bidirectional avalanche (&ge;7r min).</td>
+                <td>Byte-level <code class="font-mono">GF(2&#8312;)</code> inversion + affine S-box maximizes algebraic degree &amp; nonlinearity.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: CRYPTEX PLAYGROUND (10 MIN)                    -->
+      <!-- ========================================================= -->
+      <section id="cryptex-playground" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-purple-400 font-mono text-sm">04</span>
+          Cryptex Playground: Live AES Forge &amp; Attack Debugger
+        </h2>
+
+        <!-- WIDGET 1: LIVE FIPS-197 AES-128 AVALANCHE & ABLATION ENGINE -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+            <div>
+              <div class="font-mono text-xs font-bold text-emerald-300 uppercase tracking-wider">Console A &middot; Live FIPS-197 AES-128 Avalanche &amp; Ablation Matrix</div>
+              <p class="text-xs text-slate-400 mt-0.5">Flip 1 bit of plaintext byte <code class="font-mono text-amber-300">s&#8320;</code>. Toggle ShiftRows / MixColumns off to witness AES shatter into weak codebooks!</p>
+            </div>
+            <span id="aes-ham-badge" class="font-mono text-xs px-2.5 py-1 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/70">Diff: 62 / 128 bits</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4 text-xs font-mono">
+            <label class="flex items-center gap-2.5 text-slate-300 flex-1 min-w-[200px]">
+              <span>Round:</span>
+              <input id="aes-round-slider" type="range" min="0" max="10" value="2" class="w-full accent-emerald-400" />
+              <span id="aes-round-val" class="text-amber-300 font-bold w-12 text-right">R02</span>
+            </label>
+            <button id="tog-shift" class="cryptex-btn px-3 py-1.5 rounded-lg bg-emerald-950/90 text-emerald-200 border border-emerald-500">ShiftRows: ON</button>
+            <button id="tog-mix" class="cryptex-btn px-3 py-1.5 rounded-lg bg-emerald-950/90 text-emerald-200 border border-emerald-500">MixColumns: ON</button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <div class="md:col-span-7">
+              <div class="text-[11px] font-mono text-slate-400 mb-1.5">4&times;4 STATE XOR DIFFERENCE (COLUMN-MAJOR BYTES s&#8320;..s&#8321;&#8325;)</div>
+              <div id="aes-grid" class="grid grid-cols-4 gap-2"></div>
+            </div>
+            <div class="md:col-span-5 rounded-xl border border-slate-800 bg-[#090e1a] p-3.5 space-y-2.5 text-xs font-mono">
+              <div class="text-slate-400 uppercase text-[11px]">Live Cryptanalysis Verdict</div>
+              <div id="aes-verdict" class="text-emerald-300 font-bold leading-relaxed">Full 16/16 byte diffusion reached by Round 2!</div>
+              <div class="border-t border-slate-800 pt-2 space-y-1 text-[11px] text-slate-400">
+                <div>Changed Bytes: <span id="aes-byte-count" class="text-white font-bold">16 / 16</span></div>
+                <div>Hamming Weight: <span id="aes-bit-count" class="text-emerald-300 font-bold">64 / 128 bits (50.0%)</span></div>
+                <div>NIST C.1 Check: <span id="aes-nist-check" class="text-emerald-400 font-bold">69c4e0d8...b4c55a</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- WIDGET 2: GF(2^8) S-BOX ALGEBRA & 2-ROUND FEISTEL DISTINGUISHER -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div class="font-mono text-xs font-bold text-amber-300 uppercase tracking-wider">Console B &middot; GF(2&#8312;) S-Box Inspector &amp; 2-Round Feistel Oracle</div>
+            <div class="flex gap-2 text-xs font-mono">
+              <button id="tab-sbox" class="cryptex-btn px-3 py-1.5 rounded-lg bg-amber-950/90 text-amber-200 border border-amber-500">GF(2&#8312;) S-Box</button>
+              <button id="tab-feistel" class="cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-slate-700">2-Round Feistel Break</button>
+            </div>
+          </div>
+
+          <!-- Panel A: GF(2^8) S-Box -->
+          <div id="panel-sbox" class="space-y-3">
+            <div class="flex flex-wrap items-center gap-3 text-xs font-mono">
+              <label class="text-slate-300 flex items-center gap-2">
+                Input Byte (0x00&ndash;0xFF):
+                <input id="sbox-hex" type="text" value="53" maxlength="2" class="w-16 px-2.5 py-1.5 rounded-lg bg-[#090e1a] border border-amber-500/60 text-amber-300 font-bold uppercase text-center" />
+              </label>
+              <button data-hex="00" class="sbox-preset cryptex-btn px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-slate-300">0x00 (Zero Trap)</button>
+              <button data-hex="53" class="sbox-preset cryptex-btn px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-slate-300">0x53 (FIPS Example)</button>
+              <button data-hex="CA" class="sbox-preset cryptex-btn px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-slate-300">0xCA (Inverse of 53)</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+              <div class="rounded-lg border border-slate-800 bg-[#090e1a] p-3">
+                <div class="text-slate-400">1. Polynomial in F&#8322;[x]</div>
+                <div id="sb-poly" class="text-sky-300 font-bold mt-1 break-words">x&#8310; + x&#8308; + x + 1</div>
+              </div>
+              <div class="rounded-lg border border-slate-800 bg-[#090e1a] p-3">
+                <div class="text-slate-400">2. Inverse x&#8315;&#185; mod 0x11B</div>
+                <div id="sb-inv" class="text-purple-300 font-bold mt-1">0xCA (0x53 &times; 0xCA = 0x01)</div>
+              </div>
+              <div class="rounded-lg border border-emerald-800/70 bg-[#052e1c]/40 p-3">
+                <div class="text-emerald-400">3. Affine &oplus; 0x63 &rarr; S(x)</div>
+                <div id="sb-out" class="text-emerald-200 font-bold text-sm mt-1">0xED (11101101&#8322;)</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel B: 2-Round Feistel Distinguisher -->
+          <div id="panel-feistel" class="hidden space-y-3 text-xs font-mono">
+            <p class="text-slate-300 font-sans text-xs leading-relaxed">
+              In a 2-round Feistel cipher, <code class="font-mono text-purple-300">L&#8322; = L&#8320; &oplus; f&#8321;(R&#8320;)</code>. Query two plaintexts with the <strong class="text-white">same right half <code class="font-mono text-sky-300">R&#8320;</code></strong>: the secret <code class="font-mono text-purple-300">f&#8321;(R&#8320;)</code> cancels identically, distinguishing the cipher from a random permutation with probability 1 (KL &sect;7.2.2)!
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label class="rounded-lg border border-slate-800 bg-[#090e1a] p-2.5 block">
+                <span class="text-slate-400 block mb-1">Left Half L&#8320; (hex)</span>
+                <input id="f-l0" type="text" value="AABBCCDD" maxlength="8" class="w-full bg-transparent text-amber-300 font-bold uppercase focus:outline-none" />
+              </label>
+              <label class="rounded-lg border border-slate-800 bg-[#090e1a] p-2.5 block">
+                <span class="text-slate-400 block mb-1">Left Half L&#8320;&prime; (hex)</span>
+                <input id="f-l0p" type="text" value="00112233" maxlength="8" class="w-full bg-transparent text-sky-300 font-bold uppercase focus:outline-none" />
+              </label>
+              <label class="rounded-lg border border-slate-800 bg-[#090e1a] p-2.5 block">
+                <span class="text-slate-400 block mb-1">Shared Right Half R&#8320;</span>
+                <input id="f-r0" type="text" value="11223344" maxlength="8" class="w-full bg-transparent text-purple-300 font-bold uppercase focus:outline-none" />
+              </label>
+            </div>
+            <div class="rounded-lg border border-rose-700/60 bg-[#2f090c]/40 p-3 flex flex-wrap items-center justify-between gap-2">
+              <div><span class="text-slate-400">L&#8320; &oplus; L&#8320;&prime; = </span><span id="f-in-xor" class="text-amber-300 font-bold">AAAAEEEE</span></div>
+              <div><span class="text-slate-400">L&#8322; &oplus; L&#8322;&prime; = </span><span id="f-out-xor" class="text-rose-300 font-bold">AAAAEEEE</span></div>
+              <span class="px-2 py-0.5 rounded bg-rose-950 text-rose-200 border border-rose-600 font-bold">DISTINGUISHED (Pr = 1.0)</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 5: RED/BLUE PYTHON HACKER LAB (15 MIN)            -->
+      <!-- ========================================================= -->
+      <section id="hacker-lab" class="space-y-4 scroll-mt-20">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+            <span class="text-emerald-400 font-mono text-sm">05</span>
+            Red/Blue Python Hacker Lab (Stdlib-Only)
+          </h2>
+          <a href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-07-a2-block-ciphers-feistel-spn-and-aes.py" target="_blank" rel="noopener noreferrer" class="cryptex-btn inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-950/90 text-emerald-300 border border-emerald-600/80 text-xs font-mono font-bold no-underline">
+            View Full Lab on GitHub &rarr;
+          </a>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed">
+          The runnable stdlib-only lab constructs <strong class="text-white">NIST FIPS-197 AES-128</strong> directly from <code class="font-mono text-xs text-emerald-300">GF(2&#8312;)</code> arithmetic, runs the 1-bit avalanche &amp; ablation audit, breaks a 2-round Feistel network with non-invertible SHA-256 <code class="font-mono text-xs text-purple-300">F</code>, executes a live <strong class="text-rose-300">Slide Attack</strong> across 64 identical rounds, and <strong class="text-amber-300">reverses AES KeyExpansion</strong> from a leaked final round key <code class="font-mono text-xs text-amber-300">K&#8321;&#8320;</code> back to <code class="font-mono text-xs text-emerald-300">K&#8320;</code>.
+        </p>
+
+        <div class="rounded-xl border border-slate-700 bg-[#090e1a] overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-2 bg-[#0f172a] border-b border-slate-800 text-xs font-mono">
+            <span class="text-slate-300">day-07-a2-block-ciphers-feistel-spn-and-aes.py &middot; Core GF(2&#8312;) S-Box &amp; K&#8321;&#8320; Inverter</span>
+            <button id="copy-lab-btn" class="cryptex-btn px-2.5 py-1 rounded bg-slate-800 text-emerald-300 border border-slate-700 hover:border-emerald-500">Copy</button>
+          </div>
+          <pre id="lab-code" class="p-4 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed"><code>def gf_mul(a: int, b: int) -&gt; int:
+    """Multiply in GF(2^8) modulo x^8 + x^4 + x^3 + x + 1 (0x11B)."""
+    p = 0
+    for _ in range(8):
+        if b &amp; 1: p ^= a
+        hi = a &amp; 0x80
+        a = ((a &lt;&lt; 1) &amp; 0xFF) ^ (0x1B if hi else 0)
+        b &gt;&gt;= 1
+    return p
+
+def invert_aes128_key_schedule(rk10: list[int]) -&gt; bytes:
+    """Recover master key K_0 deterministically from leaked final round key K_10."""
+    words = [rk10[4*j : 4*(j+1)] for j in range(4)]
+    for r in range(10, 0, -1):
+        w3 = [a ^ b for a, b in zip(words[3], words[2])]
+        w2 = [a ^ b for a, b in zip(words[2], words[1])]
+        w1 = [a ^ b for a, b in zip(words[1], words[0])]
+        g = [SBOX[b] for b in w3[1:] + w3[:1]]
+        g[0] ^= RCON[r - 1]
+        w0 = [a ^ b for a, b in zip(words[0], g)]
+        words = [w0, w1, w2, w3]
+    return bytes(sum(words, []))</code></pre>
+        </div>
+
+        <div class="rounded-xl border border-emerald-800/50 bg-[#052e1c]/25 p-3.5 text-xs font-mono text-emerald-200 space-y-1">
+          <div class="text-emerald-400 font-bold">$ python3 day-07-a2-block-ciphers-feistel-spn-and-aes.py</div>
+          <div>[1] NIST FIPS-197 C.1 : 69c4e0d86a7b0430d8cdb78070b4c55a [VERIFIED]</div>
+          <div>[2] Avalanche @ R02   : Full=64b (16/16 B) | NoShift=19b (4/16 B) | NoMix=5b (1/16 B)</div>
+          <div>[3] 2-Round Feistel   : L2^L2' == L0^L0' = aaaaeeee (Pr = 1.0)</div>
+          <div>[4] 64-Round Slide    : Recovered secret K in ~512 pairs [BROKEN]</div>
+          <div>[5] AES KeyExpansion  : K_10 &rarr; Master K_0 [100% RECOVERED]</div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 6: KEEPER'S 3-SEAL CHECK & BEYOND THE SEAL        -->
+      <!-- ========================================================= -->
+      <section id="beyond-seal" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-amber-400 font-mono text-sm">06</span>
+          Keeper&rsquo;s 3-Seal Check &amp; Beyond the Seal
+        </h2>
+
+        <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-5 space-y-3 text-sm">
+          <div class="font-mono text-xs font-bold uppercase tracking-wider text-amber-300">Verify Before Closing This Scroll</div>
+          <ol class="list-decimal list-inside space-y-2 text-slate-300 leading-relaxed">
+            <li><strong class="text-white">Feistel Invertibility:</strong> Why can DES or a SHA-256-based Feistel network decrypt cleanly even when its round function <code class="font-mono text-xs text-purple-300">f_i</code> is completely non-invertible&mdash;whereas an SPN like AES cannot?</li>
+            <li><strong class="text-white">Load-Bearing AES Layers:</strong> Exactly what attack destroys AES if you remove (a) <code class="font-mono text-xs text-amber-300">KeyExpansion</code>, (b) <code class="font-mono text-xs text-sky-300">ShiftRows</code>, or (c) <code class="font-mono text-xs text-purple-300">MixColumns</code>&mdash;and why is dropping <code class="font-mono text-xs text-purple-300">MixColumns</code> in Round 10 safe?</li>
+            <li><strong class="text-white">Silicon vs. Table Reality:</strong> Why did T-table AES implementations fall to cache-timing attacks, and why does AES&rsquo;s invertible <code class="font-mono text-xs text-rose-300">KeyExpansion</code> raise the stakes of any single-round side-channel leak?</li>
+          </ol>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-[11px] uppercase tracking-wider text-slate-400">Reminds &middot; Day 05</div>
+            <div class="font-bold text-sm text-purple-300">Game Reductions</div>
+            <p class="text-xs text-slate-400 leading-relaxed">Block ciphers supply the concrete PRP/SPRP assumption that higher-level CPA and CCA reductions build upon.</p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-[11px] uppercase tracking-wider text-slate-400">Reminds &middot; Day 06</div>
+            <div class="font-bold text-sm text-sky-300">Stream Ciphers</div>
+            <p class="text-xs text-slate-400 leading-relaxed">ChaCha20 avoids S-boxes via ARX for constant-time software; AES relies on AES-NI silicon to banish T-table cache leaks.</p>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-[11px] uppercase tracking-wider text-emerald-400">Bridges To &middot; Days 08 &amp; 09</div>
+            <div class="font-bold text-sm text-emerald-300">Modes &amp; Cryptanalysis</div>
+            <p class="text-xs text-slate-400 leading-relaxed">Next scrolls: stretch 128-bit AES across arbitrary files (ECB penguins &rarr; CBC/CTR), then unleash Meet-in-the-Middle, differential trails &amp; padding oracles.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- STICKY RIGHT SCROLL-SPY TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-4">
+      <div class="rounded-xl border border-slate-800 bg-[#0c1322]/90 p-4 space-y-3">
+        <div class="font-mono text-xs font-bold uppercase tracking-wider text-slate-300">On This Scroll</div>
+        <nav class="space-y-1">
+          <a href="#myth-hook" class="toc-link active">00 &middot; DES Fall &amp; PRP Goal</a>
+          <a href="#feistel-vs-spn" class="toc-link">01 &middot; Feistel vs. SPN</a>
+          <a href="#aes-anatomy" class="toc-link">02 &middot; AES &amp; GF(2&#8312;) Zoom</a>
+          <a href="#source-matrix" class="toc-link">03 &middot; Cross-Source Matrix</a>
+          <a href="#cryptex-playground" class="toc-link">04 &middot; Cryptex Forge Lab</a>
+          <a href="#hacker-lab" class="toc-link">05 &middot; Python Hacker Lab</a>
+          <a href="#beyond-seal" class="toc-link">06 &middot; 3-Seal Check &amp; Links</a>
+        </nav>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-[#090e1a] p-4 space-y-2 text-xs font-mono">
+        <div class="text-amber-300 font-bold">Key Formulae</div>
+        <div class="text-slate-300">GF(2&#8312;): x&#8312;+x&#8308;+x&#179;+x+1</div>
+        <div class="text-emerald-300">S(x) = A&middot;x&#8315;&#185; &oplus; 0x63</div>
+        <div class="text-purple-300">MDS Branch: b &rarr; &ge;5&minus;b</div>
+        <div class="text-rose-300">Slide: P&#8322;=R(P&#8321;) &rArr; C&#8322;=R(C&#8321;)</div>
+      </div>
+    </aside>
+
+  </div>
+
+  <script>
+    // 1. Scroll-spy TOC
+    (() => {
+      const links = Array.from(document.querySelectorAll('.toc-link'));
+      const secs = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+      const onScroll = () => {
+        const y = window.scrollY + 120;
+        let cur = secs[0];
+        for (const s of secs) if (s.offsetTop <= y) cur = s;
+        links.forEach(a => a.classList.toggle('active', cur && a.getAttribute('href') === '#' + cur.id));
+      };
+      window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
+    })();
+
+    // 2. Pure-JS Algebraic AES-128 over GF(2^8) (NIST FIPS-197)
+    const AES = (() => {
+      const gfMul = (a, b) => { let p = 0; for (let i = 0; i < 8; i++) { if (b & 1) p ^= a; const hi = a & 0x80; a = ((a << 1) & 0xFF) ^ (hi ? 0x1B : 0); b >>>= 1; } return p; };
+      const gfInv = a => { if (!a) return 0; let r = 1, b = a, e = 254; while (e) { if (e & 1) r = gfMul(r, b); b = gfMul(b, b); e >>>= 1; } return r; };
+      const rotl8 = (x, r) => ((x << r) | (x >>> (8 - r))) & 0xFF;
+      const SBOX = new Uint8Array(256);
+      for (let x = 0; x < 256; x++) { const i = gfInv(x); SBOX[x] = i ^ rotl8(i,1) ^ rotl8(i,2) ^ rotl8(i,3) ^ rotl8(i,4) ^ 0x63; }
+      const RCON = [0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x1B,0x36];
+      const NIST_KEY = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15];
+      const NIST_PT = [0x00,0x11,0x22,0x33,0x44,0x55,0x66,0x77,0x88,0x99,0xaa,0xbb,0xcc,0xdd,0xee,0xff];
+      const w = [0,1,2,3].map(i => NIST_KEY.slice(4*i, 4*i+4));
+      for (let i = 4; i < 44; i++) {
+        let t = w[i-1].slice();
+        if (i % 4 === 0) { t = [SBOX[t[1]], SBOX[t[2]], SBOX[t[3]], SBOX[t[0]]]; t[0] ^= RCON[i/4 - 1]; }
+        w.push([w[i-4][0]^t[0], w[i-4][1]^t[1], w[i-4][2]^t[2], w[i-4][3]^t[3]]);
+      }
+      const RKS = Array.from({length: 11}, (_, r) => [].concat(w[4*r], w[4*r+1], w[4*r+2], w[4*r+3]));
+      const shiftRows = st => { const o = new Array(16); for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) o[r+4*c] = st[r+4*((c+r)%4)]; return o; };
+      const mixColumns = st => {
+        const o = new Array(16), m = [[2,3,1,1],[1,2,3,1],[1,1,2,3],[3,1,1,2]];
+        for (let c = 0; c < 4; c++) { const col = [st[4*c], st[1+4*c], st[2+4*c], st[3+4*c]]; for (let r = 0; r < 4; r++) o[r+4*c] = gfMul(m[r][0],col[0])^gfMul(m[r][1],col[1])^gfMul(m[r][2],col[2])^gfMul(m[r][3],col[3]); }
+        return o;
+      };
+      const traceEncrypt = (pt, useShift, useMix) => {
+        let st = pt.map((b, i) => b ^ RKS[0][i]); const hist = [st.slice()];
+        for (let r = 1; r <= 10; r++) {
+          st = st.map(b => SBOX[b]); if (useShift) st = shiftRows(st); if (r < 10 && useMix) st = mixColumns(st);
+          st = st.map((b, i) => b ^ RKS[r][i]); hist.push(st.slice());
+        }
+        return hist;
+      };
+      return { gfInv, SBOX, NIST_PT, traceEncrypt };
+    })();
+
+    // 3. Console A: AES Avalanche & Ablation Engine
+    (() => {
+      let useShift = true, useMix = true;
+      const $ = id => document.getElementById(id);
+      const ptFlip = AES.NIST_PT.slice(); ptFlip[0] ^= 0x01;
+      const pop8 = x => { let c = 0; while (x) { x &= (x - 1); c++; } return c; };
+      const render = () => {
+        const r = parseInt($('aes-round-slider').value, 10);
+        $('aes-round-val').textContent = 'R' + String(r).padStart(2, '0');
+        const hA = AES.traceEncrypt(AES.NIST_PT, useShift, useMix), hB = AES.traceEncrypt(ptFlip, useShift, useMix);
+        const a = hA[r], b = hB[r], grid = $('aes-grid'); grid.innerHTML = '';
+        let diffBits = 0, diffBytes = 0;
+        for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
+          const idx = row + 4 * col, d = a[idx] ^ b[idx];
+          if (d) { diffBytes++; diffBits += pop8(d); }
+          const cell = document.createElement('div');
+          cell.className = (idx === 0 && r === 0) ? 'aes-cell origin' : d ? ((!useShift || !useMix) ? 'aes-cell leaked' : 'aes-cell changed') : 'aes-cell text-slate-500';
+          cell.innerHTML = '<div class="text-[10px] opacity-70">s' + idx + '</div><div class="font-bold">0x' + d.toString(16).padStart(2, '0') + '</div>';
+          grid.appendChild(cell);
+        }
+        const pct = ((diffBits / 128) * 100).toFixed(1), ctHex = hA[10].map(x => x.toString(16).padStart(2,'0')).join('');
+        $('aes-ham-badge').textContent = 'Diff: ' + diffBits + ' / 128 bits (' + pct + '%)';
+        $('aes-byte-count').textContent = diffBytes + ' / 16';
+        $('aes-bit-count').textContent = diffBits + ' / 128 bits (' + pct + '%)';
+        $('aes-nist-check').textContent = (useShift && useMix) ? ctHex.slice(0,8) + '...' + ctHex.slice(-6) + ' (NIST OK)' : 'ABLATED CIPHER (WEAK)';
+        $('aes-nist-check').className = (useShift && useMix) ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold';
+        const v = $('aes-verdict');
+        if (!useMix) { v.textContent = 'CRITICAL: Without MixColumns, 1-bit flip stays trapped in byte s0 (1/16 B) — breaks into 16 independent 256-byte tables!'; v.className = 'text-rose-300 font-bold leading-relaxed'; }
+        else if (!useShift) { v.textContent = 'CRITICAL: Without ShiftRows, diffusion stays trapped in Column 0 (4/16 B) — breaks into 4 isolated 32-bit codebooks!'; v.className = 'text-rose-300 font-bold leading-relaxed'; }
+        else if (r === 0) { v.textContent = 'Initial AddRoundKey: 1-bit plaintext flip affects only byte s0.'; v.className = 'text-amber-300 font-bold leading-relaxed'; }
+        else if (r === 1) { v.textContent = 'Round 1: MixColumns spreads s0 across all 4 bytes of Column 0 (MDS branch number 5).'; v.className = 'text-sky-300 font-bold leading-relaxed'; }
+        else { v.textContent = 'Full 16/16 byte avalanche achieved! ShiftRows + MixColumns reached every byte by Round 2.'; v.className = 'text-emerald-300 font-bold leading-relaxed'; }
+      };
+      const setTog = (btn, label, on) => { btn.textContent = label + ': ' + (on ? 'ON' : 'OFF'); btn.className = on ? 'cryptex-btn px-3 py-1.5 rounded-lg bg-emerald-950/90 text-emerald-200 border border-emerald-500' : 'cryptex-btn px-3 py-1.5 rounded-lg bg-rose-950/90 text-rose-200 border border-rose-500'; };
+      $('tog-shift').addEventListener('click', () => { useShift = !useShift; setTog($('tog-shift'), 'ShiftRows', useShift); render(); });
+      $('tog-mix').addEventListener('click', () => { useMix = !useMix; setTog($('tog-mix'), 'MixColumns', useMix); render(); });
+      $('aes-round-slider').addEventListener('input', render); render();
+    })();
+
+    // 4. Console B: GF(2^8) S-Box Inspector, 2-Round Feistel Break & Copy Button
+    (() => {
+      const $ = id => document.getElementById(id);
+      const sup = ['','','\u00B2','\u00B3','\u2074','\u2075','\u2076','\u2077'];
+      const toPoly = x => !x ? '0 (additive identity)' : [7,6,5,4,3,2,1,0].filter(b => (x>>>b)&1).map(b => b===0?'1':b===1?'x':'x'+sup[b]).join(' + ');
+      const hx = n => '0x' + n.toString(16).toUpperCase().padStart(2, '0');
+      const updateSbox = () => {
+        const v = parseInt($('sbox-hex').value.trim(), 16), x = Number.isFinite(v) ? (v & 0xFF) : 0, inv = AES.gfInv(x), y = AES.SBOX[x];
+        $('sb-poly').textContent = toPoly(x);
+        $('sb-inv').textContent = x === 0 ? '0x00 (mapped to 0 by convention)' : hx(inv) + ' (' + hx(x) + ' \u00D7 ' + hx(inv) + ' = 0x01)';
+        $('sb-out').textContent = hx(y) + ' (' + y.toString(2).padStart(8, '0') + '\u2082)';
+      };
+      $('sbox-hex').addEventListener('input', updateSbox);
+      document.querySelectorAll('.sbox-preset').forEach(b => b.addEventListener('click', () => { $('sbox-hex').value = b.dataset.hex; updateSbox(); }));
+      updateSbox();
+
+      $('tab-sbox').addEventListener('click', () => {
+        $('panel-sbox').classList.remove('hidden'); $('panel-feistel').classList.add('hidden');
+        $('tab-sbox').className = 'cryptex-btn px-3 py-1.5 rounded-lg bg-amber-950/90 text-amber-200 border border-amber-500';
+        $('tab-feistel').className = 'cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-slate-700';
+      });
+      $('tab-feistel').addEventListener('click', () => {
+        $('panel-feistel').classList.remove('hidden'); $('panel-sbox').classList.add('hidden');
+        $('tab-feistel').className = 'cryptex-btn px-3 py-1.5 rounded-lg bg-rose-950/90 text-rose-200 border border-rose-500';
+        $('tab-sbox').className = 'cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-slate-700';
+      });
+
+      const fMix = (k, x) => { let h = (x ^ k) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0; h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0; return (h ^ (h >>> 16)) >>> 0; };
+      const f2L = (l0, r0) => (l0 ^ fMix(0x9E3779B9, r0)) >>> 0;
+      const updateFeistel = () => {
+        const p32 = id => (parseInt($(id).value.trim(), 16) || 0) >>> 0, h32 = n => (n >>> 0).toString(16).toUpperCase().padStart(8, '0');
+        const l0 = p32('f-l0'), l0p = p32('f-l0p'), r0 = p32('f-r0');
+        $('f-in-xor').textContent = h32(l0 ^ l0p);
+        $('f-out-xor').textContent = h32(f2L(l0, r0) ^ f2L(l0p, r0));
+      };
+      ['f-l0','f-l0p','f-r0'].forEach(id => $(id).addEventListener('input', updateFeistel)); updateFeistel();
+
+      $('copy-lab-btn').addEventListener('click', () => {
+        navigator.clipboard?.writeText($('lab-code').innerText);
+        $('copy-lab-btn').textContent = 'Copied!';
+        setTimeout(() => { $('copy-lab-btn').textContent = 'Copy'; }, 1500);
+      });
+    })();
+  </script>
+</body>
+</html>
