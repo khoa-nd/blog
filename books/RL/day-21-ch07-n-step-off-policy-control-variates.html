@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 21 — n-Step Off-Policy Learning &amp; Control Variates</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 125%; }
+    .visual-stage { background: #ffffff; color: #111827; border: 1px solid var(--border); border-radius: 16px; }
+    .comparison-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; color: #111827; background: #ffffff; }
+    .comparison-table th, .comparison-table td { border: 1.5px solid #1f2937; padding: 10px 12px; text-align: left; vertical-align: top; }
+    .comparison-table th { text-align: center; font-weight: 700; background: #f8fafc; }
+    .comparison-table th span { display: block; font-weight: 400; font-style: italic; color: #475569; font-size: 0.78rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: var(--muted-foreground); font-size: 0.85rem; text-decoration: none; transition: color 0.15s, border-color 0.15s; }
+    .toc-link:hover, .toc-link.active { color: var(--primary); border-left-color: var(--primary); font-weight: 600; }
+    input[type="range"] { accent-color: #2563eb; }
+    button { cursor: pointer; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #ffffff;
+    --content: #f8fafc;
+    --card: #ffffff;
+    --sidebar: #f8fafc;
+    --border: #e2e8f0;
+    --card-border: #e2e8f0;
+    --foreground: #0f172a;
+    --muted-foreground: #475569;
+    --placeholder: #94a3b8;
+    --code-foreground: #0f172a;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --secondary: #eff6ff;
+    --secondary-foreground: #1d4ed8;
+    --accent: #dbeafe;
+    --link: #2563eb;
+    --success: #16a34a;
+    --warning: #d97706;
+    --error: #dc2626;
+    --chart-1: #2563eb;
+    --chart-2: #0d9488;
+    --chart-3: #d97706;
+    --chart-4: #16a34a;
+    --chart-5: #7c3aed;
+    --chart-6: #dc2626;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .pub-nav-bar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #475569;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../RL.html">&larr; RL Visual Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/RL/labs/day-21-ch07-n-step-off-policy-control-variates.py" target="_blank" rel="noopener">Python Lab (GitHub)</a></div><div class="pub-nav-pills"><a href="day-20-ch07-n-step-td-and-sarsa.html">&larr; Day 20</a> &middot; <span style="font-weight:600;color:#0f172a;">Day 21 / 49 &middot; &sect;7.3–7.4</span></div></div></nav>
+
+
+  <!-- TOP DOCS HEADER -->
+  <header class="sticky top-0 z-20 bg-[var(--card)] border-b border-[var(--border)] px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold text-white" style="background: #2563eb">&#10022;</span>
+        <span class="font-semibold text-sm tracking-tight">RL Visual Guide &middot; Day 21</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium">Ch. 7 &middot; &sect;7.3&ndash;7.4</span>
+        <span class="hidden sm:inline text-[var(--muted-foreground)]">Sutton &amp; Barto (pp. 148&ndash;152)</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING LAYOUT -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- HERO -->
+      <section id="overview" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Visual Guides &rsaquo; Reinforcement Learning &rsaquo; Chapter 7: n-step Bootstrapping</div>
+        <h1 class="text-3xl md:text-4xl font-bold tracking-tight leading-tight">
+          n-Step Off-Policy Learning &amp; Control Variates
+        </h1>
+        <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+          Learning a greedy target policy <code class="font-mono text-xs text-[var(--foreground)]">&pi;</code> while exploring with a separate behavior policy <code class="font-mono text-xs text-[var(--foreground)]">b</code> requires reweighting trajectories by their relative probability.
+          In n-step bootstrapping, you only multiply importance-sampling ratios over the <code class="font-mono text-xs text-[var(--foreground)]">n</code>-step window&mdash;and by adding a zero-mean <strong class="text-[var(--foreground)]">control variate</strong> at each decision step, you salvage partial prefixes whenever an exploratory action breaks the chain.
+        </p>
+
+        <!-- Note Admonition -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm leading-relaxed flex gap-3">
+          <div class="shrink-0 w-1 rounded-full" style="background: #3b82f6"></div>
+          <div>
+            <div class="font-semibold text-xs uppercase tracking-wider mb-1" style="color: #2563eb">Core Intuition (&sect;7.3&ndash;7.4)</div>
+            <p class="text-[var(--muted-foreground)] m-0">
+              <strong class="text-[var(--foreground)]">Short windows beat episode-long products, and control variates beat naive zeroing:</strong>
+              Whole-window weighting (<code class="font-mono text-xs text-[var(--foreground)]">&rho;_{t:t+n-1}</code>) throws away an entire <code class="font-mono text-xs text-[var(--foreground)]">n</code>-step sample if even one late action is off-policy (<code class="font-mono text-xs text-[var(--foreground)]">&pi;(A_k|S_k)=0</code>).
+              Per-decision control variates plug in the current value estimate <code class="font-mono text-xs text-[var(--foreground)]">(1 &minus; &rho;_t)V_{h-1}(S_t)</code> wherever a cutoff occurs, preserving unbiasedness while keeping every valid step before the deviation.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: OFF-POLICY n-STEP WINDOWS & INDEX SHIFTS       -->
+      <!-- ========================================================= -->
+      <section id="off-policy-windows" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">1. n-Step Importance Sampling &amp; the Index-Shift Rule</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Suppose an agent acts under behavior policy <code class="font-mono text-xs">b</code> (requiring coverage <code class="font-mono text-xs">b(a|s) &gt; 0</code> whenever <code class="font-mono text-xs">&pi;(a|s) &gt; 0</code>) to learn about target policy <code class="font-mono text-xs">&pi;</code>.
+          Because an n-step return depends only on the <code class="font-mono text-xs">n</code> transitions in its window, we weight the TD error by the truncated <strong class="text-[var(--foreground)]">importance-sampling ratio</strong> (Eq. 7.9&ndash;7.11):
+        </p>
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-3 font-mono text-xs md:text-sm overflow-x-auto text-[var(--foreground)] space-y-1.5">
+          <div>&rho;_{t:h} = &prod;_{k=t}^{min(h, T&minus;1)} &pi;(A_k | S_k) / b(A_k | S_k) &nbsp; <span class="text-[var(--muted-foreground)]">(Eq. 7.10)</span></div>
+          <div>V_{t+n}(S_t) = V_{t+n&minus;1}(S_t) + &alpha; &middot; <span style="color:#2563eb;font-weight:700">&rho;_{t:t+n&minus;1}</span> [ G_{t:t+n} &minus; V_{t+n&minus;1}(S_t) ] &nbsp; <span class="text-[var(--muted-foreground)]">(n-Step TD, Eq. 7.9)</span></div>
+          <div>Q_{t+n}(S_t,A_t) = Q_{t+n&minus;1}(S_t,A_t) + &alpha; &middot; <span style="color:#15803d;font-weight:700">&rho;_{t+1:t+n}</span> [ G_{t:t+n} &minus; Q_{t+n&minus;1}(S_t,A_t) ] &nbsp; <span class="text-[var(--muted-foreground)]">(n-Step Sarsa, Eq. 7.11)</span></div>
+        </div>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Notice the subtle <strong class="text-[var(--foreground)]">index shift</strong> between the three algorithms!
+          When updating <code class="font-mono text-xs">Q(S_t, A_t)</code>, action <code class="font-mono text-xs">A_t</code> has <em>already</em> been chosen, so we do not weight by <code class="font-mono text-xs">&rho;_t</code>&mdash;we learn fully from its aftermath and start ratios at <code class="font-mono text-xs">t+1</code>.
+          In <strong class="text-[var(--foreground)]">n-step Expected Sarsa</strong>, the final state <code class="font-mono text-xs">S_{t+n}</code> averages over <em>all</em> actions via <code class="font-mono text-xs">V&#772;(S_{t+n}) = &sum;_a &pi;(a|S_{t+n})Q(S_{t+n},a)</code>, dropping the last factor too: <code class="font-mono text-xs">&rho;_{t+1:t+n&minus;1}</code>!
+        </p>
+
+        <!-- PROJECTED-COMPONENT DIAGRAM 1: OFF-POLICY LOOP -> RATIO WINDOW ALIGNMENT -->
+        <div class="visual-stage p-5 overflow-x-auto">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+            Off-Policy n-Step Loop &rarr; Projected Zoom Into Importance-Sampling Window Alignment (n = 3)
+          </div>
+          <svg viewBox="0 0 740 435" class="w-full min-w-[630px] h-auto" role="img" aria-label="Compact off-policy n-step loop projecting outward into the exact importance sampling ratio index spans for n-step TD, n-step Sarsa, and n-step Expected Sarsa">
+            <defs>
+              <marker id="arr-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+              </marker>
+            </defs>
+
+            <!-- COMPACT TOP ARCHITECTURE -->
+            <rect x="20" y="12" width="700" height="84" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+            <text x="34" y="30" font-size="11.5" font-weight="700" fill="#475569">COMPACT OFF-POLICY n-STEP ARCHITECTURE</text>
+
+            <rect x="34" y="42" width="136" height="42" rx="8" fill="#dbeafe" stroke="#111827" stroke-width="1.6" />
+            <text x="102" y="60" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Behavior b(&middot;|s)</text>
+            <text x="102" y="75" text-anchor="middle" font-size="11" fill="#374151">explores actions A_k</text>
+
+            <line x1="170" y1="63" x2="202" y2="63" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <rect x="206" y="42" width="128" height="42" rx="8" fill="#e8d9be" stroke="#111827" stroke-width="1.6" />
+            <text x="270" y="60" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Ring Buffer</text>
+            <text x="270" y="75" text-anchor="middle" font-size="11" fill="#374151">stores mod (n+1)</text>
+
+            <line x1="334" y1="63" x2="366" y2="63" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <!-- FOCAL HIGHLIGHTED COMPONENT -->
+            <rect x="370" y="38" width="174" height="50" rx="9" fill="#fef3b0" stroke="#2563eb" stroke-width="2.4" stroke-dasharray="5,3" />
+            <text x="457" y="59" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">IS Ratio Window &rho;</text>
+            <text x="457" y="76" text-anchor="middle" font-size="11" font-style="italic" fill="#1d4ed8">which actions enter &prod;?</text>
+
+            <line x1="544" y1="63" x2="576" y2="63" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <rect x="580" y="42" width="126" height="42" rx="8" fill="#c5f0b4" stroke="#111827" stroke-width="1.6" />
+            <text x="643" y="60" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Target &pi; / V, Q</text>
+            <text x="643" y="75" text-anchor="middle" font-size="11" fill="#374151">greedy or fixed &pi;</text>
+
+            <!-- DIVERGING PROJECTION CONE & RAYS -->
+            <polygon points="370,88 544,88 720,136 20,136" fill="#dbeafe" opacity="0.42" />
+            <line x1="370" y1="88" x2="20" y2="136" stroke="#64748b" stroke-width="1.4" stroke-dasharray="5,4" />
+            <line x1="544" y1="88" x2="720" y2="136" stroke="#64748b" stroke-width="1.4" stroke-dasharray="5,4" />
+
+            <!-- ZOOMED-IN PANEL -->
+            <rect x="20" y="136" width="700" height="288" rx="14" fill="#ffffff" stroke="#111827" stroke-width="1.8" />
+            <text x="36" y="159" font-size="12.5" font-weight="700" fill="#111827">ZOOMED COMPONENT: Which Action Ratios Multiply Into &rho; for n = 3?</text>
+
+            <!-- TIMELINE HEADER PILLS -->
+            <rect x="210" y="172" width="60" height="24" rx="6" fill="#111827" />
+            <text x="240" y="188" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">A_t</text>
+
+            <rect x="305" y="172" width="68" height="24" rx="6" fill="#111827" />
+            <text x="339" y="188" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">A_{t+1}</text>
+
+            <rect x="408" y="172" width="68" height="24" rx="6" fill="#111827" />
+            <text x="442" y="188" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">A_{t+2}</text>
+
+            <rect x="511" y="172" width="68" height="24" rx="6" fill="#111827" />
+            <text x="545" y="188" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">A_{t+3}</text>
+
+            <!-- ROW 1: n-STEP TD -->
+            <text x="36" y="232" font-size="12.5" font-weight="700" fill="#1d4ed8">n-Step TD</text>
+            <text x="36" y="248" font-size="11" fill="#475569">Updates V(S_t) &middot; &rho;_{t:t+2}</text>
+
+            <rect x="204" y="212" width="278" height="44" rx="9" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8" />
+            <rect x="214" y="220" width="52" height="28" rx="6" fill="#fef3b0" stroke="#111827" stroke-width="1.4" />
+            <text x="240" y="238" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">&rho;_t</text>
+            <text x="285" y="238" text-anchor="middle" font-size="14" font-weight="700" fill="#1d4ed8">&times;</text>
+            <rect x="308" y="220" width="62" height="28" rx="6" fill="#fef3b0" stroke="#111827" stroke-width="1.4" />
+            <text x="339" y="238" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">&rho;_{t+1}</text>
+            <text x="389" y="238" text-anchor="middle" font-size="14" font-weight="700" fill="#1d4ed8">&times;</text>
+            <rect x="411" y="220" width="62" height="28" rx="6" fill="#fef3b0" stroke="#111827" stroke-width="1.4" />
+            <text x="442" y="238" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">&rho;_{t+2}</text>
+
+            <rect x="512" y="220" width="66" height="28" rx="6" fill="#e8d9be" stroke="#9ca3af" stroke-width="1.2" stroke-dasharray="3,2" />
+            <text x="545" y="238" text-anchor="middle" font-size="11" fill="#6b7280">V(S_{t+3})</text>
+
+            <!-- Callout row 1 -->
+            <circle cx="585" cy="234" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.5" />
+            <line x1="589" y1="234" x2="610" y2="234" stroke="#111827" stroke-width="1.3" stroke-dasharray="3,3" />
+            <text x="615" y="231" font-size="11.5" font-weight="700" fill="#111827">3 ratios</text>
+            <text x="615" y="246" font-size="11" font-style="italic" fill="#475569">includes A_t</text>
+
+            <!-- ROW 2: n-STEP SARSA -->
+            <text x="36" y="302" font-size="12.5" font-weight="700" fill="#15803d">n-Step Sarsa</text>
+            <text x="36" y="318" font-size="11" fill="#475569">Updates Q(S_t,A_t) &middot; &rho;_{t+1:t+3}</text>
+
+            <rect x="212" y="290" width="56" height="28" rx="6" fill="#e8d9be" stroke="#9ca3af" stroke-width="1.2" stroke-dasharray="3,2" />
+            <text x="240" y="308" text-anchor="middle" font-size="11" fill="#6b7280">given!</text>
+
+            <rect x="298" y="282" width="286" height="44" rx="9" fill="#c5f0b4" stroke="#15803d" stroke-width="1.8" />
+            <rect x="308" y="290" width="62" height="28" rx="6" fill="#fef3b0" stroke="#111827" stroke-width="1.4" />
+            <text x="339" y="308" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">&rho;_{t+1}</text>
+            <text x="389" y="308" text-anchor="middle" font-size="14" font-weight="700" fill="#15803d">&times;</text>
+            <rect x="411" y="290" width="62" height="28" rx="6" fill="#fef3b0" stroke="#111827" stroke-width="1.4" />
+            <text x="442" y="308" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">&rho;_{t+2}</text>
+            <text x="492" y="308" text-anchor="middle" font-size="14" font-weight="700" fill="#15803d">&times;</text>
+            <rect x="514" y="290" width="62" height="28" rx="6" fill="#fef3b0" stroke="#111827" stroke-width="1.4" />
+            <text x="545" y="308" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">&rho;_{t+3}</text>
+
+            <!-- Callout row 2 -->
+            <circle cx="585" cy="304" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.5" />
+            <line x1="589" y1="304" x2="610" y2="304" stroke="#111827" stroke-width="1.3" stroke-dasharray="3,3" />
+            <text x="615" y="301" font-size="11.5" font-weight="700" fill="#111827">3 ratios (+1)</text>
+            <text x="615" y="316" font-size="11" font-style="italic" fill="#15803d">skips A_t</text>
+
+            <!-- ROW 3: n-STEP EXPECTED SARSA -->
+            <text x="36" y="372" font-size="12.5" font-weight="700" fill="#7e22ce">Expected Sarsa</text>
+            <text x="36" y="388" font-size="11" fill="#475569">Updates Q(S_t,A_t) &middot; &rho;_{t+1:t+2}</text>
+
+            <rect x="212" y="360" width="56" height="28" rx="6" fill="#e8d9be" stroke="#9ca3af" stroke-width="1.2" stroke-dasharray="3,2" />
+            <text x="240" y="378" text-anchor="middle" font-size="11" fill="#6b7280">given!</text>
+
+            <rect x="298" y="352" width="184" height="44" rx="9" fill="#e9c5f5" stroke="#7e22ce" stroke-width="1.8" />
+            <rect x="308" y="360" width="62" height="28" rx="6" fill="#fef3b0" stroke="#111827" stroke-width="1.4" />
+            <text x="339" y="378" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">&rho;_{t+1}</text>
+            <text x="389" y="378" text-anchor="middle" font-size="14" font-weight="700" fill="#7e22ce">&times;</text>
+            <rect x="411" y="360" width="62" height="28" rx="6" fill="#fef3b0" stroke="#111827" stroke-width="1.4" />
+            <text x="442" y="378" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">&rho;_{t+2}</text>
+
+            <rect x="502" y="358" width="82" height="32" rx="7" fill="#c5f0b4" stroke="#111827" stroke-width="1.5" />
+            <text x="543" y="378" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">&sum; &pi; Q = V&#772;</text>
+
+            <!-- Callout row 3 -->
+            <circle cx="585" cy="374" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.5" />
+            <line x1="589" y1="374" x2="610" y2="374" stroke="#111827" stroke-width="1.3" stroke-dasharray="3,3" />
+            <text x="615" y="370" font-size="11.5" font-weight="700" fill="#7e22ce">n&minus;1 ratios!</text>
+            <text x="615" y="385" font-size="11" font-style="italic" fill="#475569">0 ratios if n=1</text>
+          </svg>
+        </div>
+
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Notice why 1-step Expected Sarsa (and Q-learning) from Chapter 6 needed no importance sampling at all: when <code class="font-mono text-xs">n = 1</code>, the range <code class="font-mono text-xs">&rho;_{t+1:t+n&minus;1}</code> is empty (<code class="font-mono text-xs">1</code>). For <code class="font-mono text-xs">n &ge; 2</code>, however, intermediate actions <code class="font-mono text-xs">A_{t+1}, &hellip;, A_{t+n&minus;1}</code> still come from <code class="font-mono text-xs">b</code> and must be corrected.
+        </p>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: INTERACTIVE WIDGET 1 — RATIO & CUTOFF EXPLORER -->
+      <!-- ========================================================= -->
+      <section id="cutoff-explorer" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">2. Interactive: The Off-Policy Cutoff &amp; Prefix Salvage Explorer</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Click any action pill (<code class="font-mono text-xs">A_0 &hellip; A_3</code>) below to toggle whether behavior policy <code class="font-mono text-xs">b</code> picked a <strong class="text-[var(--foreground)]">greedy match</strong> (<code class="font-mono text-xs">&pi;=1.0, b=0.8 &rArr; &rho;=1.25</code>) or an <strong class="text-[var(--foreground)]">exploratory move</strong> (<code class="font-mono text-xs">&pi;=0.0, b=0.2 &rArr; &rho;=0</code>).
+          Watch how a single late exploratory action wipes out whole-window IS (Eq. 7.9) while <strong class="text-[var(--foreground)]">Per-Decision Control Variates</strong> (Eq. 7.13) still salvage every step before the break!
+        </p>
+
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-semibold text-slate-600">Algorithm:</span>
+              <button id="exp-alg-td" class="px-2.5 py-1 rounded-lg font-semibold bg-blue-600 text-white">n-Step TD</button>
+              <button id="exp-alg-sarsa" class="px-2.5 py-1 rounded-lg font-semibold bg-slate-100 text-slate-800 border border-slate-300">n-Step Sarsa</button>
+              <button id="exp-alg-esarsa" class="px-2.5 py-1 rounded-lg font-semibold bg-slate-100 text-slate-800 border border-slate-300">Expected Sarsa</button>
+            </div>
+            <label class="flex items-center gap-2 font-semibold text-slate-700">
+              Horizon n = <span id="exp-n-val" class="font-mono text-blue-700">3</span>
+              <input id="exp-n" type="range" min="1" max="3" value="3" class="w-24" />
+            </label>
+          </div>
+
+          <!-- Action toggles -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs" id="exp-toggles"></div>
+
+          <!-- SVG visualization -->
+          <div class="overflow-x-auto">
+            <svg id="exp-svg" viewBox="0 0 700 225" class="w-full min-w-[580px] h-auto" role="img" aria-label="Interactive comparison of simple whole-window importance sampling versus per-decision control variate return"></svg>
+          </div>
+
+          <!-- Numeric readout -->
+          <div id="exp-readout" class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs font-mono text-slate-800 leading-relaxed"></div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: PER-DECISION CONTROL VARIATES (§7.4)           -->
+      <!-- ========================================================= -->
+      <section id="control-variates" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">3. Per-Decision Returns with Control Variates (&sect;7.4)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Every n-step return ending at horizon <code class="font-mono text-xs">h = t + n</code> obeys the simple backward recursion <code class="font-mono text-xs">G_{t:h} = R_{t+1} + &gamma; G_{t+1:h}</code> with base case <code class="font-mono text-xs">G_{h:h} = V_{h&minus;1}(S_h)</code> (Eq. 7.12).
+          If we naively multiplied the right-hand side by <code class="font-mono text-xs">&rho;_t</code>, then whenever <code class="font-mono text-xs">&rho;_t = 0</code> the target would collapse to <code class="font-mono text-xs">0</code>&mdash;actively shrinking <code class="font-mono text-xs">V(S_t)</code> toward zero and exploding variance!
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Sutton &amp; Barto fix this by adding a <strong class="text-[var(--foreground)]">control variate</strong> <code class="font-mono text-xs">(1 &minus; &rho;_t) V_{h&minus;1}(S_t)</code> at every decision step (Eq. 7.13):
+        </p>
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-3 font-mono text-xs md:text-sm overflow-x-auto text-[var(--foreground)] space-y-1.5">
+          <div>G_{t:h} = &rho;_t (R_{t+1} + &gamma; G_{t+1:h}) + <span style="color:#15803d;font-weight:700">(1 &minus; &rho;_t) V_{h&minus;1}(S_t)</span>, &nbsp; t &lt; h &lt; T &nbsp; <span class="text-[var(--muted-foreground)]">(Eq. 7.13, State Values)</span></div>
+          <div>G_{t:h} = R_{t+1} + &gamma; [ &rho;_{t+1}(G_{t+1:h} &minus; Q_{h&minus;1}(S_{t+1},A_{t+1})) + <span style="color:#7e22ce;font-weight:700">V&#772;_{h&minus;1}(S_{t+1})</span> ] &nbsp; <span class="text-[var(--muted-foreground)]">(Eq. 7.14, Action Values)</span></div>
+        </div>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Why does this never bias the target (Exercise 7.6)? Because <code class="font-mono text-xs">E_b[&rho;_t | S_t] = &sum;_a b(a|S_t)[&pi;(a|S_t)/b(a|S_t)] = 1</code>, and <code class="font-mono text-xs">V_{h&minus;1}(S_t)</code> is independent of <code class="font-mono text-xs">A_t</code>, so <code class="font-mono text-xs">E_b[(1 &minus; &rho;_t) V_{h&minus;1}(S_t)] = 0</code>!
+          You then plug <code class="font-mono text-xs">G_{t:h}</code> straight into the ordinary TD update <code class="font-mono text-xs">V_h(S_t) = V_{h&minus;1}(S_t) + &alpha;[G_{t:h} &minus; V_{h&minus;1}(S_t)]</code> with <em>no outer &rho;</em>.
+        </p>
+
+        <!-- PROJECTED-COMPONENT DIAGRAM 2: RECURSIVE CHAIN -> CONTROL VARIATE GATE -->
+        <div class="visual-stage p-5 overflow-x-auto">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+            Backward Recursion G_{t:h} &rarr; Projected Zoom Into One Control-Variate Gate (Eq. 7.13)
+          </div>
+          <svg viewBox="0 0 740 390" class="w-full min-w-[630px] h-auto" role="img" aria-label="Backward recursion chain for per-decision n-step return projecting outward into the control variate gate showing behavior when rho is 0, 1, or greater than 1">
+            <defs>
+              <marker id="arr-k2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+              </marker>
+            </defs>
+
+            <!-- TOP COMPACT RECURSION CHAIN -->
+            <rect x="20" y="12" width="700" height="82" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+            <text x="34" y="30" font-size="11.5" font-weight="700" fill="#475569">BACKWARD UNROLLING FROM HORIZON h = t + n TO t</text>
+
+            <rect x="44" y="42" width="116" height="40" rx="8" fill="#c5f0b4" stroke="#111827" stroke-width="1.6" />
+            <text x="102" y="66" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">Target G_{t:h}</text>
+
+            <line x1="218" y1="62" x2="164" y2="62" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k2)" />
+
+            <!-- FOCAL HIGHLIGHTED GATE -->
+            <rect x="220" y="37" width="174" height="50" rx="9" fill="#fef3b0" stroke="#2563eb" stroke-width="2.4" stroke-dasharray="5,3" />
+            <text x="307" y="58" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">Decision Gate k</text>
+            <text x="307" y="75" text-anchor="middle" font-size="11" font-style="italic" fill="#1d4ed8">&rho;_k &middot; sample + (1&minus;&rho;_k) &middot; V</text>
+
+            <line x1="448" y1="62" x2="398" y2="62" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k2)" />
+
+            <rect x="450" y="42" width="104" height="40" rx="8" fill="#dbeafe" stroke="#111827" stroke-width="1.6" />
+            <text x="502" y="66" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">G_{k+1:h}</text>
+
+            <line x1="596" y1="62" x2="558" y2="62" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k2)" />
+
+            <rect x="598" y="42" width="106" height="40" rx="8" fill="#e9c5f5" stroke="#111827" stroke-width="1.6" />
+            <text x="651" y="59" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">Base G_{h:h}</text>
+            <text x="651" y="74" text-anchor="middle" font-size="11" fill="#475569">= V_{h&minus;1}(S_h)</text>
+
+            <!-- DIVERGING PROJECTION CONE -->
+            <polygon points="220,87 394,87 720,132 20,132" fill="#dbeafe" opacity="0.42" />
+            <line x1="220" y1="87" x2="20" y2="132" stroke="#64748b" stroke-width="1.4" stroke-dasharray="5,4" />
+            <line x1="394" y1="87" x2="720" y2="132" stroke="#64748b" stroke-width="1.4" stroke-dasharray="5,4" />
+
+            <!-- ZOOMED CONTROL VARIATE GATE -->
+            <rect x="20" y="132" width="700" height="246" rx="14" fill="#ffffff" stroke="#111827" stroke-width="1.8" />
+            <text x="36" y="155" font-size="12.5" font-weight="700" fill="#111827">ZOOMED GATE: G_{k:h} = &rho;_k (R_{k+1} + &gamma; G_{k+1:h}) + (1 &minus; &rho;_k) V_{h&minus;1}(S_k)</text>
+
+            <!-- Left: Three regime cards -->
+            <!-- Card A: rho = 0 -->
+            <rect x="36" y="172" width="212" height="134" rx="10" fill="#fca5a5" fill-opacity="0.35" stroke="#111827" stroke-width="1.6" />
+            <rect x="48" y="182" width="96" height="24" rx="6" fill="#111827" />
+            <text x="96" y="198" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">&rho;_k = 0 (Off)</text>
+            <text x="48" y="224" font-size="11.5" font-weight="700" fill="#991b1b">Naive IS: G = 0 (shrinks!)</text>
+            <text x="48" y="244" font-size="11.5" font-weight="700" fill="#15803d">With CV: G_{k:h} = V_{h&minus;1}(S_k)</text>
+            <text x="48" y="264" font-size="11" fill="#374151">&bull; Zero change to S_k itself</text>
+            <text x="48" y="281" font-size="11" fill="#374151">&bull; Feeds V(S_k) back to S_{k&minus;1}</text>
+            <text x="48" y="297" font-size="11" font-style="italic" fill="#1d4ed8">(salvages earlier steps!)</text>
+
+            <!-- Card B: rho = 1 -->
+            <rect x="264" y="172" width="212" height="134" rx="10" fill="#c5f0b4" fill-opacity="0.45" stroke="#111827" stroke-width="1.6" />
+            <rect x="276" y="182" width="114" height="24" rx="6" fill="#111827" />
+            <text x="333" y="198" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">&rho;_k = 1 (Match)</text>
+            <text x="276" y="224" font-size="11.5" font-weight="700" fill="#111827">Control variate = 0</text>
+            <text x="276" y="244" font-size="11.5" font-weight="700" fill="#15803d">G_{k:h} = R_{k+1} + &gamma; G_{k+1:h}</text>
+            <text x="276" y="264" font-size="11" fill="#374151">&bull; Reduces identically to</text>
+            <text x="276" y="281" font-size="11" fill="#374151">  on-policy n-step return</text>
+            <text x="276" y="297" font-size="11" font-style="italic" fill="#374151">(strict generalization)</text>
+
+            <!-- Card C: rho > 1 -->
+            <rect x="492" y="172" width="212" height="134" rx="10" fill="#e9c5f5" fill-opacity="0.5" stroke="#111827" stroke-width="1.6" />
+            <rect x="504" y="182" width="124" height="24" rx="6" fill="#111827" />
+            <text x="566" y="198" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">&rho;_k &gt; 1 (Rare &pi;)</text>
+            <text x="504" y="224" font-size="11.5" font-weight="700" fill="#111827">Amplifies TD error:</text>
+            <text x="504" y="244" font-size="11.5" font-weight="700" fill="#7e22ce">V + &rho;_k [R + &gamma;G' &minus; V]</text>
+            <text x="504" y="264" font-size="11" fill="#374151">&bull; Over-weights rare &pi; move</text>
+            <text x="504" y="281" font-size="11" fill="#374151">&bull; Centered around V, not 0</text>
+            <text x="504" y="297" font-size="11" font-style="italic" fill="#7e22ce">(far lower variance!)</text>
+
+            <!-- Bottom Telescoping TD-Error Equivalent (Exercise 7.8) -->
+            <rect x="36" y="320" width="668" height="44" rx="9" fill="#f8fafc" stroke="#111827" stroke-width="1.4" />
+            <text x="370" y="339" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Telescoping Form (Ex. 7.8, fixed V):  G_{t:h} = V(S_t) + &sum;_{k=t}^{h&minus;1} &gamma;^{k&minus;t} (&prod;_{i=t}^{k} &rho;_i) &delta;_k</text>
+            <text x="370" y="356" text-anchor="middle" font-size="11" font-style="italic" fill="#475569">Each 1-step TD error &delta;_k is weighted only by the prefix product &rho;_{t:k}, never by future off-policy actions!</text>
+          </svg>
+        </div>
+
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Look closely at the action-value formula (Eq. 7.14) too: when the very next action is off-policy (<code class="font-mono text-xs">&rho;_{t+1} = 0</code>), the term <code class="font-mono text-xs">&rho;_{t+1}(G_{t+1:h} &minus; Q_{h&minus;1}(S_{t+1}, A_{t+1}))</code> disappears and leaves <code class="font-mono text-xs">R_{t+1} + &gamma; V&#772;_{h&minus;1}(S_{t+1})</code>&mdash;an exact <strong class="text-[var(--foreground)]">1-step Expected Sarsa</strong> backup!
+        </p>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: INTERACTIVE WIDGET 2 — EXERCISE 7.10 RACE      -->
+      <!-- ========================================================= -->
+      <section id="variance-race" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">4. Interactive Lab: Control Variates vs. Simple IS (Exercise 7.10)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Exercise 7.10 asks us to demonstrate on an off-policy prediction task that <strong class="text-[var(--foreground)]">Per-Decision Control Variates</strong> (Eq. 7.13) is more data-efficient than <strong class="text-[var(--foreground)]">Simple Whole-Window IS</strong> (Eq. 7.9).
+          Watch both estimators learn the exact same episodes of a 5-state off-policy Random Walk (<code class="font-mono text-xs">&pi;(Right)=1.0</code>, <code class="font-mono text-xs">b(Right)=p_b</code>): because whole-window products <code class="font-mono text-xs">&rho;_{t:t+n&minus;1}</code> spike when <code class="font-mono text-xs">p_b</code> is small, Simple IS oscillates or diverges at moderate <code class="font-mono text-xs">&alpha;</code> while Control Variates converges smoothly!
+        </p>
+
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 text-xs">
+            <div class="flex flex-wrap items-center gap-4">
+              <label class="flex items-center gap-1.5 font-semibold text-slate-700">
+                n = <span id="race-n-val" class="font-mono text-blue-700">4</span>
+                <input id="race-n" type="range" min="1" max="5" value="4" class="w-20" />
+              </label>
+              <label class="flex items-center gap-1.5 font-semibold text-slate-700">
+                b(Right) = <span id="race-b-val" class="font-mono text-blue-700">0.55</span>
+                <input id="race-b" type="range" min="0.40" max="0.90" step="0.05" value="0.55" class="w-24" />
+              </label>
+              <label class="flex items-center gap-1.5 font-semibold text-slate-700">
+                &alpha; = <span id="race-a-val" class="font-mono text-blue-700">0.12</span>
+                <input id="race-a" type="range" min="0.02" max="0.20" step="0.02" value="0.12" class="w-20" />
+              </label>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="race-step" class="px-3 py-1.5 rounded-lg font-semibold bg-blue-600 text-white">+10 Episodes</button>
+              <button id="race-play" class="px-3 py-1.5 rounded-lg font-semibold bg-emerald-600 text-white">Play</button>
+              <button id="race-reset" class="px-3 py-1.5 rounded-lg font-semibold bg-slate-100 text-slate-800 border border-slate-300">Reset</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <svg id="race-svg" viewBox="0 0 700 245" class="w-full min-w-[580px] h-auto" role="img" aria-label="Live RMS error curve comparing simple off-policy n-step TD against per-decision control variate TD over episodes"></svg>
+          </div>
+
+          <div id="race-status" class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs font-mono text-slate-800"></div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 5: COMPARISON TABLE & HANDS-ON PYTHON LAB         -->
+      <!-- ========================================================= -->
+      <section id="summary-lab" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">5. Off-Policy n-Step Comparison &amp; Hands-On Lab</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Even with control variates, importance sampling can still amplify variance when <code class="font-mono text-xs">&pi;</code> and <code class="font-mono text-xs">b</code> differ sharply, forcing smaller step sizes.
+          Sutton &amp; Barto note adaptive step sizes (<em>Autostep</em>), <em>invariant updates</em>, and <em>usage</em> as active remedies&mdash;and next (&sect;7.5) introduce <strong class="text-[var(--foreground)]">Tree Backup</strong>, which eliminates importance sampling altogether.
+        </p>
+
+        <div class="visual-stage p-4 overflow-x-auto">
+          <table class="comparison-table min-w-[600px]">
+            <thead>
+              <tr>
+                <th>Algorithm<span>Sutton &amp; Barto Eq.</span></th>
+                <th>IS Factors<span>Actions inside &rho;</span></th>
+                <th>When a Late Action Has &pi;=0<span>Off-policy cutoff</span></th>
+                <th>Variance Profile<span>Data efficiency</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Off-Policy n-Step TD</strong><br /><span class="text-xs text-slate-500">Eq. 7.9 (State values)</span></td>
+                <td><code class="font-mono text-xs">&rho;_{t:t+n&minus;1}</code><br /><span class="text-xs text-slate-500">n factors (starts at A_t)</span></td>
+                <td>Whole-window &rho; = 0; entire n-step sample is discarded</td>
+                <td>High variance; wastes prefixes whenever any step diverges</td>
+              </tr>
+              <tr>
+                <td><strong>Off-Policy n-Step Sarsa</strong><br /><span class="text-xs text-slate-500">Eq. 7.11 (Action values)</span></td>
+                <td><code class="font-mono text-xs">&rho;_{t+1:t+n}</code><br /><span class="text-xs text-slate-500">n factors (skips A_t)</span></td>
+                <td>Whole-window &rho; = 0; Q(S_t, A_t) gets zero update</td>
+                <td>High variance for large n; simple ring-buffer implementation</td>
+              </tr>
+              <tr>
+                <td><strong>Off-Policy Expected Sarsa</strong><br /><span class="text-xs text-slate-500">&sect;7.3 p. 150</span></td>
+                <td><code class="font-mono text-xs">&rho;_{t+1:t+n&minus;1}</code><br /><span class="text-xs text-slate-500">n&minus;1 factors (0 when n=1)</span></td>
+                <td>Drops final action variance; still zeroes if earlier step diverges</td>
+                <td>Lower variance than Sarsa; IS-free at n=1</td>
+              </tr>
+              <tr style="background:#f0fdf4">
+                <td><strong>Per-Decision Control Variates</strong><br /><span class="text-xs text-slate-500">Eq. 7.13 (V) &amp; Eq. 7.14 (Q)</span></td>
+                <td>Per-step <code class="font-mono text-xs">&rho;_k</code> inside recursion<br /><span class="text-xs text-slate-500">no outer &rho; on update</span></td>
+                <td>Cleanly falls back to <code class="font-mono text-xs">V(S_k)</code> or <code class="font-mono text-xs">V&#772;(S_{k+1})</code>; salvages all earlier steps!</td>
+                <td><strong>Best data efficiency</strong> among IS methods; zero added bias</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- HANDS-ON PYTHON LAB CARD -->
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-wider" style="color: #2563eb">Hands-On Python Lab &middot; Exercise 7.10 &amp; Off-Policy n-Step Sarsa</div>
+              <div class="text-sm font-semibold text-[var(--foreground)]">Verify Control Variate Data Efficiency + Ring-Buffer Off-Policy n-Step Sarsa</div>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <button id="copy-lab" class="px-3 py-1.5 rounded-lg font-semibold bg-blue-600 text-white">Copy Snippet</button>
+              <a href="https://github.com/khoa-nd/blog/blob/main/books/RL/labs/day-21-ch07-n-step-off-policy-control-variates.py" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg font-semibold border border-[var(--border)] text-[var(--foreground)] no-underline hover:opacity-80">Full Script on GitHub &rarr;</a>
+            </div>
+          </div>
+          <pre id="lab-code" class="rounded-xl p-4 text-xs font-mono overflow-x-auto leading-relaxed" style="background:#0f172a;color:#e2e8f0"><code># Per-decision control variate return (Eq. 7.13) vs. simple IS (Eq. 7.9)
+def control_variate_return(rewards, states, rhos, V, tau, h, T, gamma=1.0):
+    G = 0.0 if h >= T else V[states[h]]          # Base: G_{h:h} = V_{h-1}(S_h)
+    for k in range(min(h, T) - 1, tau - 1, -1):  # Unroll backward from h-1 down to tau
+        rho_k = rhos[k]
+        G = rho_k * (rewards[k + 1] + gamma * G) + (1.0 - rho_k) * V[states[k]]
+    return G
+
+# Update without outer rho: V[S_tau] += alpha * (G - V[S_tau])
+# Compare against simple whole-window IS: V[S_tau] += alpha * prod(rhos) * (G_plain - V[S_tau])</code></pre>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- WHAT'S NEXT 3-CARD GRID                                   -->
+      <!-- ========================================================= -->
+      <section id="whats-next" class="space-y-4 scroll-mt-20 pt-2">
+        <h2 class="text-xl font-bold tracking-tight">What&rsquo;s Next</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <a href="day-20-ch07-n-step-td-and-sarsa.html" class="block rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 no-underline hover:border-blue-500 transition-colors">
+            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">&larr; Previous &middot; Day 20</div>
+            <div class="font-bold text-sm text-[var(--foreground)] mb-1">n-Step TD &amp; n-Step Sarsa</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">On-policy n-step returns, error reduction property, and ring-buffer indexing.</p>
+          </a>
+          <a href="day-16-ch05-discounting-per-decision-is.html" class="block rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 no-underline hover:border-blue-500 transition-colors">
+            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">Prerequisite &middot; Day 16</div>
+            <div class="font-bold text-sm text-[var(--foreground)] mb-1">Per-Decision IS (Ch. 5)</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">Why future ratios drop out of earlier rewards in Monte Carlo off-policy estimation.</p>
+          </a>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+            <div class="text-xs font-semibold uppercase tracking-wider mb-1" style="color: #2563eb">Up Next &middot; Day 22</div>
+            <div class="font-bold text-sm text-[var(--foreground)] mb-1">Tree Backup &amp; n-Step Q(&sigma;)</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">Multi-step off-policy learning <em>without</em> importance sampling, and unifying all Ch. 7 methods via &sigma;.</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- STICKY RIGHT TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-2">
+      <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] px-3 mb-2">On This Page</div>
+      <nav id="toc-nav" aria-label="Table of contents">
+        <a href="#overview" class="toc-link active">Overview &amp; Intuition</a>
+        <a href="#off-policy-windows" class="toc-link">1. IS Windows &amp; Index Shifts</a>
+        <a href="#cutoff-explorer" class="toc-link">2. Cutoff &amp; Prefix Explorer</a>
+        <a href="#control-variates" class="toc-link">3. Per-Decision Control Variates</a>
+        <a href="#variance-race" class="toc-link">4. Exercise 7.10 Variance Race</a>
+        <a href="#summary-lab" class="toc-link">5. Comparison &amp; Python Lab</a>
+        <a href="#whats-next" class="toc-link">What&rsquo;s Next</a>
+      </nav>
+    </aside>
+
+  </div>
+
+  <script>
+    // 1. Scroll-Spy + Copy Snippet
+    const tocLinks = Array.from(document.querySelectorAll('#toc-nav a'));
+    const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(e => {
+        if (e.isIntersecting) tocLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + e.target.id));
+      });
+    }, { rootMargin: '-20% 0px -65% 0px' });
+    sections.forEach(s => io.observe(s));
+    document.getElementById('copy-lab').addEventListener('click', function () {
+      navigator.clipboard.writeText(document.getElementById('lab-code').innerText).then(() => {
+        this.textContent = 'Copied!'; setTimeout(() => { this.textContent = 'Copy Snippet'; }, 1400);
+      });
+    });
+
+    // 2. Interactive Widget 1: Off-Policy Ratio & Cutoff Explorer
+    let expAlg = 'td', expN = 3;
+    const expMatch = [true, true, false, true], EXP_REWARDS = [0.0, 0.2, 0.4, 1.0], EXP_V = [0.40, 0.55, 0.70, 0.85];
+    const expToggles = document.getElementById('exp-toggles'), expSvg = document.getElementById('exp-svg');
+    const expReadout = document.getElementById('exp-readout'), expNInput = document.getElementById('exp-n'), expNVal = document.getElementById('exp-n-val');
+    const algBtns = { td: document.getElementById('exp-alg-td'), sarsa: document.getElementById('exp-alg-sarsa'), esarsa: document.getElementById('exp-alg-esarsa') };
+
+    function setAlg(alg) {
+      expAlg = alg;
+      Object.keys(algBtns).forEach(k => {
+        algBtns[k].className = k === alg ? 'px-2.5 py-1 rounded-lg font-semibold bg-blue-600 text-white' : 'px-2.5 py-1 rounded-lg font-semibold bg-slate-100 text-slate-800 border border-slate-300';
+      });
+      renderExplorer();
+    }
+    algBtns.td.addEventListener('click', () => setAlg('td'));
+    algBtns.sarsa.addEventListener('click', () => setAlg('sarsa'));
+    algBtns.esarsa.addEventListener('click', () => setAlg('esarsa'));
+    expNInput.addEventListener('input', () => { expN = parseInt(expNInput.value, 10); expNVal.textContent = expN; renderExplorer(); });
+
+    function renderExplorer() {
+      const startIdx = expAlg === 'td' ? 0 : 1;
+      const endIdx = expAlg === 'sarsa' ? expN : expN - 1;
+      expToggles.innerHTML = '';
+      for (let k = 0; k < 4; k++) {
+        const inSpan = k >= startIdx && k <= endIdx, m = expMatch[k];
+        const btn = document.createElement('button');
+        btn.className = `px-2.5 py-2 rounded-xl border text-left transition-all ${m ? 'bg-emerald-50 border-emerald-400 text-emerald-900' : 'bg-rose-50 border-rose-400 text-rose-900'} ${inSpan ? 'ring-2 ring-blue-500' : 'opacity-60'}`;
+        btn.innerHTML = `<div class="font-bold">A_${k}: ${m ? 'Match (&pi;=1)' : 'Explore (&pi;=0)'}</div><div class="font-mono text-[11px]">&rho;_${k} = ${m ? '1.25' : '0.00'} ${inSpan ? '&middot; IN &rho;' : '&middot; outside'}</div>`;
+        btn.addEventListener('click', () => { expMatch[k] = !expMatch[k]; renderExplorer(); });
+        expToggles.appendChild(btn);
+      }
+      let rhoWhole = 1.0, usedTerms = [];
+      for (let k = startIdx; k <= endIdx; k++) { const rk = expMatch[k] ? 1.25 : 0.0; rhoWhole *= rk; usedTerms.push(`ρ_${k}=${rk.toFixed(2)}`); }
+      let gPlain = EXP_V[expN], gCV = EXP_V[expN];
+      for (let k = expN - 1; k >= 0; k--) {
+        const rk = expMatch[k] ? 1.25 : 0.0;
+        gPlain = EXP_REWARDS[k + 1] + gPlain;
+        gCV = rk * (EXP_REWARDS[k + 1] + gCV) + (1.0 - rk) * EXP_V[k];
+      }
+      const simpleDelta = rhoWhole * (gPlain - EXP_V[0]), cvDelta = gCV - EXP_V[0];
+      const xs = [70, 235, 400, 565];
+      let svg = `<text x="20" y="20" font-size="11.5" font-weight="700" fill="#475569">TRAJECTORY WINDOW (t = 0, horizon h = ${expN}, &gamma; = 1.0)</text>`;
+      if (startIdx <= endIdx) {
+        const bx1 = xs[startIdx] + 24, bx2 = xs[endIdx] + 106;
+        svg += `<rect x="${bx1}" y="34" width="${bx2 - bx1}" height="52" rx="10" fill="${rhoWhole > 0 ? '#fef3b0' : '#fca5a5'}" fill-opacity="0.45" stroke="${rhoWhole > 0 ? '#2563eb' : '#dc2626'}" stroke-width="1.8" stroke-dasharray="5,3" />`;
+      }
+      for (let i = 0; i < 4; i++) {
+        const cx = xs[i], isBoot = i === expN, inWindow = i <= expN;
+        if (i < 3) {
+          const m = expMatch[i], inSpan = i >= startIdx && i <= endIdx, mx = (cx + xs[i + 1]) / 2;
+          svg += `<line x1="${cx + 22}" y1="60" x2="${xs[i + 1] - 22}" y2="60" stroke="${i < expN ? '#111827' : '#cbd5e1'}" stroke-width="${i < expN ? 2.2 : 1.4}" />`;
+          svg += `<rect x="${mx - 34}" y="44" width="68" height="30" rx="7" fill="${m ? '#c5f0b4' : '#fca5a5'}" stroke="${inSpan ? '#111827' : '#94a3b8'}" stroke-width="${inSpan ? 1.8 : 1.1}" />`;
+          svg += `<text x="${mx}" y="57" text-anchor="middle" font-size="11" font-weight="700" fill="#111827">A_${i} (&rho;=${m ? '1.25' : '0'})</text><text x="${mx}" y="69" text-anchor="middle" font-size="10" fill="#374151">R_${i+1}=${EXP_REWARDS[i+1].toFixed(1)}</text>`;
+        } else {
+          const m = expMatch[3], inSpan = 3 >= startIdx && 3 <= endIdx;
+          svg += `<line x1="${cx + 22}" y1="60" x2="${cx + 46}" y2="60" stroke="${inSpan ? '#111827' : '#cbd5e1'}" stroke-width="1.8" />`;
+          svg += `<rect x="${cx + 46}" y="45" width="72" height="30" rx="7" fill="${m ? '#c5f0b4' : '#fca5a5'}" stroke="${inSpan ? '#111827' : '#94a3b8'}" stroke-width="${inSpan ? 1.8 : 1.1}" />`;
+          svg += `<text x="${cx + 82}" y="58" text-anchor="middle" font-size="11" font-weight="700" fill="#111827">A_3</text><text x="${cx + 82}" y="70" text-anchor="middle" font-size="10" fill="#374151">&rho;=${m ? '1.25' : '0'}</text>`;
+        }
+        const fill = i === 0 ? '#fef3b0' : (isBoot ? '#e9c5f5' : (inWindow ? '#dbeafe' : '#f1f5f9'));
+        svg += `<circle cx="${cx}" cy="60" r="20" fill="${fill}" stroke="#111827" stroke-width="${i === 0 || isBoot ? 2.2 : 1.5}" /><text x="${cx}" y="64" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">S_${i}</text><text x="${cx}" y="96" text-anchor="middle" font-size="10.5" fill="#475569">V=${EXP_V[i].toFixed(2)}</text>`;
+      }
+      svg += `<line x1="20" y1="112" x2="680" y2="112" stroke="#e2e8f0" stroke-width="1.2" /><text x="20" y="132" font-size="11.5" font-weight="700" fill="#475569">RESULTING UPDATE STEP &Delta; = (Target &minus; V(S_0)) BEFORE MULTIPLYING BY &alpha;</text>`;
+      const renderBar = (y, label, val, color, note) => {
+        const zeroX = 320, w = Math.min(200, Math.abs(val) * 95), bx = val >= 0 ? zeroX : zeroX - w;
+        svg += `<text x="20" y="${y + 17}" font-size="12" font-weight="700" fill="#111827">${label}</text><line x1="${zeroX}" y1="${y}" x2="${zeroX}" y2="${y + 26}" stroke="#94a3b8" stroke-width="1.4" />`;
+        svg += `<rect x="${bx}" y="${y + 3}" width="${Math.max(4, w)}" height="20" rx="5" fill="${color}" stroke="#111827" stroke-width="1.4" />`;
+        svg += `<text x="${val >= 0 ? bx + Math.max(4, w) + 8 : bx - 8}" y="${y + 17}" text-anchor="${val >= 0 ? 'start' : 'end'}" font-size="11.5" font-weight="700" fill="#111827">${val >= 0 ? '+' : ''}${val.toFixed(2)} ${note}</text>`;
+      };
+      renderBar(145, 'Simple IS (Eq. 7.9/7.11)', simpleDelta, rhoWhole === 0 ? '#fca5a5' : '#dbeafe', rhoWhole === 0 ? '(WIPED OUT!)' : '');
+      renderBar(184, 'Control Variate (Eq. 7.13)', cvDelta, '#c5f0b4', (rhoWhole === 0 && Math.abs(cvDelta) > 1e-4) ? '(PREFIX SALVAGED!)' : '');
+      expSvg.innerHTML = svg;
+      const spanDesc = usedTerms.length ? usedTerms.join(' × ') : 'empty product = 1.00 (IS-free!)';
+      expReadout.innerHTML = `<div><strong>Selected IS Span:</strong> ${spanDesc} &rArr; <strong>&rho; = ${rhoWhole.toFixed(3)}</strong></div>` +
+        `<div><strong>Simple IS update:</strong> &rho; &middot; [G_{0:${expN}} &minus; V(S_0)] = <strong>${simpleDelta >= 0 ? '+' : ''}${simpleDelta.toFixed(3)}</strong></div>` +
+        `<div><strong>Per-Decision CV (Eq. 7.13):</strong> G_{0:${expN}}^{CV} = ${gCV.toFixed(3)} &rArr; &Delta; = <strong>${cvDelta >= 0 ? '+' : ''}${cvDelta.toFixed(3)}</strong> ${rhoWhole === 0 && Math.abs(cvDelta) > 1e-4 ? '<span style="color:#15803d;font-weight:700">(salvaged prefix before cutoff!)</span>' : ''}</div>`;
+    }
+    renderExplorer();
+
+    // 3. Interactive Widget 2: Exercise 7.10 Variance Race Simulator (averaged over 25 parallel seeds for smooth curves)
+    const raceNIn = document.getElementById('race-n'), raceBIn = document.getElementById('race-b'), raceAIn = document.getElementById('race-a');
+    const raceNVal = document.getElementById('race-n-val'), raceBVal = document.getElementById('race-b-val'), raceAVal = document.getElementById('race-a-val');
+    const raceSvg = document.getElementById('race-svg'), raceStatus = document.getElementById('race-status');
+    const raceStepBtn = document.getElementById('race-step'), racePlayBtn = document.getElementById('race-play'), raceResetBtn = document.getElementById('race-reset');
+
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    }
+    let race = null;
+    const NUM_RUNS = 20;
+    const rmsErr = V => Math.min(2.5, Math.sqrt(V.reduce((acc, v) => acc + (v - 1.0) * (v - 1.0), 0) / V.length));
+
+    function initRace() {
+      if (race && race.timer) clearInterval(race.timer);
+      racePlayBtn.textContent = 'Play';
+      const n = parseInt(raceNIn.value, 10), pb = parseFloat(raceBIn.value), alpha = parseFloat(raceAIn.value);
+      const runs = Array.from({ length: NUM_RUNS }, (_, r) => ({
+        rng: mulberry32(4207 + r * 97), vSimple: [0.5, 0.5, 0.5, 0.5, 0.5], vCV: [0.5, 0.5, 0.5, 0.5, 0.5]
+      }));
+      race = { n, pb, alpha, ep: 0, timer: null, runs, histSimple: [0.5], histCV: [0.5], zeroedSimple: 0, salvagedCV: 0 };
+      renderRace();
+    }
+
+    function runOneEpisodeAllRuns() {
+      const { n, pb, alpha, runs } = race;
+      let sumS = 0, sumC = 0;
+      for (const run of runs) {
+        const states = [2], rewards = [0], rhos = [];
+        let s = 2;
+        while (rhos.length < 40) {
+          const goR = run.rng() < pb;
+          rhos.push(goR ? 1.0 / pb : 0.0);
+          const ns = goR ? s + 1 : s - 1;
+          if (ns < 0) { rewards.push(0.0); states.push(-1); break; }
+          if (ns > 4) { rewards.push(1.0); states.push(5); break; }
+          rewards.push(0.0); states.push(ns); s = ns;
+        }
+        const T = rhos.length;
+        for (let tau = 0; tau < T; tau++) {
+          const h = Math.min(tau + n, T), st = states[tau];
+          let rhoP = 1.0; for (let k = tau; k < h; k++) rhoP *= rhos[k];
+          let gP = h < T ? run.vSimple[states[h]] : 0.0;
+          for (let k = h - 1; k >= tau; k--) gP = rewards[k + 1] + gP;
+          run.vSimple[st] = Math.max(-5, Math.min(5, run.vSimple[st] + alpha * rhoP * (gP - run.vSimple[st])));
+          let gC = h < T ? run.vCV[states[h]] : 0.0;
+          for (let k = h - 1; k >= tau; k--) gC = rhos[k] * (rewards[k + 1] + gC) + (1.0 - rhos[k]) * run.vCV[states[k]];
+          run.vCV[st] = Math.max(-5, Math.min(5, run.vCV[st] + alpha * (gC - run.vCV[st])));
+          if (rhoP === 0) { race.zeroedSimple++; if (rhos[tau] > 0) race.salvagedCV++; }
+        }
+        sumS += rmsErr(run.vSimple); sumC += rmsErr(run.vCV);
+      }
+      race.ep++;
+      race.histSimple.push(sumS / NUM_RUNS);
+      race.histCV.push(sumC / NUM_RUNS);
+    }
+
+    function stepRace(batch = 10) {
+      if (race.ep >= 100) { if (race.timer) { clearInterval(race.timer); race.timer = null; racePlayBtn.textContent = 'Play'; } return; }
+      const count = Math.min(batch, 100 - race.ep);
+      for (let i = 0; i < count; i++) runOneEpisodeAllRuns();
+      renderRace();
+    }
+
+    function renderRace() {
+      const W = 700, H = 245, padL = 54, padR = 175, padT = 26, padB = 38, plotW = W - padL - padR, plotH = H - padT - padB;
+      const maxEp = 100, maxErr = Math.max(0.7, Math.min(1.6, Math.max(...race.histSimple, ...race.histCV) * 1.1));
+      const xOf = e => padL + (e / maxEp) * plotW;
+      const yOf = v => padT + plotH - (Math.min(maxErr, Math.max(0, v)) / maxErr) * plotH;
+      let svg = `<rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" />`;
+      [0, 0.25, 0.5, 0.75, 1.0].forEach(frac => {
+        const yv = frac * maxErr, y = yOf(yv);
+        svg += `<line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="#e2e8f0" stroke-width="1" /><text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#475569">${yv.toFixed(2)}</text>`;
+      });
+      [0, 25, 50, 75, 100].forEach(ev => { svg += `<text x="${xOf(ev)}" y="${padT + plotH + 18}" text-anchor="middle" font-size="11" fill="#475569">${ev}</text>`; });
+      svg += `<text x="${padL + plotW / 2}" y="${H - 4}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#334155">Episodes (avg over 20 runs &middot; &pi;(Right)=1.0)</text>`;
+      svg += `<text x="16" y="${padT + plotH / 2}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#334155" transform="rotate(-90 16 ${padT + plotH / 2})">Mean RMS Error</text>`;
+      const poly = arr => arr.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
+      svg += `<polyline fill="none" stroke="#dc2626" stroke-width="2.4" points="${poly(race.histSimple)}" />`;
+      svg += `<polyline fill="none" stroke="#16a34a" stroke-width="2.6" points="${poly(race.histCV)}" />`;
+      const lx = padL + plotW + 16;
+      svg += `<rect x="${lx}" y="${padT}" width="150" height="84" rx="9" fill="#ffffff" stroke="#111827" stroke-width="1.4" />`;
+      svg += `<line x1="${lx + 10}" y1="${padT + 22}" x2="${lx + 28}" y2="${padT + 22}" stroke="#dc2626" stroke-width="3" /><text x="${lx + 34}" y="${padT + 26}" font-size="11" font-weight="700" fill="#111827">Simple IS (7.9)</text><text x="${lx + 34}" y="${padT + 40}" font-size="11" fill="#dc2626">RMS: ${race.histSimple[race.ep].toFixed(3)}</text>`;
+      svg += `<line x1="${lx + 10}" y1="${padT + 58}" x2="${lx + 28}" y2="${padT + 58}" stroke="#16a34a" stroke-width="3" /><text x="${lx + 34}" y="${padT + 62}" font-size="11" font-weight="700" fill="#111827">Control Var (7.13)</text><text x="${lx + 34}" y="${padT + 76}" font-size="11" fill="#15803d">RMS: ${race.histCV[race.ep].toFixed(3)}</text>`;
+      svg += `<rect x="${lx}" y="${padT + 96}" width="150" height="84" rx="9" fill="#fef3b0" stroke="#111827" stroke-width="1.4" />`;
+      svg += `<text x="${lx + 10}" y="${padT + 116}" font-size="11" font-weight="700" fill="#111827">Episode ${race.ep} / 100</text><text x="${lx + 10}" y="${padT + 136}" font-size="10.5" fill="#991b1b">Zeroed (Simple): ${race.zeroedSimple}</text><text x="${lx + 10}" y="${padT + 154}" font-size="10.5" font-weight="700" fill="#15803d">Salvaged (CV): ${race.salvagedCV}</text><text x="${lx + 10}" y="${padT + 171}" font-size="10" font-style="italic" fill="#475569">prefixes saved!</text>`;
+      raceSvg.innerHTML = svg;
+      raceStatus.textContent = `Ep ${race.ep} (20-run avg): Simple IS RMS = ${race.histSimple[race.ep].toFixed(3)} vs. Control Variate RMS = ${race.histCV[race.ep].toFixed(3)} | Try raising α to 0.16 to see Simple IS spike while CV stays rock-solid!`;
+    }
+
+    raceNIn.addEventListener('input', () => { raceNVal.textContent = raceNIn.value; initRace(); stepRace(40); });
+    raceBIn.addEventListener('input', () => { raceBVal.textContent = parseFloat(raceBIn.value).toFixed(2); initRace(); stepRace(40); });
+    raceAIn.addEventListener('input', () => { raceAVal.textContent = parseFloat(raceAIn.value).toFixed(2); initRace(); stepRace(40); });
+    raceStepBtn.addEventListener('click', () => stepRace(10));
+    raceResetBtn.addEventListener('click', initRace);
+    racePlayBtn.addEventListener('click', () => {
+      if (race.timer) { clearInterval(race.timer); race.timer = null; racePlayBtn.textContent = 'Play'; }
+      else { if (race.ep >= 100) initRace(); racePlayBtn.textContent = 'Pause'; race.timer = setInterval(() => stepRace(5), 140); }
+    });
+    initRace();
+    stepRace(50);
+  </script>
+</body>
+</html>
