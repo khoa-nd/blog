@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 08 &middot; PRPs, PRFs &amp; Modes of Operation: ECB Penguins to Random CTR</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 120%; }
+    .cryptex-root { background: radial-gradient(ellipse at 84% 7%, rgba(251,191,36,.08), transparent 44%), radial-gradient(ellipse at 14% 48%, rgba(52,211,153,.07), transparent 44%), #06090f; color: #e2e8f0; min-height: 100vh; }
+    .cryptex-stage { background: #0b1220; color: #e2e8f0; border: 1.5px solid #1e293b; border-radius: 16px; box-shadow: 0 18px 42px rgba(0,0,0,.45); }
+    .cryptex-table { width: 100%; border-collapse: collapse; font-size: .84rem; color: #e2e8f0; background: #090e1a; }
+    .cryptex-table th, .cryptex-table td { border: 1.5px solid #283548; padding: 10px 12px; text-align: left; vertical-align: top; }
+    .cryptex-table th { text-align: center; font-weight: 700; background: #0f172a; color: #f8fafc; }
+    .cryptex-table th span { display: block; font-weight: 400; font-style: italic; color: #94a3b8; font-size: .74rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: #94a3b8; font-size: .82rem; text-decoration: none; transition: color .15s, border-color .15s; }
+    .toc-link:hover, .toc-link.active { color: #34d399; border-left-color: #34d399; font-weight: 600; }
+    .cryptex-btn { transition: transform .12s ease, border-color .15s ease, background-color .15s ease; }
+    .cryptex-btn:hover { transform: translateY(-1px); }
+    .tile-cell { width: 100%; aspect-ratio: 1 / 1; border-radius: 4px; border: 1px solid rgba(148,163,184,.18); transition: background-color .18s ease, transform .12s ease; }
+    .tile-cell:hover { transform: scale(1.06); z-index: 2; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #06090f;
+    --content: #090e1a;
+    --card: #0c1322;
+    --sidebar: #090e1a;
+    --border: #1e293b;
+    --card-border: #1e293b;
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --placeholder: #64748b;
+    --code-foreground: #34d399;
+    --primary: #10b981;
+    --primary-foreground: #022c22;
+    --secondary: #052e1c;
+    --secondary-foreground: #6ee7b7;
+    --accent: #2b1905;
+    --link: #34d399;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #f87171;
+    --chart-1: #34d399;
+    --chart-2: #fbbf24;
+    --chart-3: #c084fc;
+    --chart-4: #60a5fa;
+    --chart-5: #f87171;
+    --chart-6: #2dd4bf;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #06090f;
+    color: #e2e8f0;
+  }
+  .pub-nav-bar {
+    background: #090e1a;
+    border-bottom: 1px solid #1e293b;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #34d399;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    color: #fbbf24;
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: #052e1c;
+    border: 1px solid #10b981;
+    color: #6ee7b7 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="cryptex-root antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../cryptography-all-in-one.html">&larr; Codex Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-08-a2-prp-prf-and-modes-of-operation.py" target="_blank" rel="noopener">Hacker Lab (.py)</a></div><div class="pub-nav-pills"><a href="day-07-a2-block-ciphers-feistel-spn-and-aes.html">&larr; Day 07</a> &middot; <span style="font-weight:700;color:#fbbf24;">DAY 08 / 56 &middot; KL §3.5–3.6 · PC Ch.5 · SC Ch.4 · CS255 L4</span></div></div></nav>
+
+
+  <!-- TOP OBSIDIAN TELEMETRY HEADER -->
+  <header class="sticky top-0 z-20 bg-[#06090f]/95 backdrop-blur border-b border-slate-800 px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-mono font-bold text-slate-950 bg-emerald-400">&#9670;</span>
+        <span class="font-bold text-sm tracking-tight text-slate-100">Cryptography - All-in-one &middot; Day 08 / 56</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/70">Arc II &middot; Symmetric Forge</span>
+        <span class="px-2.5 py-1 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">~60m Study</span>
+        <span class="hidden md:inline text-slate-400">KL &sect;3.5&ndash;3.6 &middot; PC Ch.5 &middot; SC Ch.4 &middot; CS255 L4</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING GRIMOIRE -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER READING COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- SECTION 0: MYTH & THREAT HOOK (10 MIN)                    -->
+      <!-- ========================================================= -->
+      <section id="myth-hook" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-mono text-amber-300/90">ARC II: SYMMETRIC FORGE &amp; FIRST APPLICATIONS &rsaquo; KL &sect;3.5&ndash;3.6 &middot; PC Ch.5 &middot; SC Ch.4 &middot; CS255 L4</div>
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-white leading-tight">
+          PRPs, PRFs &amp; Modes of Operation: ECB Penguins to Random CTR
+        </h1>
+        <p class="text-base text-slate-300 leading-relaxed">
+          Even an unbroken 128-bit cipher like <strong class="text-white">AES</strong> only locks a single 16-byte block at a time. As Microsoft cryptographer Marsh Ray famously remarked, <em class="text-amber-200">&ldquo;Everybody knows ECB mode is bad because we can see the penguin&rdquo;</em> (SC Ch.4): encrypting Linux&rsquo;s Tux bitmap block-by-block with AES-ECB preserves every repeating pixel pattern, leaving the penguin&rsquo;s ghost floating visibly inside the ciphertext. Meanwhile, SSL 3.0 and TLS 1.0 chained CBC&rsquo;s last ciphertext block as the next record&rsquo;s IV&mdash;a tiny bandwidth shortcut that handed attackers the <strong class="text-rose-300">BEAST</strong> chosen-plaintext break (KL Fig. 3.7).
+          <strong class="text-white">How do we formally lift a fixed-block PRP into a semantically CPA-secure cipher for arbitrary-length messages&mdash;and where do even ideal modes still leak?</strong>
+        </p>
+
+        <!-- 1-Hour Cognitive Pacing Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-amber-300 font-bold">10m</span> ECB Ghost &amp; Seal</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-emerald-300 font-bold">25m</span> PRP/PRF &amp; Modes</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-purple-300 font-bold">10m</span> Cryptex Playground</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-sky-300 font-bold">15m</span> Python Lab &amp; Seals</div>
+        </div>
+
+        <!-- Arcane Threat Admonition Box -->
+        <div class="rounded-xl border border-amber-500/40 bg-[#0c1322] p-4 flex gap-3.5 items-start shadow-lg">
+          <div class="w-1 self-stretch rounded-full bg-gradient-to-b from-amber-400 to-emerald-400 shrink-0"></div>
+          <div class="space-y-1.5 text-sm">
+            <div class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold">Irreducible Security Seal &middot; PRP/PRF Switching Lemma &le; q&sup2; / 2&#8319;&#8314;&#185;</div>
+            <p class="text-slate-300 leading-relaxed">
+              The biggest threat to block ciphers is rarely the core permutation&mdash;it is the <strong class="text-white">mode of operation</strong> (SC Ch.4). Deterministic encryption (<code class="font-mono text-xs text-rose-300">C_i = E_K(P_i)</code>) fails even eavesdropper indistinguishability. Achieving <strong class="text-emerald-300">IND-CPA</strong> requires fresh randomization per message (random IV in CBC; unique nonce in CTR), and concrete security degrades smoothly at the <strong class="text-amber-300">birthday bound</strong> <code class="font-mono text-xs text-amber-300">q(q&minus;1)/2&#8319;&#8314;&#185;</code> where a bijection (PRP) diverges from a truly random function (PRF).
+            </p>
+          </div>
+        </div>
+
+        <!-- 3-Card Threat Threshold Strip -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-rose-300 font-bold">ECB &middot; DETERMINISTIC</div>
+            <div class="text-slate-300 leading-relaxed"><code class="text-rose-200">P_i = P_j &rArr; C_i = C_j</code>. Not even EAV-secure; leaks structure and allows block cut-and-paste.</div>
+          </div>
+          <div class="rounded-xl border border-amber-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-amber-300 font-bold">CBC &middot; PREDICTABLE IV</div>
+            <div class="text-slate-300 leading-relaxed">If attacker knows <code class="text-amber-200">IV_next</code> (counter or chained <code class="text-amber-200">C_last</code>), CPA breaks in 1 query.</div>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-emerald-300 font-bold">CTR &middot; NONCE UNIQUENESS</div>
+            <div class="text-slate-300 leading-relaxed">Nonce need not be random, only <strong class="text-white">never repeated</strong>: reuse leaks <code class="text-emerald-200">P&#8321; &oplus; P&#8322;</code> across the whole stream.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: PRFS, PRPS & SWITCHING LEMMA (10 MIN)          -->
+      <!-- ========================================================= -->
+      <section id="prf-prp-lemma" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">01</span>
+          PRFs, PRPs &amp; The Switching Lemma: Why Ideal Modes Still Leak
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          Katz &amp; Lindell (&sect;3.5.1) and CS255 Lecture 4 formalize a block cipher not as a single random-looking string, but as a <strong class="text-white">keyed distribution over huge function spaces</strong>. Picture an <code class="font-mono text-xs text-sky-300">n</code>-bit function as an exponential lookup table of <code class="font-mono text-xs text-sky-300">2&#8319;</code> rows:
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="rounded-xl border border-purple-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs font-bold text-purple-300">PRF &middot; PSEUDORANDOM FUNCTION</span>
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-purple-950/70 text-purple-300 border border-purple-700/60">KL Def. 3.24</span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Keyed <code class="font-mono text-purple-200">F_k: {0,1}&#8319; &rarr; {0,1}&#8319;</code> picked from <code class="font-mono text-slate-200">2&#8319;</code> functions, yet oracle-indistinguishable from a uniform <code class="font-mono text-purple-200">f &larr; Func_n</code> (<code class="font-mono text-amber-300">|Func_n| = 2^(n&middot;2&#8319;)</code>). Independent outputs on distinct inputs; collisions <code class="font-mono text-slate-200">f(x) = f(y)</code> occur with probability <code class="font-mono text-slate-200">2&#8315;&#8319;</code>. Counterexample (Ex. 3.25): <code class="font-mono text-rose-300">F_k(x) = k &oplus; x</code> fails because <code class="font-mono text-rose-300">y&#8321; &oplus; y&#8322; = x&#8321; &oplus; x&#8322;</code>.
+            </p>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs font-bold text-emerald-300">PRP / SPRP &middot; BLOCK CIPHER</span>
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/60">KL Def. 3.27</span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Efficiently invertible <strong class="text-white">bijection</strong> indistinguishable from uniform <code class="font-mono text-emerald-200">&pi; &larr; Perm_n</code> (<code class="font-mono text-amber-300">|Perm_n| = (2&#8319;)!</code>). A <strong class="text-white">Strong PRP</strong> stays indistinguishable even when the adversary queries both <code class="font-mono text-emerald-200">F_k(&middot;)</code> and <code class="font-mono text-sky-300">F_k&#8315;&#185;(&middot;)</code>. Because a bijection <em>never</em> repeats outputs on distinct inputs, it diverges from a PRF once birthday collisions become likely.
+            </p>
+          </div>
+        </div>
+
+        <!-- Switching Lemma + PC 5.8 Dark Secret Visual Card -->
+        <div class="cryptex-stage p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="font-mono text-xs font-bold uppercase tracking-wider text-amber-300">The Switching Lemma &amp; Ferguson&ndash;Schneier&rsquo;s &ldquo;Dark Secret&rdquo; (PC &sect;5.8)</div>
+            <span class="text-xs font-mono px-2.5 py-0.5 rounded bg-amber-950/70 text-amber-200 border border-amber-600/60">|Pr[D^&pi; = 1] &minus; Pr[D^f = 1]| &le; q(q&minus;1) / 2&#8319;&#8314;&#185;</span>
+          </div>
+          <p class="text-xs md:text-sm text-slate-300 leading-relaxed">
+            Any <code class="font-mono text-emerald-300">q</code>-query distinguisher sees identical behavior between a random permutation <code class="font-mono text-emerald-300">&pi;</code> and a random function <code class="font-mono text-purple-300">f</code> until two distinct queries collide under <code class="font-mono text-purple-300">f</code>. That gap creates two famous <strong class="text-white">information-theoretic leaks</strong> even with a mathematically perfect block cipher:
+          </p>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+            <div class="rounded-lg border border-rose-800/60 bg-[#090e1a] p-3.5 space-y-1.5">
+              <div class="text-rose-300 font-bold">CBC COLLISION LEAKAGE (SWEET32)</div>
+              <div class="text-slate-300 leading-relaxed">
+                If two ciphertext blocks match (<code class="text-rose-200">C_i = C_j</code>), bijectivity forces <code class="text-rose-200">P_i &oplus; C_{i-1} = P_j &oplus; C_{j-1}</code>, leaking the exact plaintext difference:
+              </div>
+              <div class="px-2.5 py-1.5 rounded bg-rose-950/60 text-rose-200 border border-rose-700/60 text-center font-bold">
+                P_i &oplus; P_j = C_{i-1} &oplus; C_{j-1}
+              </div>
+              <div class="text-slate-400">Hits after M &approx; 2^(n/2): 32 GB for 64-bit 3DES; 2&#8310;&#8308; blocks for AES.</div>
+            </div>
+            <div class="rounded-lg border border-sky-800/60 bg-[#090e1a] p-3.5 space-y-1.5">
+              <div class="text-sky-300 font-bold">CTR NON-COLLISION INEQUALITY</div>
+              <div class="text-slate-300 leading-relaxed">
+                Because counter inputs <code class="text-sky-200">N &parallel; i</code> are distinct and <code class="text-sky-200">E_K</code> is a PRP, keystream blocks never repeat (<code class="text-sky-200">K_i &ne; K_j</code>). Every pair rules out one XOR value:
+              </div>
+              <div class="px-2.5 py-1.5 rounded bg-sky-950/60 text-sky-200 border border-sky-700/60 text-center font-bold">
+                P_i &oplus; P_j &ne; C_i &oplus; C_j
+              </div>
+              <div class="text-slate-400">PC &sect;5.8 rule: rekey after 2^(n/2 &minus; 16) blocks (2&#8308;&#8312; blocks for AES).</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: MODE ARCHITECTURE & ZOOMED CTR CIRCUIT (15 MIN)-->
+      <!-- ========================================================= -->
+      <section id="mode-architecture" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">02</span>
+          Mode Blueprint &amp; Zoomed CTR / Chained-CBC Sub-Circuit
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          Below, the top stage maps how <strong class="text-white">ECB</strong>, <strong class="text-white">CBC</strong>, <strong class="text-white">OFB</strong>, and <strong class="text-amber-300">CTR</strong> wire a block cipher across multiple blocks. Focusing on <strong class="text-amber-300">CTR Mode</strong>, the azure beam expands into the exact 128-bit counter pipeline, Katz &amp; Lindell&rsquo;s 2-step IND-CPA proof bound (<strong class="text-emerald-300">Theorem 3.33</strong>), and why predictable IVs shatter Chained CBC.
+        </p>
+
+        <!-- OBSIDIAN FOCAL-ZOOM SVG DIAGRAM -->
+        <figure class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <svg viewBox="0 0 780 510" class="w-full min-w-[660px] h-auto block" role="img" aria-label="Block cipher modes comparison focusing on Counter Mode internals, KL Theorem 3.33 reduction, and Chained CBC break">
+            <defs>
+              <marker id="m-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+              </marker>
+              <marker id="m-az" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa" />
+              </marker>
+              <marker id="m-au" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+              </marker>
+              <marker id="m-cr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171" />
+              </marker>
+            </defs>
+
+            <!-- TOP STAGE: 4-MODE SPECTRUM -->
+            <rect x="14" y="12" width="752" height="122" rx="12" fill="#090e1a" stroke="#1e293b" stroke-width="1.5" />
+            <text x="30" y="34" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" font-weight="700">BLOCK CIPHER MODE SPECTRUM (LIFTING 128-BIT PRP E_K TO ARBITRARY LENGTH)</text>
+
+            <!-- 1. ECB -->
+            <rect x="28" y="46" width="166" height="74" rx="10" fill="#2f090c" stroke="#f87171" stroke-width="1.75" />
+            <text x="111" y="67" fill="#fca5a5" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">ECB (BROKEN)</text>
+            <text x="111" y="87" fill="#f1f5f9" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">C_i = E_K(P_i)</text>
+            <text x="111" y="106" fill="#fda4af" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Deterministic &middot; Penguin</text>
+
+            <!-- 2. CBC -->
+            <rect x="210" y="46" width="174" height="74" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75" />
+            <text x="297" y="67" fill="#93c5fd" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">CBC (RAND IV)</text>
+            <text x="297" y="87" fill="#f1f5f9" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">E_K(P_i &oplus; C_{i-1})</text>
+            <text x="297" y="106" fill="#bfdbfe" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Seq Enc &middot; Needs Pad</text>
+
+            <!-- 3. OFB -->
+            <rect x="400" y="46" width="162" height="74" rx="10" fill="#240b3b" stroke="#c084fc" stroke-width="1.75" />
+            <text x="481" y="67" fill="#d8b4fe" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">OFB (STREAM)</text>
+            <text x="481" y="87" fill="#f1f5f9" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">y_i = E_K(y_{i-1})</text>
+            <text x="481" y="106" fill="#e9d5ff" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Seq &middot; Cycle Risk</text>
+
+            <!-- 4. FOCAL MODULE: CTR MODE IN ARCANE GOLD -->
+            <rect x="578" y="44" width="174" height="78" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="6 4" />
+            <text x="665" y="66" fill="#fbbf24" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">CTR (FOCAL)</text>
+            <text x="665" y="86" fill="#fef3c7" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">E_K(N &parallel; i) &oplus; P_i</text>
+            <text x="665" y="106" fill="#fde68a" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Parallel &middot; No Pad</text>
+
+            <!-- DIVERGING AZURE PROJECTION CONE -->
+            <polygon points="578,122 752,122 766,184 14,184" fill="#3b82f6" opacity="0.16" />
+            <line x1="578" y1="122" x2="14" y2="184" stroke="#60a5fa" stroke-width="1.6" stroke-dasharray="6 4" />
+            <line x1="752" y1="122" x2="766" y2="184" stroke="#60a5fa" stroke-width="1.6" stroke-dasharray="6 4" />
+            <rect x="275" y="142" width="230" height="24" rx="12" fill="#0c2342" stroke="#60a5fa" stroke-width="1.3" />
+            <text x="390" y="158" fill="#93c5fd" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">ZOOM: CTR CIRCUIT &amp; PROOF</text>
+
+            <!-- ZOOMED SUB-CIRCUIT PANEL -->
+            <rect x="14" y="184" width="752" height="314" rx="14" fill="#090e1a" stroke="#fbbf24" stroke-width="1.8" />
+            <text x="32" y="210" fill="#fbbf24" font-size="13" font-family="ui-monospace, monospace" font-weight="700">COUNTER MODE (CTR) PARALLEL PIPELINE &mdash; ENCRYPTION-ONLY PRF/PRP ENGINE</text>
+
+            <!-- Lane 1 -->
+            <rect x="34" y="226" width="154" height="34" rx="7" fill="#2b1905" stroke="#fbbf24" stroke-width="1.5" />
+            <text x="82" y="248" fill="#fde68a" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">Nonce (96b)</text>
+            <line x1="128" y1="226" x2="128" y2="260" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="3 2" />
+            <text x="158" y="248" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">ctr=0</text>
+            <line x1="111" y1="260" x2="111" y2="288" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#m-au)" />
+            <rect x="52" y="290" width="118" height="36" rx="8" fill="#052e1c" stroke="#34d399" stroke-width="1.75" />
+            <text x="111" y="313" fill="#6ee7b7" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">AES-Enc (K)</text>
+            <line x1="111" y1="326" x2="111" y2="352" stroke="#34d399" stroke-width="1.8" marker-end="url(#m-em)" />
+            <circle cx="111" cy="366" r="14" fill="#0c2342" stroke="#60a5fa" stroke-width="1.8" />
+            <text x="111" y="371" fill="#93c5fd" font-size="16" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">&oplus;</text>
+            <line x1="40" y1="366" x2="94" y2="366" stroke="#60a5fa" stroke-width="1.6" marker-end="url(#m-az)" />
+            <text x="34" y="361" fill="#bfdbfe" font-size="12" font-family="ui-monospace, monospace" font-weight="700">P&#8321;</text>
+            <line x1="111" y1="380" x2="111" y2="404" stroke="#60a5fa" stroke-width="1.8" marker-end="url(#m-az)" />
+            <rect x="66" y="406" width="90" height="28" rx="6" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5" />
+            <text x="111" y="425" fill="#f1f5f9" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">C&#8321; (16B)</text>
+
+            <!-- Lane 2 -->
+            <rect x="218" y="226" width="154" height="34" rx="7" fill="#2b1905" stroke="#fbbf24" stroke-width="1.5" />
+            <text x="266" y="248" fill="#fde68a" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">Nonce (96b)</text>
+            <line x1="312" y1="226" x2="312" y2="260" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="3 2" />
+            <text x="342" y="248" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">ctr=1</text>
+            <line x1="295" y1="260" x2="295" y2="288" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#m-au)" />
+            <rect x="236" y="290" width="118" height="36" rx="8" fill="#052e1c" stroke="#34d399" stroke-width="1.75" />
+            <text x="295" y="313" fill="#6ee7b7" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">AES-Enc (K)</text>
+            <line x1="295" y1="326" x2="295" y2="352" stroke="#34d399" stroke-width="1.8" marker-end="url(#m-em)" />
+            <circle cx="295" cy="366" r="14" fill="#0c2342" stroke="#60a5fa" stroke-width="1.8" />
+            <text x="295" y="371" fill="#93c5fd" font-size="16" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">&oplus;</text>
+            <line x1="224" y1="366" x2="278" y2="366" stroke="#60a5fa" stroke-width="1.6" marker-end="url(#m-az)" />
+            <text x="218" y="361" fill="#bfdbfe" font-size="12" font-family="ui-monospace, monospace" font-weight="700">P&#8322;</text>
+            <line x1="295" y1="380" x2="295" y2="404" stroke="#60a5fa" stroke-width="1.8" marker-end="url(#m-az)" />
+            <rect x="250" y="406" width="90" height="28" rx="6" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5" />
+            <text x="295" y="425" fill="#f1f5f9" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">C&#8322; (16B)</text>
+
+            <!-- Lane 3 (Truncated tail!) -->
+            <rect x="402" y="226" width="154" height="34" rx="7" fill="#2b1905" stroke="#fbbf24" stroke-width="1.5" />
+            <text x="450" y="248" fill="#fde68a" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">Nonce (96b)</text>
+            <line x1="496" y1="226" x2="496" y2="260" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="3 2" />
+            <text x="526" y="248" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">ctr=2</text>
+            <line x1="479" y1="260" x2="479" y2="288" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#m-au)" />
+            <rect x="420" y="290" width="118" height="36" rx="8" fill="#052e1c" stroke="#34d399" stroke-width="1.75" />
+            <text x="479" y="313" fill="#6ee7b7" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">AES-Enc (K)</text>
+            <line x1="479" y1="326" x2="479" y2="352" stroke="#34d399" stroke-width="1.8" marker-end="url(#m-em)" />
+            <circle cx="479" cy="366" r="14" fill="#0c2342" stroke="#60a5fa" stroke-width="1.8" />
+            <text x="479" y="371" fill="#93c5fd" font-size="16" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">&oplus;</text>
+            <line x1="408" y1="366" x2="462" y2="366" stroke="#60a5fa" stroke-width="1.6" marker-end="url(#m-az)" />
+            <text x="400" y="361" fill="#bfdbfe" font-size="12" font-family="ui-monospace, monospace" font-weight="700">P&#8323;</text>
+            <line x1="479" y1="380" x2="479" y2="404" stroke="#60a5fa" stroke-width="1.8" marker-end="url(#m-az)" />
+            <rect x="424" y="406" width="110" height="28" rx="6" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5" />
+            <text x="479" y="425" fill="#f1f5f9" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">C&#8323; (5B trunc)</text>
+
+            <!-- Parallel sync badge -->
+            <line x1="111" y1="448" x2="479" y2="448" stroke="#34d399" stroke-width="1.5" stroke-dasharray="5 3" />
+            <rect x="130" y="456" width="330" height="28" rx="8" fill="#052e1c" stroke="#34d399" stroke-width="1.3" />
+            <text x="295" y="474" fill="#6ee7b7" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">0 Dependencies &middot; Random Access &middot; No AES-Dec</text>
+
+            <!-- RIGHT CALLOUT PANEL: PROOF & CHAINED-CBC CONTRAST -->
+            <rect x="576" y="226" width="174" height="122" rx="10" fill="#240b3b" stroke="#c084fc" stroke-width="1.6" />
+            <text x="663" y="247" fill="#d8b4fe" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">KL THM 3.33 PROOF</text>
+            <text x="588" y="268" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace">1. F_K &rarr; rand f (&epsilon;_PRF)</text>
+            <text x="588" y="288" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace">2. Fresh IV &rArr; OTP (1/2)</text>
+            <text x="588" y="308" fill="#fde68a" font-size="12" font-family="ui-monospace, monospace">Bad: IV_i = IV_j</text>
+            <text x="588" y="330" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700">&le; 1/2 + q&sup2;/2^(3n/4+1)</text>
+
+            <rect x="576" y="362" width="174" height="122" rx="10" fill="#2f090c" stroke="#f87171" stroke-width="1.6" />
+            <text x="663" y="383" fill="#fca5a5" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">CHAINED CBC TRAP</text>
+            <text x="588" y="404" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace">TLS 1.0: IV&#8321; := C&#8321;</text>
+            <text x="588" y="424" fill="#fca5a5" font-size="12" font-family="ui-monospace, monospace">Probe m&#8324; =</text>
+            <text x="588" y="443" fill="#fde68a" font-size="12" font-family="ui-monospace, monospace" font-weight="700">IV&#8320; &oplus; m&#8320; &oplus; C&#8321;</text>
+            <text x="588" y="466" fill="#f87171" font-size="12" font-family="ui-monospace, monospace" font-weight="700">C&#8324;=C&#8321; &hArr; M=m&#8320;!</text>
+          </svg>
+          <figcaption class="mt-3 text-xs text-slate-400 font-mono">
+            Fig. 08-1 &middot; Mode spectrum expanding into CTR&rsquo;s parallel encryption-only keystream pipeline, KL Theorem 3.33&rsquo;s hybrid proof, and the TLS 1.0 Chained-CBC chosen-plaintext distinguisher.
+          </figcaption>
+        </figure>
+
+        <!-- Padding & IV Hygiene Compact Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono font-bold text-sky-300">CBC TERMINATION: PKCS#7 VS. CIPHERTEXT STEALING (SC Ch.4)</div>
+            <p class="text-slate-300 leading-relaxed">
+              CBC requires full 16-byte blocks. <strong class="text-white">PKCS#7</strong> appends <code class="font-mono text-sky-200">k</code> bytes each equal to <code class="font-mono text-sky-200">k</code> (<code class="font-mono text-slate-200">0x01</code>&ndash;<code class="font-mono text-slate-200">0x10</code>)&mdash;adding a full 16-byte <code class="font-mono text-amber-200">0x10</code> block even when already aligned so unpadding stays unambiguous (and exposing padding oracles without a MAC!). <strong class="text-white">Ciphertext Stealing (CTS)</strong> borrows bits from <code class="font-mono text-slate-200">C_{n-1}</code> for zero expansion and no padding oracle, but NIST SP 800-38A defines three incompatible variants&mdash;so <strong class="text-emerald-300">CTR</strong> wins cleanly.
+            </p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono font-bold text-amber-300">IV &amp; NONCE HYGIENE (PC &sect;5.3 &amp; SC Ch.4)</div>
+            <p class="text-slate-300 leading-relaxed">
+              <strong class="text-white">CBC needs an unpredictable IV</strong>: a fresh 128-bit random IV (<code class="font-mono text-emerald-200">urandom(16)</code>) or Ferguson &amp; Schneier&rsquo;s <strong class="text-amber-200">nonce-generated IV</strong> (<code class="font-mono text-amber-200">IV = E_K(msg_num)</code>). Never use a fixed IV or raw counter! <strong class="text-white">CTR needs a unique nonce</strong>: a 64-bit <em>random</em> nonce collides after just <code class="font-mono text-rose-300">2&#179;&#178;</code> messages (too small!), so use a <strong class="text-emerald-300">deterministic message counter</strong> or a <strong class="text-emerald-300">96-bit nonce + 32-bit block counter</strong>.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: CROSS-SOURCE SYNTHESIS MATRIX                  -->
+      <!-- ========================================================= -->
+      <section id="source-matrix" class="space-y-4 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">03</span>
+          Cross-Source Mode Scorecard (KL &middot; PC &middot; SC &middot; CS255)
+        </h2>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-800 shadow-lg">
+          <table class="cryptex-table min-w-[660px]">
+            <thead>
+              <tr>
+                <th>Mode<span>Formula</span></th>
+                <th>Security Level<span>KL &amp; CS255</span></th>
+                <th>Parallelism &amp; Pad<span>SC Ch.4 &middot; PC &sect;5.7</span></th>
+                <th>IV / Nonce Rule<span>PC &sect;5.3 &middot; SC Ch.4</span></th>
+                <th>Misuse / Limit<span>PC &sect;5.8 Warning</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-mono font-bold text-rose-300">ECB<br/><span class="text-xs font-normal text-slate-400">E_K(P_i)</span></td>
+                <td><span class="text-rose-300 font-bold">Insecure</span> (fails EAV &amp; CPA)</td>
+                <td>Full parallel; requires padding</td>
+                <td>None (deterministic)</td>
+                <td>Preserves block equality (Tux ghost) &amp; permits block splicing.</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold text-sky-300">CBC<br/><span class="text-xs font-normal text-slate-400">E_K(P_i &oplus; C_{i-1})</span></td>
+                <td><span class="text-emerald-300 font-bold">IND-CPA</span> if PRP + random IV (Thm 3.32)</td>
+                <td><span class="text-amber-300">Sequential Enc</span>, parallel Dec; PKCS#7 or CTS</td>
+                <td><strong class="text-white">Unpredictable</strong> 128-bit IV (or <code class="font-mono text-xs">E_K(nonce)</code>)</td>
+                <td>IV reuse leaks common prefix; C_i=C_j leaks P_i&oplus;P_j at 2^(n/2).</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold text-purple-300">OFB<br/><span class="text-xs font-normal text-slate-400">y_i = E_K(y_{i-1})</span></td>
+                <td><span class="text-emerald-300 font-bold">IND-CPA</span> if PRF + random IV</td>
+                <td>Sequential keystream (preprocessable); no pad</td>
+                <td>Fresh IV (stateful variant stays CPA-safe)</td>
+                <td>Any keystream collision locks all future blocks in a cycle (PC &sect;5.8).</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold text-amber-300">CTR<br/><span class="text-xs font-normal text-slate-400">E_K(N&parallel;i) &oplus; P_i</span></td>
+                <td><span class="text-emerald-300 font-bold">IND-CPA</span> if PRF + unique nonce (Thm 3.33)</td>
+                <td><span class="text-emerald-300">Full parallel</span> Enc/Dec, random access, Enc-only, no pad</td>
+                <td><strong class="text-white">Strictly unique</strong> (nonce, ctr); deterministic counter safe</td>
+                <td><span class="text-rose-300 font-bold">Catastrophic</span> nonce reuse leaks P&#8321;&oplus;P&#8322; across full message!</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="text-xs text-slate-400 font-mono">
+          CRITICAL REMINDER (PC &sect;5.7 &middot; KL &sect;3.6): All four modes provide <strong class="text-amber-300">confidentiality only (IND-CPA)</strong>&mdash;NONE provide integrity or IND-CCA security! Flipping bits in CTR or CBC ciphertext predictably mutates plaintext (setting up Day 09&rsquo;s Padding Oracle &amp; Day 13&rsquo;s AEAD/GCM).
+        </p>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: CRYPTEX LIVE PLAYGROUND (10 MIN)               -->
+      <!-- ========================================================= -->
+      <section id="cryptex-playground" class="space-y-6 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">04</span>
+          Cryptex Playground: ECB Tux Lab, Chained-CBC Break &amp; Switching Bound
+        </h2>
+
+        <!-- CONSOLE A: LIVE 8x8 MODE VISUALIZER -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="font-mono text-xs uppercase tracking-wider text-emerald-300 font-bold">Console A &middot; Ghost of Tux Mode Visualizer (64 Blocks &middot; 8&times;8 Grid)</div>
+              <p class="text-xs text-slate-400 mt-0.5">Compare ciphertext block patterns across ECB, CBC (Fixed vs. Random IV), and CTR (Unique vs. Reused Nonce).</p>
+            </div>
+            <span id="mode-uniq-badge" class="font-mono text-xs px-2.5 py-1 rounded-full bg-rose-950/80 text-rose-300 border border-rose-700/70">Unique Blocks: 4 / 64</span>
+          </div>
+
+          <div class="flex flex-wrap gap-2 text-xs font-mono">
+            <button data-mode="ecb" class="mode-btn cryptex-btn px-3 py-1.5 rounded-lg bg-rose-950/90 text-rose-200 border border-rose-500 font-bold">ECB (Broken)</button>
+            <button data-mode="cbc-fixed" class="mode-btn cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-slate-700">CBC (Fixed IV)</button>
+            <button data-mode="cbc-rand" class="mode-btn cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-slate-700">CBC (Random IV)</button>
+            <button data-mode="ctr-ok" class="mode-btn cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-slate-700">CTR (Unique Nonce)</button>
+            <button data-mode="ctr-reuse" class="mode-btn cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-slate-700">CTR (Reused Nonce!)</button>
+            <button id="reseed-mode-btn" class="cryptex-btn ml-auto px-3 py-1.5 rounded-lg bg-amber-950/70 text-amber-200 border border-amber-600/70">New Key / IV</button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+            <div class="md:col-span-5 space-y-2">
+              <div class="text-xs font-mono text-slate-400 flex justify-between">
+                <span>PLAINTEXT TUX BITMAP</span>
+                <span class="text-amber-300">Click tile to toggle</span>
+              </div>
+              <div id="pt-grid" class="grid grid-cols-8 gap-1 p-2.5 rounded-xl bg-[#090e1a] border border-slate-800"></div>
+            </div>
+            <div class="md:col-span-5 space-y-2">
+              <div class="text-xs font-mono text-slate-400 flex justify-between">
+                <span id="ct-grid-title">CIPHERTEXT BLOCK HASHES</span>
+                <span id="ct-grid-sub" class="text-rose-300">ECB</span>
+              </div>
+              <div id="ct-grid" class="grid grid-cols-8 gap-1 p-2.5 rounded-xl bg-[#090e1a] border border-slate-800"></div>
+            </div>
+            <div class="md:col-span-2 space-y-2.5 text-xs font-mono">
+              <div class="rounded-lg border border-slate-800 bg-[#090e1a] p-3 space-y-1.5">
+                <div class="text-slate-400">STATISTICS</div>
+                <div>Distinct: <span id="stat-distinct" class="text-white font-bold">4/64</span></div>
+                <div>CPA Safe: <span id="stat-cpa" class="text-rose-400 font-bold">NO</span></div>
+                <div>Parallel: <span id="stat-par" class="text-emerald-400 font-bold">YES</span></div>
+              </div>
+              <div id="mode-verdict" class="rounded-lg border border-rose-800/60 bg-rose-950/30 p-3 text-rose-200 leading-relaxed">
+                Identical plaintext tiles map to identical ciphertext blocks&mdash;Tux&rsquo;s silhouette survives AES!
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CONSOLE B: TABBED CHAINED-CBC ATTACKER & SWITCHING LEMMA CALCULATOR -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="font-mono text-xs uppercase tracking-wider text-purple-300 font-bold">Console B &middot; Chained-CBC BEAST Exploiter &amp; Switching Lemma Calculator</div>
+            <div class="flex gap-2 text-xs font-mono">
+              <button id="tab-beast" class="cryptex-btn px-3 py-1.5 rounded-lg bg-rose-950/90 text-rose-200 border border-rose-500 font-bold">Chained-CBC Attack</button>
+              <button id="tab-switch" class="cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-slate-700">Switching Bound</button>
+            </div>
+          </div>
+
+          <!-- Panel 1: Chained-CBC CPA Attack -->
+          <div id="panel-beast" class="space-y-3 text-xs font-mono">
+            <p class="text-slate-300 leading-relaxed font-sans text-xs">
+              Simulate SSL 3.0 / TLS 1.0&rsquo;s stateful Chained CBC (<code class="font-mono text-rose-300">IV_next = C_last</code>). The victim encrypts a secret block <code class="font-mono text-amber-300">M &isin; {m&#8320;, m&#8321;}</code>. Craft the chosen-plaintext probe <code class="font-mono text-emerald-300">m_probe = IV&#8320; &oplus; m&#8320; &oplus; C&#8321;</code> to cancel <code class="font-mono text-rose-300">C&#8321;</code> and test if <code class="font-mono text-emerald-300">C_probe == C&#8321;</code>!
+            </p>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="beast-new" class="cryptex-btn px-3 py-1.5 rounded-lg bg-amber-950/80 text-amber-200 border border-amber-500">1. Victim Encrypts Secret Bit</button>
+              <button id="beast-probe" class="cryptex-btn px-3 py-1.5 rounded-lg bg-rose-950/90 text-rose-200 border border-rose-500">2. Fire Probe m&#8324; = IV&#8320; &oplus; m&#8320; &oplus; C&#8321;</button>
+              <span id="beast-status" class="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-slate-300">Ready</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-3 space-y-1">
+                <div class="text-slate-400">PUBLIC OBSERVABLES</div>
+                <div>IV&#8320; : <span id="b-iv0" class="text-sky-300">---</span></div>
+                <div>C&#8321;  : <span id="b-c1" class="text-amber-300">---</span> <span class="text-rose-400">(= IV&#8321;!)</span></div>
+                <div>m&#8320;  : <span class="text-slate-300">0x50415930 (&quot;PAY0&quot;)</span></div>
+              </div>
+              <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-3 space-y-1">
+                <div class="text-slate-400">CHOSEN-PLAINTEXT ORACLE RESULT</div>
+                <div>m&#8324;  : <span id="b-m4" class="text-purple-300">---</span></div>
+                <div>C&#8324;  : <span id="b-c4" class="text-emerald-300">---</span></div>
+                <div>Verdict: <span id="b-verdict" class="text-slate-300 font-bold">Fire probe to distinguish</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 2: Switching Lemma Calculator -->
+          <div id="panel-switch" class="hidden space-y-3 text-xs font-mono">
+            <div class="flex flex-wrap items-center gap-4">
+              <label class="flex items-center gap-2 text-slate-300">
+                Block Size <code class="text-amber-300">n</code>:
+                <select id="sw-n" class="bg-[#090e1a] border border-slate-700 rounded px-2 py-1 text-emerald-300">
+                  <option value="64">64-bit (DES / 3DES)</option>
+                  <option value="128" selected>128-bit (AES)</option>
+                </select>
+              </label>
+              <label class="flex items-center gap-2 text-slate-300 flex-1 min-w-[200px]">
+                Blocks <code class="text-sky-300">q = 2^k</code>:
+                <input id="sw-k" type="range" min="16" max="68" value="48" class="flex-1 accent-emerald-400" />
+                <span id="sw-k-val" class="text-amber-300 font-bold w-12">2^48</span>
+              </label>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-3">
+                <div class="text-slate-400">DATA ENCRYPTED</div>
+                <div id="sw-data" class="text-sm font-bold text-sky-300 mt-1">---</div>
+              </div>
+              <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-3">
+                <div class="text-slate-400">SWITCHING BOUND q&sup2;/2^(n+1)</div>
+                <div id="sw-bound" class="text-sm font-bold text-amber-300 mt-1">---</div>
+              </div>
+              <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-3">
+                <div class="text-slate-400">PC &sect;5.8 REKEY VERDICT</div>
+                <div id="sw-verdict" class="text-sm font-bold text-emerald-300 mt-1">---</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 5: PYTHON HACKER LAB (15 MIN)                     -->
+      <!-- ========================================================= -->
+      <section id="hacker-lab" class="space-y-4 scroll-mt-20">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+            <span class="text-emerald-400 font-mono text-sm">05</span>
+            Red/Blue Python Hacker Lab (Stdlib-Only AES-128 Modes)
+          </h2>
+          <a href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-08-a2-prp-prf-and-modes-of-operation.py" target="_blank" rel="noopener" class="cryptex-btn inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-950/90 text-emerald-300 border border-emerald-600/80 text-xs font-mono font-bold">
+            Open Full Lab on GitHub &rarr;
+          </a>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Run the zero-dependency Python 3 lab to execute all four experiments locally: <strong class="text-white">(1)</strong> recover Tux&rsquo;s silhouette purely from AES-ECB ciphertext, <strong class="text-white">(2)</strong> break stateful Chained-IV CBC with advantage 1.0, <strong class="text-white">(3)</strong> exploit CTR nonce reuse and measure a live 16-bit CBC birthday collision (<code class="font-mono text-xs text-rose-300">P_i &oplus; P_j = C_{i-1} &oplus; C_{j-1}</code>), and <strong class="text-white">(4)</strong> verify NIST FIPS-197 + random-access AES-CTR decryption.
+        </p>
+
+        <div class="rounded-xl border border-slate-700 bg-[#090e1a] overflow-hidden shadow-lg">
+          <div class="flex items-center justify-between px-4 py-2 bg-[#0f172a] border-b border-slate-800 text-xs font-mono">
+            <span class="text-slate-300">day-08-a2-prp-prf-and-modes-of-operation.py &middot; Excerpt</span>
+            <button id="copy-lab-btn" class="cryptex-btn px-2.5 py-1 rounded bg-slate-800 text-emerald-300 border border-slate-700 hover:border-emerald-500">Copy</button>
+          </div>
+          <pre id="lab-code" class="p-4 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed"><code>def ctr_crypt(cipher: AES128, nonce12: bytes, data: bytes, start_counter: int = 0) -&gt; bytes:
+    """96-bit unique nonce + 32-bit big-endian counter (encryption-only PRP, no pad)."""
+    out = bytearray()
+    for blk_idx, offset in enumerate(range(0, len(data), 16)):
+        ctr_blk = nonce12 + struct.pack("&gt;I", (start_counter + blk_idx) &amp; 0xFFFFFFFF)
+        ks = cipher.encrypt_block(ctr_blk)
+        chunk = data[offset:offset + 16]
+        out.extend(xor_bytes(chunk, ks[:len(chunk)]))
+    return bytes(out)
+
+# Red Team: Break SSL 3.0 / TLS 1.0 Chained-IV CBC (IV_next = C_last) in 1 CPA query
+iv0 = iv_state
+c1 = chained_cbc_oracle(victim_msg)          # secret victim_msg in {m0, m1}
+m_probe = xor_bytes(xor_bytes(iv0, m0), c1)  # cancels next IV (= c1) inside XOR!
+c_probe = chained_cbc_oracle(m_probe)
+assert (c_probe == c1) == (victim_msg == m0) # Advantage = 1.0 -&gt; IND-CPA shattered!</code></pre>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 6: KEEPER'S 3-SEAL CHECK & BEYOND THE SEAL        -->
+      <!-- ========================================================= -->
+      <section id="beyond-seal" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">06</span>
+          Keeper&rsquo;s 3-Seal Check &amp; Beyond the Seal
+        </h2>
+
+        <div class="rounded-xl border border-emerald-700/50 bg-[#0c1322] p-5 space-y-3">
+          <div class="font-mono text-xs uppercase tracking-wider text-emerald-300 font-bold">Close the Scroll &amp; Reconstruct Without Looking</div>
+          <ol class="list-decimal list-inside space-y-2 text-sm text-slate-300 leading-relaxed">
+            <li><strong class="text-white">Predictable-IV Break:</strong> Why does reusing <code class="font-mono text-xs text-rose-300">C_last</code> as the next message&rsquo;s IV break CBC under IND-CPA, whereas a predictable counter nonce is completely safe in CTR?</li>
+            <li><strong class="text-white">Switching Lemma Leakage:</strong> When two CBC ciphertext blocks collide (<code class="font-mono text-xs text-amber-300">C_i = C_j</code>), derive the exact plaintext relation leaked&mdash;and explain why 64-bit 3DES hits this wall at ~32 GB while 128-bit AES resists up to <code class="font-mono text-xs text-emerald-300">2&#8310;&#8308;</code> blocks.</li>
+            <li><strong class="text-white">Mode Engineering Trade-Off:</strong> Why does CTR need neither padding nor <code class="font-mono text-xs text-sky-300">AES-Dec</code>, yet suffer a far worse blast radius than CBC if a developer accidentally repeats a nonce?</li>
+          </ol>
+        </div>
+
+        <!-- 3-Card Beyond the Seal Navigation Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-amber-300 font-bold">REMINDS &middot; DAY 07</div>
+            <div class="font-semibold text-white">Block Ciphers &amp; AES</div>
+            <p class="text-slate-400 leading-relaxed">Rijndael&rsquo;s 128-bit Strong PRP over GF(2&#8312;) supplies the secure core permutation wrapped by CBC and CTR.</p>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-emerald-300 font-bold">TODAY &middot; DAY 08</div>
+            <div class="font-semibold text-white">PRPs, PRFs &amp; Modes</div>
+            <p class="text-slate-400 leading-relaxed">Switching Lemma, ECB Tux failure, Chained-CBC CPA break, PKCS#7 vs. CTS, and parallel random-access CTR.</p>
+          </div>
+          <div class="rounded-xl border border-purple-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-purple-300 font-bold">BRIDGES TO &middot; DAY 09</div>
+            <div class="font-semibold text-white">Padding Oracles &amp; Cryptanalysis</div>
+            <p class="text-slate-400 leading-relaxed">Next scroll: weaponize unauthenticated CBC&rsquo;s PKCS#7 error bit to decrypt arbitrary ciphertext byte-by-byte.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- STICKY RIGHT SCROLL-SPY TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-4">
+      <div class="rounded-xl border border-slate-800 bg-[#0c1322]/90 p-4 space-y-3">
+        <div class="font-mono text-xs font-bold uppercase tracking-wider text-slate-300">On This Scroll</div>
+        <nav class="space-y-1">
+          <a href="#myth-hook" class="toc-link active">00 &middot; ECB Ghost &amp; Threat</a>
+          <a href="#prf-prp-lemma" class="toc-link">01 &middot; PRFs, PRPs &amp; Lemma</a>
+          <a href="#mode-architecture" class="toc-link">02 &middot; Modes &amp; CTR Zoom</a>
+          <a href="#source-matrix" class="toc-link">03 &middot; Cross-Source Matrix</a>
+          <a href="#cryptex-playground" class="toc-link">04 &middot; Cryptex Playground</a>
+          <a href="#hacker-lab" class="toc-link">05 &middot; Python Hacker Lab</a>
+          <a href="#beyond-seal" class="toc-link">06 &middot; 3-Seal Check &amp; Links</a>
+        </nav>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-[#090e1a] p-4 space-y-2 text-xs font-mono">
+        <div class="text-amber-300 font-bold">Key Formulae</div>
+        <div class="text-purple-300">Switch: &le; q(q&minus;1)/2&#8319;&#8314;&#185;</div>
+        <div class="text-emerald-300">CTR: C_i = F_K(N&parallel;i) &oplus; P_i</div>
+        <div class="text-sky-300">CBC: C_i = E_K(P_i &oplus; C_{i-1})</div>
+        <div class="text-rose-300">Leak: P_i&oplus;P_j = C_{i-1}&oplus;C_{j-1}</div>
+      </div>
+    </aside>
+
+  </div>
+
+  <script>
+    // 1. Scroll-spy TOC
+    (() => {
+      const links = Array.from(document.querySelectorAll('.toc-link'));
+      const secs = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+      const onScroll = () => {
+        const y = window.scrollY + 120; let cur = secs[0];
+        for (const s of secs) if (s.offsetTop <= y) cur = s;
+        links.forEach(a => a.classList.toggle('active', cur && a.getAttribute('href') === '#' + cur.id));
+      };
+      window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
+    })();
+
+    // Deterministic 32-bit keyed bijection (PRP) for in-browser mode simulation
+    const prp32 = (key, x) => {
+      let l = (x >>> 16) & 0xFFFF, r = x & 0xFFFF;
+      for (let i = 0; i < 4; i++) {
+        let h = Math.imul((r ^ key ^ (i * 0x9E3779B9)) >>> 0, 0x7FEB352D) >>> 0;
+        h = Math.imul((h ^ (h >>> 15)) >>> 0, 0x846CA68B) >>> 0;
+        const nl = r; r = (l ^ ((h ^ (h >>> 16)) & 0xFFFF)) & 0xFFFF; l = nl;
+      }
+      return ((l << 16) | r) >>> 0;
+    };
+
+    // 2. Console A: 8x8 Tux Ghost Mode Visualizer
+    (() => {
+      const $ = id => document.getElementById(id);
+      const grid = [
+        0,0,1,1,1,1,0,0, 0,1,2,1,1,2,1,0, 0,1,1,3,3,1,1,0, 0,1,0,0,0,0,1,0,
+        1,0,0,0,0,0,0,1, 1,0,0,0,0,0,0,1, 0,1,0,0,0,0,1,0, 0,0,3,0,0,3,0,0
+      ];
+      const msg2 = Array.from({length: 64}, (_, i) => (Math.floor(i / 8) >= 3 && Math.floor(i / 8) <= 4) ? 2 : 0);
+      let mode = 'ecb', key = 0xA5C391E7, iv = 0x4F29B813, nonce = 0x18D4E200;
+      const ptColors = ['#0f172a', '#cbd5e1', '#38bdf8', '#fbbf24'];
+      const hashColor = u => `hsl(${u % 360}, ${60 + ((u >>> 9) % 28)}%, ${38 + ((u >>> 16) % 24)}%)`;
+      const encryptBlocks = (blocks, m, ivVal, nVal) => {
+        const out = new Array(64); let prev = ivVal >>> 0;
+        for (let i = 0; i < 64; i++) {
+          const p = (blocks[i] * 0x11111111) >>> 0;
+          if (m === 'ecb') out[i] = prp32(key, p);
+          else if (m === 'cbc-fixed' || m === 'cbc-rand') { out[i] = prev = prp32(key, (p ^ prev) >>> 0); }
+          else out[i] = (p ^ prp32(key, (nVal + i) >>> 0)) >>> 0;
+        }
+        return out;
+      };
+      const render = () => {
+        const ptEl = $('pt-grid'), ctEl = $('ct-grid'); ptEl.innerHTML = ''; ctEl.innerHTML = '';
+        grid.forEach((v, idx) => {
+          const d = document.createElement('button'); d.type = 'button'; d.className = 'tile-cell';
+          d.style.backgroundColor = ptColors[v]; d.title = `Tile #${idx} (click to cycle)`;
+          d.addEventListener('click', () => { grid[idx] = (grid[idx] + 1) % 4; render(); });
+          ptEl.appendChild(d);
+        });
+        let ctBlocks, cpaText, parText, verdict, vClass, subText;
+        if (mode === 'ecb') {
+          ctBlocks = encryptBlocks(grid, 'ecb', 0, 0); cpaText = 'NO'; parText = 'YES'; subText = 'ECB';
+          verdict = 'Identical plaintext tiles encrypt to identical ciphertext blocks—Tux’s silhouette survives AES!';
+          vClass = 'rounded-lg border border-rose-800/60 bg-rose-950/30 p-3 text-rose-200 leading-relaxed';
+        } else if (mode === 'cbc-fixed') {
+          const ctA = encryptBlocks(grid, 'cbc-fixed', 0, 0), tw = grid.slice(); tw[28] = (tw[28] + 1) % 4;
+          const ctB = encryptBlocks(tw, 'cbc-fixed', 0, 0), same = ctA.filter((v, i) => v === ctB[i]).length;
+          ctBlocks = ctA; cpaText = 'NO'; parText = 'DEC ONLY'; subText = 'CBC Fixed IV=0';
+          verdict = `Fixed IV leaks common prefixes: editing tile #28 leaves the first ${same} ciphertext blocks bit-for-bit identical across messages!`;
+          vClass = 'rounded-lg border border-amber-800/60 bg-amber-950/30 p-3 text-amber-200 leading-relaxed';
+        } else if (mode === 'cbc-rand') {
+          ctBlocks = encryptBlocks(grid, 'cbc-rand', iv, 0); cpaText = 'YES'; parText = 'DEC ONLY'; subText = 'CBC Rand IV';
+          verdict = 'Fresh random IV chains every block: zero visual silhouette, IND-CPA secure (sequential encryption & PKCS#7 padding).';
+          vClass = 'rounded-lg border border-emerald-800/60 bg-emerald-950/30 p-3 text-emerald-200 leading-relaxed';
+        } else if (mode === 'ctr-ok') {
+          ctBlocks = encryptBlocks(grid, 'ctr-ok', 0, nonce); cpaText = 'YES'; parText = 'FULL'; subText = 'CTR Unique N';
+          verdict = 'Unique nonce + counter creates an independent keystream: full parallelism, random access, zero padding, and IND-CPA security.';
+          vClass = 'rounded-lg border border-emerald-800/60 bg-emerald-950/30 p-3 text-emerald-200 leading-relaxed';
+        } else {
+          const c1 = encryptBlocks(grid, 'ctr-ok', 0, nonce), c2 = encryptBlocks(msg2, 'ctr-ok', 0, nonce);
+          ctBlocks = c1.map((v, i) => (v ^ c2[i]) >>> 0); cpaText = 'BROKEN'; parText = 'FULL'; subText = 'C1 XOR C2 = P1 XOR P2';
+          verdict = 'CATASTROPHIC NONCE REUSE: Eve XORs C1 ^ C2 to cancel the keystream completely—Tux’s ghost reappears overlaid with message 2!';
+          vClass = 'rounded-lg border border-rose-800/60 bg-rose-950/30 p-3 text-rose-200 leading-relaxed';
+        }
+        const uniq = new Set(ctBlocks).size;
+        ctBlocks.forEach(c => {
+          const d = document.createElement('div'); d.className = 'tile-cell';
+          d.style.backgroundColor = (mode === 'ctr-reuse' && c === 0) ? '#06090f' : hashColor(c);
+          d.title = '0x' + c.toString(16).padStart(8, '0'); ctEl.appendChild(d);
+        });
+        $('ct-grid-title').textContent = mode === 'ctr-reuse' ? 'EVE COMPUTES C1 XOR C2' : 'CIPHERTEXT BLOCK HASHES';
+        $('ct-grid-sub').textContent = subText; $('stat-distinct').textContent = `${uniq}/64`;
+        $('stat-cpa').textContent = cpaText; $('stat-cpa').className = (cpaText === 'YES') ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold';
+        $('stat-par').textContent = parText; $('mode-uniq-badge').textContent = `Unique Blocks: ${uniq} / 64`;
+        $('mode-uniq-badge').className = (uniq >= 60 && mode !== 'cbc-fixed')
+          ? 'font-mono text-xs px-2.5 py-1 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-700/70'
+          : 'font-mono text-xs px-2.5 py-1 rounded-full bg-rose-950/80 text-rose-300 border border-rose-700/70';
+        $('mode-verdict').className = vClass; $('mode-verdict').textContent = verdict;
+      };
+      document.querySelectorAll('.mode-btn').forEach(btn => btn.addEventListener('click', () => {
+        mode = btn.dataset.mode;
+        document.querySelectorAll('.mode-btn').forEach(b => {
+          const active = b.dataset.mode === mode, bad = mode === 'ecb' || mode === 'ctr-reuse';
+          b.className = active ? (bad ? 'mode-btn cryptex-btn px-3 py-1.5 rounded-lg bg-rose-950/90 text-rose-200 border border-rose-500 font-bold'
+            : 'mode-btn cryptex-btn px-3 py-1.5 rounded-lg bg-emerald-950/90 text-emerald-200 border border-emerald-500 font-bold')
+            : 'mode-btn cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-slate-700';
+        });
+        render();
+      }));
+      $('reseed-mode-btn').addEventListener('click', () => { key = (Math.random() * 0xFFFFFFFF) >>> 0; iv = (Math.random() * 0xFFFFFFFF) >>> 0; nonce = (Math.random() * 0xFFFFFF00) >>> 0; render(); });
+      render();
+    })();
+
+    // 3. Console B: Chained-CBC Attacker, Switching Lemma Calculator & Copy Lab
+    (() => {
+      const $ = id => document.getElementById(id), hx = n => (n >>> 0).toString(16).toUpperCase().padStart(8, '0');
+      const m0 = 0x50415930, m1 = 0x45564531; let bKey = 0, bIv0 = 0, bC1 = 0, bSecret = 0;
+      const setupBeast = () => {
+        bKey = (Math.random() * 0xFFFFFFFF) >>> 0; bIv0 = (Math.random() * 0xFFFFFFFF) >>> 0; bSecret = Math.random() < 0.5 ? 0 : 1;
+        bC1 = prp32(bKey, ((bSecret === 0 ? m0 : m1) ^ bIv0) >>> 0);
+        $('b-iv0').textContent = '0x' + hx(bIv0); $('b-c1').textContent = '0x' + hx(bC1);
+        $('b-m4').textContent = '---'; $('b-c4').textContent = '---';
+        $('b-verdict').textContent = 'Victim encrypted hidden bit. Click step 2 to attack!';
+        $('b-verdict').className = 'text-amber-300 font-bold'; $('beast-status').textContent = 'Victim C1 captured';
+      };
+      const fireProbe = () => {
+        const m4 = (bIv0 ^ m0 ^ bC1) >>> 0, c4 = prp32(bKey, (m4 ^ bC1) >>> 0), guess = (c4 === bC1) ? 0 : 1;
+        $('b-m4').textContent = '0x' + hx(m4); $('b-c4').textContent = '0x' + hx(c4);
+        $('b-verdict').textContent = (c4 === bC1)
+          ? `MATCH (C4 == C1) => Secret MUST be m0! (Actual: m${bSecret}, 100% WIN)`
+          : `NO MATCH (C4 != C1) => Secret MUST be m1! (Actual: m${bSecret}, 100% WIN)`;
+        $('b-verdict').className = 'text-emerald-400 font-bold'; $('beast-status').textContent = `IND-CPA Broken (guess=${guess}, real=${bSecret})`;
+      };
+      $('beast-new').addEventListener('click', setupBeast); $('beast-probe').addEventListener('click', fireProbe); setupBeast();
+
+      const updateSwitch = () => {
+        const n = parseInt($('sw-n').value, 10), k = parseInt($('sw-k').value, 10);
+        $('sw-k-val').textContent = '2^' + k;
+        const units = ['B','KB','MB','GB','TB','PB','EB','ZB']; let val = Math.pow(2, k) * (n / 8), u = 0;
+        while (val >= 1024 && u < units.length - 1) { val /= 1024; u++; }
+        $('sw-data').textContent = `${val >= 100 ? val.toFixed(0) : val.toFixed(2)} ${units[u]}`;
+        const exp = 2 * k - (n + 1), safeLimit = n / 2 - 16;
+        $('sw-bound').textContent = exp >= 0 ? '≈ 1.0 (COLLISION!)' : `2^(${exp}) ≈ ${Math.pow(2, exp).toExponential(2)}`;
+        if (k <= safeLimit) { $('sw-verdict').textContent = `SAFE (≤ 2^${safeLimit} PC limit)`; $('sw-verdict').className = 'text-sm font-bold text-emerald-400 mt-1'; }
+        else if (k < n / 2) { $('sw-verdict').textContent = 'WARNING: Rekey Soon!'; $('sw-verdict').className = 'text-sm font-bold text-amber-300 mt-1'; }
+        else { $('sw-verdict').textContent = 'BROKEN: Birthday Wall!'; $('sw-verdict').className = 'text-sm font-bold text-rose-400 mt-1'; }
+      };
+      $('sw-n').addEventListener('change', updateSwitch); $('sw-k').addEventListener('input', updateSwitch); updateSwitch();
+
+      $('tab-beast').addEventListener('click', () => {
+        $('panel-beast').classList.remove('hidden'); $('panel-switch').classList.add('hidden');
+        $('tab-beast').className = 'cryptex-btn px-3 py-1.5 rounded-lg bg-rose-950/90 text-rose-200 border border-rose-500 font-bold';
+        $('tab-switch').className = 'cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-slate-700';
+      });
+      $('tab-switch').addEventListener('click', () => {
+        $('panel-switch').classList.remove('hidden'); $('panel-beast').classList.add('hidden');
+        $('tab-switch').className = 'cryptex-btn px-3 py-1.5 rounded-lg bg-amber-950/90 text-amber-200 border border-amber-500 font-bold';
+        $('tab-beast').className = 'cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-slate-700';
+      });
+      $('copy-lab-btn').addEventListener('click', () => {
+        navigator.clipboard?.writeText($('lab-code').innerText);
+        $('copy-lab-btn').textContent = 'Copied!'; setTimeout(() => { $('copy-lab-btn').textContent = 'Copy'; }, 1500);
+      });
+    })();
+  </script>
+</body>
+</html>
