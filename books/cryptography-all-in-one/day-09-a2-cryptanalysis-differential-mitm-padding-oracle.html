@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 09 &middot; Breaking the Forge: Meet-in-the-Middle, Differential Trails &amp; Padding Oracles</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 120%; }
+    .cryptex-root { background: radial-gradient(ellipse at 85% 6%, rgba(248,113,113,.09), transparent 44%), radial-gradient(ellipse at 14% 46%, rgba(251,191,36,.07), transparent 44%), radial-gradient(ellipse at 78% 82%, rgba(192,132,252,.07), transparent 42%), #06090f; color: #e2e8f0; min-height: 100vh; }
+    .cryptex-stage { background: #0b1220; color: #e2e8f0; border: 1.5px solid #1e293b; border-radius: 16px; box-shadow: 0 18px 42px rgba(0,0,0,.45); }
+    .cryptex-table { width: 100%; border-collapse: collapse; font-size: .84rem; color: #e2e8f0; background: #090e1a; }
+    .cryptex-table th, .cryptex-table td { border: 1.5px solid #283548; padding: 10px 12px; text-align: left; vertical-align: top; }
+    .cryptex-table th { text-align: center; font-weight: 700; background: #0f172a; color: #f8fafc; }
+    .cryptex-table th span { display: block; font-weight: 400; font-style: italic; color: #94a3b8; font-size: .74rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: #94a3b8; font-size: .82rem; text-decoration: none; transition: color .15s, border-color .15s; }
+    .toc-link:hover, .toc-link.active { color: #34d399; border-left-color: #34d399; font-weight: 600; }
+    .cryptex-btn { transition: transform .12s ease, border-color .15s ease, background-color .15s ease; }
+    .cryptex-btn:hover { transform: translateY(-1px); }
+    .ddt-cell { transition: transform .12s ease, background-color .15s ease, border-color .15s ease; }
+    .ddt-cell:hover { transform: scale(1.06); }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #06090f;
+    --content: #090e1a;
+    --card: #0c1322;
+    --sidebar: #090e1a;
+    --border: #1e293b;
+    --card-border: #1e293b;
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --placeholder: #64748b;
+    --code-foreground: #34d399;
+    --primary: #10b981;
+    --primary-foreground: #022c22;
+    --secondary: #052e1c;
+    --secondary-foreground: #6ee7b7;
+    --accent: #2b1905;
+    --link: #34d399;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #f87171;
+    --chart-1: #34d399;
+    --chart-2: #fbbf24;
+    --chart-3: #c084fc;
+    --chart-4: #60a5fa;
+    --chart-5: #f87171;
+    --chart-6: #2dd4bf;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #06090f;
+    color: #e2e8f0;
+  }
+  .pub-nav-bar {
+    background: #090e1a;
+    border-bottom: 1px solid #1e293b;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #34d399;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    color: #fbbf24;
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: #052e1c;
+    border: 1px solid #10b981;
+    color: #6ee7b7 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="cryptex-root antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../cryptography-all-in-one.html">&larr; Codex Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-09-a2-cryptanalysis-differential-mitm-padding-oracle.py" target="_blank" rel="noopener">Hacker Lab (.py)</a></div><div class="pub-nav-pills"><a href="day-08-a2-prp-prf-and-modes-of-operation.html">&larr; Day 08</a> &middot; <span style="font-weight:700;color:#fbbf24;">DAY 09 / 56 &middot; SC Ch.4 · KL §5.1.1, §7.2.6 · PC §5.8 · CS255 L5</span></div></div></nav>
+
+
+  <!-- TOP OBSIDIAN TELEMETRY HEADER -->
+  <header class="sticky top-0 z-20 bg-[#06090f]/95 backdrop-blur border-b border-slate-800 px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-mono font-bold text-slate-950 bg-rose-400">&#9670;</span>
+        <span class="font-bold text-sm tracking-tight text-slate-100">Cryptography - All-in-one &middot; Day 09 / 56</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/70">Arc II &middot; Symmetric Forge</span>
+        <span class="px-2.5 py-1 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">~60m Study</span>
+        <span class="hidden md:inline text-slate-400">SC Ch.4 &middot; KL &sect;5.1.1, &sect;7.2.4, &sect;7.2.6 &middot; PC &sect;5.8 &middot; CS255 L5</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING GRIMOIRE -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER READING COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- SECTION 0: MYTH & THREAT HOOK (10 MIN)                    -->
+      <!-- ========================================================= -->
+      <section id="myth-hook" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-mono text-amber-300/90">ARC II: SYMMETRIC FORGE &amp; FIRST APPLICATIONS &rsaquo; SC Ch.4 &middot; KL &sect;5.1.1, &sect;7.2.4, &sect;7.2.6 &middot; PC &sect;5.8 &middot; CS255 L5</div>
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-white leading-tight">
+          Breaking the Forge: Meet-in-the-Middle, Differential Trails &amp; Padding Oracles
+        </h1>
+        <p class="text-base text-slate-300 leading-relaxed">
+          When DES&rsquo;s 56-bit key grew too small in the 1970s, encrypting twice with two independent keys (<code class="font-mono text-xs text-rose-300">2-DES</code>, 112 key bits) seemed an obvious cure&mdash;yet Diffie and Hellman shattered it in <strong class="text-amber-300">2<sup>57</sup></strong> steps by meeting in the middle. Decades later, servers running unbroken AES-CBC suffered an even harsher indignity: returning a single bit&mdash;<em class="text-rose-300">&ldquo;invalid padding&rdquo;</em> vs <em class="text-emerald-300">&ldquo;valid padding&rdquo;</em>&mdash;lets an active attacker decrypt any TLS record or web token <strong class="text-white">byte-by-byte in ~128 queries per byte</strong> without ever touching the key.
+          <strong class="text-white">How do cryptanalysts break block ciphers from the outside (key composition), the inside (round structure), and the protocol wrapper (chosen-ciphertext oracles)?</strong>
+        </p>
+
+        <!-- 1-Hour Cognitive Pacing Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-amber-300 font-bold">10m</span> Three Shatterings</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-emerald-300 font-bold">25m</span> MitM, Trails &amp; CCA</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-purple-300 font-bold">10m</span> Cryptex Simulators</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-sky-300 font-bold">15m</span> Python Lab &amp; Seals</div>
+        </div>
+
+        <!-- Arcane Threat Admonition Box -->
+        <div class="rounded-xl border border-amber-500/40 bg-[#0c1322] p-4 flex gap-3.5 items-start shadow-lg">
+          <div class="w-1 self-stretch rounded-full bg-gradient-to-b from-rose-400 via-amber-400 to-emerald-400 shrink-0"></div>
+          <div class="space-y-1.5 text-sm">
+            <div class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold">Irreducible Security Seal &middot; IND-CPA Is Defenseless Against Active Oracles</div>
+            <p class="text-slate-300 leading-relaxed">
+              A strong PRP like AES stops differential and linear trails inside its 10&ndash;14 rounds, and 3DES blocks simple double-encryption MitM&mdash;yet <strong class="text-white">none of our unauthenticated modes (CBC, CTR) achieve IND-CCA security</strong> (KL &sect;5.1.2). Whenever an adversary can mutate ciphertext bytes and observe <em>any</em> decryption side-effect (an HTTP 500 vs 403, a TLS alert, or timing skew), malleability turns a 1-bit oracle into full plaintext recovery. Secrecy without integrity collapses under active attack.
+            </p>
+          </div>
+        </div>
+
+        <!-- 3-Card Threat Threshold Strip -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+          <div class="rounded-xl border border-amber-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-amber-300 font-bold">OUTSIDE &middot; 2-DES MitM</div>
+            <div class="text-slate-300 leading-relaxed">Double encryption yields <code class="text-amber-200">2<sup>n+1</sup></code> time + <code class="text-amber-200">2<sup>n</sup></code> space, not <code class="text-slate-400">2<sup>2n</sup></code>. 3DES (168b) drops to <strong class="text-white">112-bit</strong> security.</div>
+          </div>
+          <div class="rounded-xl border border-purple-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-purple-300 font-bold">INSIDE &middot; &Delta;X &rarr; &Delta;Y TRAILS</div>
+            <div class="text-slate-300 leading-relaxed">XOR differences cancel round keys: <code class="text-purple-200">(x&#8321;&oplus;k)&oplus;(x&#8322;&oplus;k) = &Delta;x</code>. Biased S-box DDTs peel off final subkeys.</div>
+          </div>
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-rose-300 font-bold">WRAPPER &middot; PKCS#7 ORACLE</div>
+            <div class="text-slate-300 leading-relaxed">CBC flips propagate verbatim: <code class="text-rose-200">C&#8321;&prime; = C&#8321;&oplus;&Delta; &rArr; P&#8322;&prime; = P&#8322;&oplus;&Delta;</code>. ~128 queries/byte recover full blocks.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: MEET-IN-THE-MIDDLE & 2-DES / 3DES (8 MIN)      -->
+      <!-- ========================================================= -->
+      <section id="mitm-trap" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">01</span>
+          Meet-in-the-Middle: Why Double-DES Died &amp; 3DES Lost a Key
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          Katz &amp; Lindell (&sect;7.2.4) warn against tweaking a battle-tested cipher&rsquo;s internals to lengthen its key; instead, treat the cipher <code class="font-mono text-xs text-sky-300">E</code> as a black box. Composing it twice&mdash;<code class="font-mono text-xs text-amber-300">C = E(K&#8322;, E(K&#8321;, P))</code>&mdash;doubles key material to <code class="font-mono text-xs text-slate-200">2n = 112</code> bits, yet fails catastrophically because the attacker can <strong class="text-white">attack from both ends simultaneously</strong> (SC pp. 72&ndash;74):
+        </p>
+
+        <!-- Obsidian SVG: Meet-in-the-Middle & 3DES EDE -->
+        <div class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <div class="flex items-center justify-between mb-3 text-xs font-mono">
+            <span class="text-amber-300 font-bold">OBSIDIAN CIRCUIT &middot; MEET-IN-THE-MIDDLE ON 2-DES &amp; 3DES-EDE</span>
+            <span class="text-slate-400">SC Figs. 4-11, 4-12 &middot; KL &sect;7.2.4</span>
+          </div>
+          <svg viewBox="0 0 760 235" class="w-full min-w-[600px] h-auto" role="img" aria-label="Meet-in-the-Middle diagram for Double-DES and 3DES EDE">
+            <defs>
+              <marker id="arr-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa"/>
+              </marker>
+              <marker id="arr-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
+              </marker>
+              <marker id="arr-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+              </marker>
+            </defs>
+
+            <!-- Top Panel: 2-DES MitM -->
+            <text x="16" y="22" fill="#fbbf24" font-size="13" font-family="ui-monospace, monospace" font-weight="700">2-DES COLLISION ATTACK (2&#8309;&#8310; + 2&#8309;&#8310; = 2&#8309;&#8311; OPS)</text>
+
+            <rect x="16" y="42" width="76" height="44" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="54" y="69" text-anchor="middle" fill="#f1f5f9" font-size="14" font-family="ui-monospace, monospace" font-weight="700">P</text>
+
+            <line x1="92" y1="64" x2="128" y2="64" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky)"/>
+
+            <rect x="132" y="42" width="128" height="44" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75"/>
+            <text x="196" y="61" text-anchor="middle" fill="#34d399" font-size="13" font-family="ui-monospace, monospace" font-weight="700">E(K&#8321;, P)</text>
+            <text x="196" y="77" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">&forall; K&#8321; &isin; {0,1}&#8309;&#8310;</text>
+
+            <line x1="260" y1="64" x2="298" y2="64" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)"/>
+
+            <!-- Middle Hash Table -->
+            <rect x="302" y="34" width="156" height="60" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="2" stroke-dasharray="5,3"/>
+            <text x="380" y="56" text-anchor="middle" fill="#fbbf24" font-size="13" font-family="ui-monospace, monospace" font-weight="700">MIDDLE TABLE z</text>
+            <text x="380" y="74" text-anchor="middle" fill="#f8fafc" font-size="12" font-family="ui-monospace, monospace">E(K&#8321;,P) == D(K&#8322;,C)?</text>
+            <text x="380" y="88" text-anchor="middle" fill="#cbd5e1" font-size="11.5" font-family="ui-monospace, monospace">~2&#8309;&#8310; rows (~1 EB)</text>
+
+            <line x1="498" y1="64" x2="462" y2="64" stroke="#f87171" stroke-width="2" marker-end="url(#arr-rose)"/>
+
+            <rect x="502" y="42" width="128" height="44" rx="10" fill="#2f090c" stroke="#f87171" stroke-width="1.75"/>
+            <text x="566" y="61" text-anchor="middle" fill="#f87171" font-size="13" font-family="ui-monospace, monospace" font-weight="700">D(K&#8322;, C)</text>
+            <text x="566" y="77" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">&forall; K&#8322; &isin; {0,1}&#8309;&#8310;</text>
+
+            <line x1="666" y1="64" x2="634" y2="64" stroke="#f87171" stroke-width="2" marker-end="url(#arr-rose)"/>
+
+            <rect x="670" y="42" width="74" height="44" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="707" y="69" text-anchor="middle" fill="#f1f5f9" font-size="14" font-family="ui-monospace, monospace" font-weight="700">C</text>
+
+            <!-- False-positive callout -->
+            <text x="380" y="114" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace">1 pair leaves 2&#178;&#8319;&#8315;&#8467; = 2&#8308;&#8312; false candidates &rarr; 2nd known pair (P&#8322;,C&#8322;) isolates true (K&#8321;,K&#8322;)</text>
+
+            <line x1="16" y1="132" x2="744" y2="132" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="4,4"/>
+
+            <!-- Bottom Panel: 3DES EDE -->
+            <text x="16" y="156" fill="#c084fc" font-size="13" font-family="ui-monospace, monospace" font-weight="700">3DES-EDE (168-BIT KEY &rarr; 112-BIT SECURITY; NIST DEPRECATED 2024)</text>
+
+            <rect x="16" y="170" width="60" height="44" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="46" y="197" text-anchor="middle" fill="#f1f5f9" font-size="14" font-family="ui-monospace, monospace" font-weight="700">P</text>
+            <line x1="76" y1="192" x2="108" y2="192" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky)"/>
+
+            <rect x="112" y="170" width="128" height="44" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75"/>
+            <text x="176" y="197" text-anchor="middle" fill="#34d399" font-size="13" font-family="ui-monospace, monospace" font-weight="700">DES_E(K&#8321;)</text>
+            <line x1="240" y1="192" x2="274" y2="192" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-sky)"/>
+
+            <!-- Split marker -->
+            <line x1="257" y1="164" x2="257" y2="224" stroke="#fbbf24" stroke-width="2" stroke-dasharray="4,3"/>
+            <text x="257" y="232" text-anchor="middle" fill="#fbbf24" font-size="11.5" font-family="ui-monospace, monospace">MitM cut (2&#8309;&#8310; vs 2&#185;&#185;&#178;)</text>
+
+            <rect x="278" y="170" width="128" height="44" rx="10" fill="#240b3b" stroke="#c084fc" stroke-width="1.75"/>
+            <text x="342" y="197" text-anchor="middle" fill="#c084fc" font-size="13" font-family="ui-monospace, monospace" font-weight="700">DES_D(K&#8322;)</text>
+            <line x1="406" y1="192" x2="438" y2="192" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky)"/>
+
+            <rect x="442" y="170" width="128" height="44" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75"/>
+            <text x="506" y="197" text-anchor="middle" fill="#34d399" font-size="13" font-family="ui-monospace, monospace" font-weight="700">DES_E(K&#8323;)</text>
+            <line x1="570" y1="192" x2="602" y2="192" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky)"/>
+
+            <rect x="606" y="170" width="138" height="44" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="675" y="189" text-anchor="middle" fill="#f1f5f9" font-size="13" font-family="ui-monospace, monospace" font-weight="700">C (64-bit)</text>
+            <text x="675" y="205" text-anchor="middle" fill="#94a3b8" font-size="11.5" font-family="ui-monospace, monospace">K&#8321;=K&#8322;=K&#8323; &rArr; DES</text>
+          </svg>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div class="rounded-xl border border-amber-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono font-bold text-amber-300">WHY 3DES USES E&ndash;D&ndash;E (NOT E&ndash;E&ndash;E)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Setting <code class="font-mono text-amber-200">K&#8321; = K&#8322; = K&#8323;</code> cancels <code class="font-mono text-slate-200">D(K&#8322;, E(K&#8321;, P)) = P</code>, letting legacy hardware emulate single DES (SC p. 73). Because DES is modeled as a strong PRP, reversing the middle stage costs zero security.
+            </p>
+          </div>
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono font-bold text-rose-300">WHY NIST RETIRED 3DES (2017 &amp; 2024)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Two-key 3DES (<code class="font-mono text-rose-200">K&#8323; = K&#8321;</code>) falls to a <code class="font-mono text-slate-200">2<sup>n+&ell;&minus;t</sup></code> known-plaintext trade-off (deprecated 2017). Three-key 3DES was disallowed in 2024: its 64-bit block leaks at <code class="font-mono text-rose-200">2<sup>32</sup></code> blocks (~32 GB, Sweet32) and runs 3&times; slower than AES.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: DIFFERENTIAL, LINEAR & MODE LEAKAGE (9 MIN)    -->
+      <!-- ========================================================= -->
+      <section id="differential-linear" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">02</span>
+          Inside the Cipher: Differential Trails, Linear Biases &amp; Mode Leakage
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          To break a block cipher faster than brute force, cryptanalysts exploit non-uniform statistical trails across rounds (KL &sect;7.2.6, CS255 L5). Two pillars dominate modern cipher evaluation:
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="rounded-xl border border-purple-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs font-bold text-purple-300">DIFFERENTIAL CRYPTANALYSIS</span>
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-purple-950/70 text-purple-300 border border-purple-700/60">Biham &amp; Shamir</span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              <strong class="text-white">Chosen-plaintext attack.</strong> Pick pairs <code class="font-mono text-purple-200">(x&#8321;, x&#8322;)</code> with fixed XOR difference <code class="font-mono text-purple-200">&Delta;x = x&#8321; &oplus; x&#8322;</code>. Key mixing vanishes: <code class="font-mono text-emerald-300">(x&#8321;&oplus;k) &oplus; (x&#8322;&oplus;k) = &Delta;x</code>! Only nonlinear S-boxes alter differences, quantified by their <strong class="text-white">Difference Distribution Table (DDT)</strong>. Chaining high-probability S-box transitions across <code class="font-mono">r&minus;1</code> rounds yields <code class="font-mono text-amber-300">p &gg; 2<sup>&minus;&ell;</sup></code>, letting you guess a small slice of the final subkey <code class="font-mono">k<sub>r+1</sub></code>, partially decrypt, and spot the spike!
+            </p>
+            <div class="text-xs font-mono text-slate-400 pt-1 border-t border-slate-800">
+              FEAL-8: <span class="text-rose-300">1,000 CP</span> (&lt;2 min) &middot; DES: <span class="text-amber-300">2<sup>47</sup> CP</span> (IBM/NSA hardened DES S-boxes secretly)
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-sky-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs font-bold text-sky-300">LINEAR CRYPTANALYSIS &amp; QUANTUM</span>
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-sky-950/70 text-sky-300 border border-sky-700/60">Matsui &middot; CS255 L5</span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              <strong class="text-white">Known-plaintext attack</strong> (far easier to mount on real files!). Find bit masks <code class="font-mono text-sky-200">(I, O, K)</code> whose XOR parity deviates from 1/2 by bias <code class="font-mono text-amber-300">&epsilon; = |Pr[x<sub>I</sub> &oplus; y<sub>O</sub> &oplus; k<sub>K</sub> = 0] &minus; 1/2|</code>. Recovering key parity bits needs <code class="font-mono text-sky-200">O(1/&epsilon;&sup2;)</code> known pairs&mdash;breaking DES with <strong class="text-amber-300">2<sup>43</sup> KP</strong>. CS255 L5 adds two orthogonal threats: <strong class="text-rose-300">side-channels</strong> (cache-timing / power leakage on S-box table lookups, cured by AES-NI / bit-slicing) and <strong class="text-purple-300">Grover&rsquo;s quantum search</strong> (<code class="font-mono">2<sup>n/2</sup></code> &rArr; use AES-256 for 128-bit post-quantum security).
+            </p>
+          </div>
+        </div>
+
+        <!-- Worked KL §7.2.6 3-Round Differential Trail Banner -->
+        <div class="rounded-xl border border-slate-800 bg-[#090e1a] p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+            <span class="text-emerald-300 font-bold">KL &sect;7.2.6 WORKED TRAIL &middot; 4-ROUND 16-BIT SPN (p &ge; 1/64 vs 2<sup>&minus;16</sup> RANDOM)</span>
+            <span class="text-slate-400">Low-weight filter peels 8 bits of k&#8325;</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs font-mono text-center">
+            <div class="rounded-lg bg-[#0c1322] border border-purple-700/50 p-2.5">
+              <div class="text-slate-400">INPUT &Delta;x</div>
+              <div class="text-purple-300 font-bold mt-0.5">0000 1100 0000 0000</div>
+              <div class="text-slate-400 mt-0.5">Active: S&#8322; (0xC)</div>
+            </div>
+            <div class="rounded-lg bg-[#0c1322] border border-emerald-700/50 p-2.5">
+              <div class="text-slate-400">R1: S&#8322; &rarr; P(5&rarr;12)</div>
+              <div class="text-emerald-300 font-bold mt-0.5">0xC &rarr; 0x8 (p = 1/4)</div>
+              <div class="text-slate-400 mt-0.5">Next: S&#8323; (0x1)</div>
+            </div>
+            <div class="rounded-lg bg-[#0c1322] border border-emerald-700/50 p-2.5">
+              <div class="text-slate-400">R2: S&#8323; &rarr; P(10&rarr;1)</div>
+              <div class="text-emerald-300 font-bold mt-0.5">0x1 &rarr; 0x4 (p = 1/4)</div>
+              <div class="text-slate-400 mt-0.5">Next: S&#8321; (0x8)</div>
+            </div>
+            <div class="rounded-lg bg-[#0c1322] border border-amber-600/60 p-2.5">
+              <div class="text-slate-400">R3: S&#8321; &rarr; P(1..4&rarr;7,2,3,8)</div>
+              <div class="text-amber-300 font-bold mt-0.5">0x8 &rarr; 0xF (p = 1/4)</div>
+              <div class="text-amber-200 mt-0.5">&Delta;y&#771; = 0x6300 (p &ge; 1/64)</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ferguson & Schneier PC §5.8 Mode Leakage Card -->
+        <div class="rounded-xl border border-rose-900/60 bg-[#0c1322] p-4 space-y-2">
+          <div class="font-mono text-xs font-bold text-rose-300">THE DARK SECRET OF BLOCK MODES &middot; FERGUSON &amp; SCHNEIER (PC &sect;5.8)</div>
+          <p class="text-xs md:text-sm text-slate-300 leading-relaxed">
+            Even with a <strong class="text-white">mathematically perfect block cipher</strong>, every mode leaks information at the birthday bound <code class="font-mono text-amber-300">M &approx; 2<sup>n/2</sup></code>:
+            in <strong class="text-rose-300">CBC</strong>, a ciphertext collision <code class="font-mono text-rose-200">C<sub>i</sub> = C<sub>j</sub></code> immediately leaks the full 128-bit XOR difference <code class="font-mono text-white">P<sub>i</sub> &oplus; P<sub>j</sub> = C<sub>i&minus;1</sub> &oplus; C<sub>j&minus;1</sub></code>! PC &sect;5.8.2 therefore caps a single 128-bit CBC key at <strong class="text-amber-300">2<sup>32</sup> blocks</strong> (residual collision risk <code class="font-mono">2<sup>&minus;64</sup></code>). By contrast, <strong class="text-emerald-300">CTR</strong> never collides its keystream blocks (leaking only weak inequalities <code class="font-mono text-emerald-200">P<sub>i</sub> &oplus; P<sub>j</sub> &ne; C<sub>i</sub> &oplus; C<sub>j</sub></code>, &approx;1 bit after <code class="font-mono">2<sup>64</sup></code> blocks), allowing up to <strong class="text-emerald-300">2<sup>60</sup> blocks</strong> per key&mdash;while <strong class="text-rose-300">OFB</strong> locks into an identical keystream forever upon a single collision.
+          </p>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: CBC PADDING ORACLE & IND-CCA (8 MIN)           -->
+      <!-- ========================================================= -->
+      <section id="padding-oracle" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">03</span>
+          The 1-Bit Oracle: CBC Padding Oracle Anatomy &amp; IND-CCA
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          Under PKCS#7 padding (KL &sect;5.1.1, SC pp. 74&ndash;75), a message missing <code class="font-mono text-xs text-amber-300">b &isin; {1..16}</code> bytes appends the byte <code class="font-mono text-xs text-amber-300">0x0b</code> repeated <code class="font-mono text-xs text-amber-300">b</code> times (if already block-aligned, an entire 16-byte block of <code class="font-mono text-xs text-amber-300">0x10</code> is added). During CBC decryption, <code class="font-mono text-xs text-sky-300">P&#8322; = D<sub>K</sub>(C&#8322;) &oplus; C&#8321;</code>. By replacing <code class="font-mono text-xs text-slate-200">C&#8321;</code> with a crafted <code class="font-mono text-xs text-amber-300">C&#8321;&prime;</code> and submitting <code class="font-mono text-xs text-amber-300">C&#8321;&prime; || C&#8322;</code> to a server that distinguishes valid from invalid padding, the attacker extracts the hidden intermediate state <code class="font-mono text-xs text-emerald-300">X = D<sub>K</sub>(C&#8322;)</code> one byte at a time from right to left!
+        </p>
+
+        <!-- ZOOMED CIRCUIT ANATOMY SVG (Obsidian Gold Focal + Azure Projection Cone) -->
+        <div class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <div class="flex items-center justify-between mb-3 text-xs font-mono">
+            <span class="text-amber-300 font-bold">CIRCUIT MAGNIFICATION &middot; CBC PADDING ORACLE MALLEABILITY GATE</span>
+            <span class="text-slate-400">KL &sect;5.1.1 &middot; SC Fig. 4-13</span>
+          </div>
+          <svg viewBox="0 0 760 405" class="w-full min-w-[620px] h-auto" role="img" aria-label="CBC decryption diagram magnifying the XOR malleability gate into byte-by-byte PKCS7 padding oracle recovery">
+            <defs>
+              <marker id="arr-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+              </marker>
+              <marker id="arr-sky2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa"/>
+              </marker>
+              <marker id="arr-em2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+              </marker>
+              <marker id="arr-rose2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
+              </marker>
+            </defs>
+
+            <!-- TOP SYSTEM VIEW -->
+            <text x="18" y="22" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" font-weight="700">SYSTEM LEVEL &middot; CBC TWO-BLOCK DECRYPTION PIPELINE</text>
+
+            <!-- C1' Attacker Forged Block -->
+            <rect x="20" y="38" width="132" height="50" rx="10" fill="#2f090c" stroke="#f87171" stroke-width="1.75"/>
+            <text x="86" y="59" text-anchor="middle" fill="#f87171" font-size="13" font-family="ui-monospace, monospace" font-weight="700">Forged C&#8321;&prime;</text>
+            <text x="86" y="77" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">Attacker mutates</text>
+
+            <!-- C2 Target Ciphertext -->
+            <rect x="190" y="38" width="112" height="50" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="246" y="59" text-anchor="middle" fill="#60a5fa" font-size="13" font-family="ui-monospace, monospace" font-weight="700">Target C&#8322;</text>
+            <text x="246" y="77" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">Fixed 16 bytes</text>
+
+            <line x1="302" y1="63" x2="338" y2="63" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky2)"/>
+
+            <!-- D_K(C2) -->
+            <rect x="342" y="38" width="116" height="50" rx="10" fill="#240b3b" stroke="#c084fc" stroke-width="1.75"/>
+            <text x="400" y="59" text-anchor="middle" fill="#c084fc" font-size="13" font-family="ui-monospace, monospace" font-weight="700">X = D&#8342;(C&#8322;)</text>
+            <text x="400" y="77" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">Secret key K</text>
+
+            <line x1="458" y1="63" x2="494" y2="63" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky2)"/>
+
+            <!-- FOCAL ARCANE GOLD MODULE: XOR Malleability Gate -->
+            <rect x="498" y="32" width="136" height="62" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="6,3"/>
+            <text x="566" y="56" text-anchor="middle" fill="#fbbf24" font-size="13" font-family="ui-monospace, monospace" font-weight="700">XOR GATE &oplus;</text>
+            <text x="566" y="74" text-anchor="middle" fill="#fef3c7" font-size="12" font-family="ui-monospace, monospace">P&#8322;&prime; = X &oplus; C&#8321;&prime;</text>
+            <text x="566" y="88" text-anchor="middle" fill="#fbbf24" font-size="11.5" font-family="ui-monospace, monospace">FOCAL LEAK</text>
+
+            <!-- Routing line from C1' into XOR Gate -->
+            <path d="M 86 88 L 86 112 L 566 112 L 566 96" fill="none" stroke="#f87171" stroke-width="1.75" stroke-dasharray="5,3" marker-end="url(#arr-rose2)"/>
+
+            <line x1="634" y1="63" x2="658" y2="63" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-gold)"/>
+
+            <!-- 1-Bit Padding Oracle -->
+            <rect x="662" y="38" width="84" height="50" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75"/>
+            <text x="704" y="59" text-anchor="middle" fill="#34d399" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">ORACLE</text>
+            <text x="704" y="77" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">OK / ERR</text>
+
+            <!-- DIVERGING AZURE PROJECTION RAYS -->
+            <polygon points="498,94 634,94 740,156 20,156" fill="#3b82f6" opacity="0.16"/>
+            <line x1="498" y1="94" x2="20" y2="156" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5,4"/>
+            <line x1="634" y1="94" x2="740" y2="156" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5,4"/>
+
+            <!-- ZOOMED SUB-CIRCUIT PANEL -->
+            <rect x="20" y="156" width="720" height="236" rx="12" fill="#090e1a" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="38" y="180" fill="#60a5fa" font-size="13" font-family="ui-monospace, monospace" font-weight="700">SUB-CIRCUIT ZOOM &middot; RECOVERING BYTE j = 15, THEN j = 14 (TARGET PAD = 0x02 0x02)</text>
+
+            <!-- Row 1: Secret Intermediate X -->
+            <text x="38" y="216" fill="#c084fc" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">X = D&#8342;(C&#8322;)</text>
+            <rect x="165" y="196" width="235" height="32" rx="7" fill="#111827" stroke="#334155" stroke-width="1.25"/>
+            <text x="282" y="217" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace">bytes [0 .. 13] unknown</text>
+            <rect x="408" y="196" width="110" height="32" rx="7" fill="#240b3b" stroke="#c084fc" stroke-width="1.75"/>
+            <text x="463" y="217" text-anchor="middle" fill="#e9d5ff" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">X[14] = ?</text>
+            <rect x="526" y="196" width="110" height="32" rx="7" fill="#052e1c" stroke="#34d399" stroke-width="1.75"/>
+            <text x="581" y="217" text-anchor="middle" fill="#34d399" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">X[15] known</text>
+
+            <!-- XOR Symbols -->
+            <text x="463" y="245" text-anchor="middle" fill="#fbbf24" font-size="15" font-family="ui-monospace, monospace" font-weight="700">&oplus;</text>
+            <text x="581" y="245" text-anchor="middle" fill="#fbbf24" font-size="15" font-family="ui-monospace, monospace" font-weight="700">&oplus;</text>
+
+            <!-- Row 2: Forged C1' -->
+            <text x="38" y="274" fill="#f87171" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">Forged C&#8321;&prime;</text>
+            <rect x="165" y="254" width="235" height="32" rx="7" fill="#111827" stroke="#334155" stroke-width="1.25"/>
+            <text x="282" y="275" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace">0x00 .. 0x00 (arbitrary)</text>
+            <rect x="408" y="254" width="110" height="32" rx="7" fill="#2b1905" stroke="#fbbf24" stroke-width="2"/>
+            <text x="463" y="275" text-anchor="middle" fill="#fbbf24" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">g &isin; 0..255</text>
+            <rect x="526" y="254" width="110" height="32" rx="7" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="581" y="275" text-anchor="middle" fill="#bae6fd" font-size="12" font-family="ui-monospace, monospace" font-weight="700">X[15]&oplus;0x02</text>
+
+            <!-- Equals Symbols -->
+            <text x="463" y="303" text-anchor="middle" fill="#94a3b8" font-size="14" font-family="ui-monospace, monospace">=</text>
+            <text x="581" y="303" text-anchor="middle" fill="#94a3b8" font-size="14" font-family="ui-monospace, monospace">=</text>
+
+            <!-- Row 3: Resulting P2' -->
+            <text x="38" y="330" fill="#34d399" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">Server P&#8322;&prime;</text>
+            <rect x="165" y="310" width="235" height="32" rx="7" fill="#111827" stroke="#334155" stroke-width="1.25"/>
+            <text x="282" y="331" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace">garbage (ignored by pad check)</text>
+            <rect x="408" y="310" width="110" height="32" rx="7" fill="#052e1c" stroke="#34d399" stroke-width="1.75"/>
+            <text x="463" y="331" text-anchor="middle" fill="#34d399" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">0x02 (HIT!)</text>
+            <rect x="526" y="310" width="110" height="32" rx="7" fill="#052e1c" stroke="#34d399" stroke-width="1.75"/>
+            <text x="581" y="331" text-anchor="middle" fill="#34d399" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">0x02 (LOCK)</text>
+
+            <!-- Right callout -->
+            <rect x="646" y="196" width="82" height="146" rx="8" fill="#052e1c" stroke="#34d399" stroke-width="1.5"/>
+            <text x="687" y="232" text-anchor="middle" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700">RECOVER</text>
+            <text x="687" y="256" text-anchor="middle" fill="#f1f5f9" font-size="12" font-family="ui-monospace, monospace">X[14] =</text>
+            <text x="687" y="274" text-anchor="middle" fill="#fbbf24" font-size="12" font-family="ui-monospace, monospace">g &oplus; 0x02</text>
+            <text x="687" y="302" text-anchor="middle" fill="#f1f5f9" font-size="12" font-family="ui-monospace, monospace">P&#8322;[14] =</text>
+            <text x="687" y="320" text-anchor="middle" fill="#34d399" font-size="12" font-family="ui-monospace, monospace">X[14]&oplus;C&#8321;</text>
+
+            <!-- Edge-case note -->
+            <text x="38" y="374" fill="#fbbf24" font-size="12" font-family="ui-monospace, monospace">Edge case (SC p.75): at j=15, flip C&#8321;&prime;[14] to confirm hit is 0x01 and not accidental 0x02 0x02.</text>
+          </svg>
+        </div>
+
+        <!-- IND-CCA & Non-Malleability -->
+        <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-mono text-xs font-bold text-emerald-300">FORMAL SHIELD &middot; IND-CCA &amp; NON-MALLEABILITY (KL DEF. 5.1)</span>
+            <span class="font-mono text-xs text-slate-400">Pr[PrivK<sup>cca</sup><sub>A,&Pi;</sub>(n) = 1] &le; 1/2 + negl(n)</span>
+          </div>
+          <p class="text-xs md:text-sm text-slate-300 leading-relaxed">
+            In the <strong class="text-white">CCA indistinguishability game</strong>, adversary <code class="font-mono text-rose-300">A</code> gets oracle access to BOTH <code class="font-mono text-sky-300">Enc<sub>k</sub>(&middot;)</code> and <code class="font-mono text-purple-300">Dec<sub>k</sub>(&middot;)</code> (forbidden only from querying the challenge ciphertext <code class="font-mono">c</code> itself). Any malleable cipher dies in <strong class="text-rose-300">one query</strong>: given <code class="font-mono text-slate-200">c = &lang;r, F<sub>k</sub>(r) &oplus; m<sub>b</sub>&rang;</code>, flip bit 0 of the second component to form <code class="font-mono">c&prime; &ne; c</code> and ask <code class="font-mono text-purple-300">Dec<sub>k</sub>(c&prime;)</code>&mdash;the oracle hands back <code class="font-mono">m<sub>b</sub></code> with bit 0 flipped! True CCA-security implies <strong class="text-emerald-300">non-malleability</strong>, achieved in practice via <strong class="text-white">Encrypt-then-MAC / AEAD</strong> (AES-GCM, ChaCha20-Poly1305), where the receiver verifies an authentication tag <em>before</em> ever decrypting or inspecting padding.
+          </p>
+        </div>
+
+        <!-- Cross-Source Synthesis Matrix -->
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="cryptex-table">
+            <thead>
+              <tr>
+                <th>Attack / Lens<span>Target Surface</span></th>
+                <th>Serious Crypto<span>SC Ch.4 (pp. 72&ndash;76)</span></th>
+                <th>Katz &amp; Lindell 3E<span>KL &sect;5.1, &sect;7.2.4, &sect;7.2.6</span></th>
+                <th>Practical Crypto &amp; CS255<span>PC &sect;5.8 &middot; CS255 L5</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-mono text-amber-300 font-bold">Meet-in-the-Middle</td>
+                <td>2-DES breaks in <code class="font-mono">2<sup>57</sup></code> ops (~1 EB RAM); 3DES-EDE drops 168b &rarr; 112b security.</td>
+                <td>Exact false-positive count <code class="font-mono">2<sup>2n&minus;&ell;</sup></code>; 2-key vs 3-key 3DES &amp; NIST 2017/2024 deprecation.</td>
+                <td>Explains why black-box composition cannot rescue short keys or 64-bit blocks.</td>
+              </tr>
+              <tr>
+                <td class="font-mono text-purple-300 font-bold">Differential &amp; Linear</td>
+                <td>Design warning: SPNs &amp; Feistel ciphers need nonlinear S-boxes + sufficient rounds.</td>
+                <td>Full 16-bit 4-round SPN DDT (<code class="font-mono">0x0C00&rarr;0x6300</code>, <code class="font-mono">p&ge;1/64</code>); Matsui&rsquo;s <code class="font-mono">2<sup>43</sup></code> KP DES break.</td>
+                <td>CS255 L5 unifies differential/linear cryptanalysis with side-channels &amp; Grover (<code class="font-mono">2<sup>n/2</sup></code>).</td>
+              </tr>
+              <tr>
+                <td class="font-mono text-rose-300 font-bold">Padding Oracle / CCA</td>
+                <td>Vaudenay 2002: ~128 queries/byte (~2,000/block); step-1 <code class="font-mono">0x02 0x02</code> ambiguity note.</td>
+                <td>Formal <code class="font-mono">PrivK<sup>cca</sup></code> (Def. 5.1), CAPTCHA oracle example, and non-malleability theorem.</td>
+                <td>Real TLS/web breaks prove CPA is never enough; motivates AEAD (Arc II finale).</td>
+              </tr>
+              <tr>
+                <td class="font-mono text-sky-300 font-bold">Mode Leakage</td>
+                <td>CTR nonce uniqueness &amp; 64-bit random nonce collision after <code class="font-mono">2<sup>32</sup></code> messages.</td>
+                <td>PRP/PRF birthday limit <code class="font-mono">q&sup2;/2<sup>n+1</sup></code> degrades even ideal modes.</td>
+                <td>PC &sect;5.8: CBC collision leaks <code class="font-mono">P<sub>i</sub>&oplus;P<sub>j</sub></code> (cap <code class="font-mono">2<sup>32</sup></code> blks); CTR safe to <code class="font-mono">2<sup>60</sup></code> blks.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: CRYPTEX PLAYGROUND SIMULATORS (10 MIN)         -->
+      <!-- ========================================================= -->
+      <section id="cryptex-playground" class="space-y-6 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-purple-400 font-mono text-sm">04</span>
+          Cryptex Playground: Live Padding Oracle &amp; S-Box DDT Lab
+        </h2>
+
+        <!-- SIMULATOR 1: CBC PADDING ORACLE CRACKER -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+            <div>
+              <div class="font-mono text-xs font-bold text-rose-300">SIMULATOR A &middot; 8-BYTE CBC PKCS#7 PADDING ORACLE CRACKER</div>
+              <div class="text-xs text-slate-400 mt-0.5">Probe a 1-bit oracle by mutating <code class="font-mono text-amber-300">C&#8321;&prime;</code> &mdash; or engage the Encrypt-then-MAC CCA shield.</div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+              <button id="po-mac-toggle" class="cryptex-btn px-3 py-1.5 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300 hover:border-emerald-400">
+                CCA Shield: <span id="po-mac-state" class="text-rose-300 font-bold">OFF</span>
+              </button>
+              <button id="po-reset" class="cryptex-btn px-3 py-1.5 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300 hover:border-sky-400">New Secret</button>
+            </div>
+          </div>
+
+          <!-- Byte Grid -->
+          <div class="space-y-2 font-mono text-xs overflow-x-auto">
+            <div class="grid grid-cols-9 gap-1.5 min-w-[540px] items-center text-center">
+              <div class="text-left text-slate-400 font-bold">Byte j</div>
+              <div class="text-slate-400">0</div><div class="text-slate-400">1</div><div class="text-slate-400">2</div><div class="text-slate-400">3</div>
+              <div class="text-slate-400">4</div><div class="text-slate-400">5</div><div class="text-slate-400">6</div><div class="text-slate-400">7</div>
+            </div>
+            <div id="po-row-c1" class="grid grid-cols-9 gap-1.5 min-w-[540px] items-center text-center"></div>
+            <div id="po-row-x" class="grid grid-cols-9 gap-1.5 min-w-[540px] items-center text-center"></div>
+            <div id="po-row-p" class="grid grid-cols-9 gap-1.5 min-w-[540px] items-center text-center"></div>
+          </div>
+
+          <!-- Controls & Readout -->
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800">
+            <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+              <button id="po-crack-byte" class="cryptex-btn px-3.5 py-2 rounded-lg bg-amber-500/20 text-amber-200 border border-amber-500/60 hover:bg-amber-500/30 font-bold">
+                Crack Next Byte &rarr;
+              </button>
+              <button id="po-crack-all" class="cryptex-btn px-3.5 py-2 rounded-lg bg-emerald-500/20 text-emerald-200 border border-emerald-500/60 hover:bg-emerald-500/30 font-bold">
+                Auto-Crack Block
+              </button>
+            </div>
+            <div id="po-status" class="text-xs font-mono text-slate-300 bg-[#090e1a] border border-slate-800 rounded-lg px-3 py-2">
+              Ready &middot; Target pad = <span class="text-amber-300">0x01</span> &middot; Queries: <span id="po-queries" class="text-sky-300 font-bold">0</span>
+            </div>
+          </div>
+          <div id="po-log" class="text-xs font-mono text-slate-400 bg-[#090e1a] border border-slate-800/80 rounded-lg px-3 py-2 leading-relaxed">
+            Click <strong class="text-amber-300">Crack Next Byte</strong> to watch the attacker brute-force 0..255 against the 1-bit oracle and derive <code class="text-emerald-300">P&#8322;[j] = (g &oplus; pad) &oplus; C&#8321;[j]</code>.
+          </div>
+        </div>
+
+        <!-- SIMULATOR 2: KL §7.2.6 S-BOX DDT EXPLORER -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+            <div>
+              <div class="font-mono text-xs font-bold text-purple-300">SIMULATOR B &middot; KL &sect;7.2.6 S-BOX DIFFERENTIAL DISTRIBUTION TABLE (DDT)</div>
+              <div class="text-xs text-slate-400 mt-0.5">Select an input XOR difference <code class="font-mono text-purple-200">&Delta;x</code> to inspect how outputs cluster non-uniformly across <code class="font-mono text-amber-200">&Delta;y = S(x) &oplus; S(x&oplus;&Delta;x)</code>.</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-xs font-mono">
+              <button class="ddt-preset cryptex-btn px-2.5 py-1 rounded bg-purple-950/80 border border-purple-700/70 text-purple-200" data-dx="15">Peak 0xF</button>
+              <button class="ddt-preset cryptex-btn px-2.5 py-1 rounded bg-emerald-950/80 border border-emerald-700/70 text-emerald-200" data-dx="12">R1: 0xC</button>
+              <button class="ddt-preset cryptex-btn px-2.5 py-1 rounded bg-emerald-950/80 border border-emerald-700/70 text-emerald-200" data-dx="1">R2: 0x1</button>
+              <button class="ddt-preset cryptex-btn px-2.5 py-1 rounded bg-emerald-950/80 border border-emerald-700/70 text-emerald-200" data-dx="8">R3: 0x8</button>
+            </div>
+          </div>
+
+          <div id="ddt-dx-bar" class="grid grid-cols-8 sm:grid-cols-16 gap-1 font-mono text-xs"></div>
+
+          <div id="ddt-bars" class="grid grid-cols-4 sm:grid-cols-8 gap-2 font-mono text-xs"></div>
+
+          <div id="ddt-summary" class="text-xs font-mono text-slate-300 bg-[#090e1a] border border-slate-800 rounded-lg px-3 py-2"></div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 5: RED/BLUE PYTHON HACKER LAB (10 MIN)            -->
+      <!-- ========================================================= -->
+      <section id="hacker-lab" class="space-y-4 scroll-mt-20">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+            <span class="text-sky-400 font-mono text-sm">05</span>
+            Red / Blue Python Hacker Lab (Stdlib-Only)
+          </h2>
+          <a href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-09-a2-cryptanalysis-differential-mitm-padding-oracle.py" target="_blank" rel="noopener" class="cryptex-btn inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-600/60 hover:bg-emerald-500/25">
+            <span>View Full 3-Attack Lab on GitHub</span> &rarr;
+          </a>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed">
+          The full standalone script runs all three attacks with zero external packages: <strong class="text-amber-300">(1)</strong> Double-cipher MitM collapsing <code class="font-mono text-xs">2<sup>24</sup> &rarr; 2<sup>13</sup></code> in 15 ms, <strong class="text-purple-300">(2)</strong> KL &sect;7.2.6&rsquo;s 4-round 16-bit SPN differential attack recovering 8 bits of <code class="font-mono text-xs">k&#8325;</code>, and <strong class="text-rose-300">(3)</strong> the full multi-block CBC PKCS#7 padding oracle attack + <strong class="text-emerald-300">Encrypt-then-MAC</strong> defense excerpted below:
+        </p>
+
+        <div class="rounded-xl border border-slate-700 bg-[#090e1a] overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-2 bg-[#0f172a] border-b border-slate-800 text-xs font-mono">
+            <span class="text-slate-300">day-09-a2-cryptanalysis-differential-mitm-padding-oracle.py &middot; Core Oracle Loop</span>
+            <button id="copy-lab-btn" class="cryptex-btn px-2.5 py-1 rounded bg-slate-800 text-emerald-300 border border-slate-700 hover:border-emerald-400">Copy Excerpt</button>
+          </div>
+          <pre id="lab-code" class="p-4 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed"><code>def recover_block_via_oracle(oracle, prev_c: bytes, target_c: bytes) -&gt; bytes:
+    intermediate = bytearray(16)  # X = D_K(target_c)
+    recovered = bytearray(16)
+    for idx in range(15, -1, -1):
+        pad_val = 16 - idx
+        forged = bytearray(16)
+        for j in range(idx + 1, 16):
+            forged[j] = intermediate[j] ^ pad_val
+        for guess in range(256):
+            forged[idx] = guess
+            if oracle.is_valid_padding(bytes(forged), target_c):
+                if pad_val == 1 and idx &gt; 0:  # Disambiguate 0x01 vs 0x02 0x02
+                    chk = bytearray(forged); chk[idx - 1] ^= 0xFF
+                    if not oracle.is_valid_padding(bytes(chk), target_c):
+                        continue
+                intermediate[idx] = guess ^ pad_val
+                recovered[idx] = intermediate[idx] ^ prev_c[idx]
+                break
+    return bytes(recovered)
+
+# Blue-Team Shield (IND-CCA): verify HMAC-SHA256 tag BEFORE decrypting!
+tag_ok = hmac.compare_digest(hmac.new(mac_key, iv + ct, hashlib.sha256).digest(), tag)</code></pre>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 6: BEYOND THE SEAL & KEEPER'S 3-SEAL CHECK (5 MIN)-->
+      <!-- ========================================================= -->
+      <section id="beyond-seal" class="space-y-5 scroll-mt-20 pb-6">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-amber-400 font-mono text-sm">06</span>
+          Beyond the Seal &amp; Keeper&rsquo;s 3-Seal Check
+        </h2>
+
+        <!-- Keeper's 3-Seal Reconstruct Check -->
+        <div class="rounded-xl border border-amber-700/50 bg-[#0c1322] p-5 space-y-3">
+          <div class="font-mono text-xs font-bold text-amber-300 uppercase tracking-wider">Keeper&rsquo;s 3-Seal Reconstruct Check (Verify Without Peeking)</div>
+          <ol class="space-y-2.5 text-sm text-slate-300 list-decimal list-inside">
+            <li><strong class="text-white">MitM False-Positive Math:</strong> Why does a single <code class="font-mono text-xs text-amber-300">(P, C)</code> pair leave <code class="font-mono text-xs text-amber-300">2<sup>48</sup></code> candidate <code class="font-mono text-xs">(K&#8321;, K&#8322;)</code> pairs in 2-DES (<code class="font-mono text-xs">n=56, &ell;=64</code>), and how many pairs eliminate false positives?</li>
+            <li><strong class="text-white">Differential Key Cancellation:</strong> Why can an attacker trace <code class="font-mono text-xs text-purple-300">&Delta;x</code> across three rounds of an SPN without knowing subkeys <code class="font-mono text-xs">k&#8321;..k&#8324;</code>, and why is linear cryptanalysis often more practical than differential?</li>
+            <li><strong class="text-white">Why Constant-Time Padding Is Still Not Enough:</strong> Even if you hide timing differences, why does unauthenticated CBC still violate <code class="font-mono text-xs text-emerald-300">IND-CCA</code>, and how does Encrypt-then-MAC seal the oracle?</li>
+          </ol>
+        </div>
+
+        <!-- Bottom 3-Card "Beyond the Seal" Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-sky-300 font-bold">REMINDS &middot; DAY 08</div>
+            <div class="text-sm font-bold text-white">PRPs, PRFs &amp; Modes of Operation</div>
+            <p class="text-slate-400 leading-relaxed">CBC randomization and the PRP/PRF switching lemma gave us IND-CPA&mdash;today revealed their active-attacker limits.</p>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-emerald-300 font-bold">BRIDGES TO &middot; DAY 10</div>
+            <div class="text-sm font-bold text-white">Hash Functions &amp; Birthday Paradox</div>
+            <p class="text-slate-400 leading-relaxed">The same birthday collision math behind CBC mode leakage and memoryless MitM drives collision-resistant hashes.</p>
+          </div>
+          <div class="rounded-xl border border-purple-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-purple-300 font-bold">BRIDGES TO &middot; ARC II FINALE</div>
+            <div class="text-sm font-bold text-white">MACs &amp; Authenticated Encryption</div>
+            <p class="text-slate-400 leading-relaxed">Shut down padding oracles forever by combining confidentiality + integrity into IND-CCA AEAD (AES-GCM &amp; ChaCha20-Poly1305).</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- STICKY RIGHT "ON THIS SCROLL" TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-5">
+      <div class="rounded-xl border border-slate-800 bg-[#0c1322]/90 p-4 space-y-3">
+        <div class="font-mono text-xs font-bold uppercase tracking-wider text-slate-400">On This Scroll</div>
+        <nav id="scroll-toc" class="space-y-1 border-l border-slate-800">
+          <a href="#myth-hook" class="toc-link active">00 &middot; Threat Hook</a>
+          <a href="#mitm-trap" class="toc-link">01 &middot; MitM &amp; 2-DES / 3DES</a>
+          <a href="#differential-linear" class="toc-link">02 &middot; Differential, Linear &amp; Modes</a>
+          <a href="#padding-oracle" class="toc-link">03 &middot; Padding Oracle &amp; IND-CCA</a>
+          <a href="#cryptex-playground" class="toc-link">04 &middot; Cryptex Playground</a>
+          <a href="#hacker-lab" class="toc-link">05 &middot; Python Hacker Lab</a>
+          <a href="#beyond-seal" class="toc-link">06 &middot; Beyond the Seal</a>
+        </nav>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-[#090e1a] p-4 space-y-2 text-xs font-mono">
+        <div class="text-amber-300 font-bold">KEY NOTATION</div>
+        <div class="text-slate-300">2-DES MitM: <span class="text-amber-200">2<sup>57</sup> ops</span></div>
+        <div class="text-slate-300">Trail: <span class="text-purple-300">&Delta;X &rarr; &Delta;Y</span></div>
+        <div class="text-slate-300">Oracle: <span class="text-rose-300">X[j] = g &oplus; pad</span></div>
+        <div class="text-slate-300">Shield: <span class="text-emerald-300">IND-CCA / EtM</span></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- PURE VANILLA JS FOR SIMULATORS, COPY BUTTON & SCROLL-SPY -->
+  <script>
+    (function () {
+      const hex = (b) => b.toString(16).padStart(2, '0').toUpperCase();
+
+      // =========================================================
+      // SIMULATOR A: 8-BYTE CBC PKCS#7 PADDING ORACLE CRACKER
+      // =========================================================
+      const SECRETS = ['SEAL_KEY', 'AES_CBC!', 'PKCS7_OK', 'NO_MAC!!', 'CRYPTO9!'];
+      let poSecretIdx = 0;
+      let poPlain = [], poC1 = [], poX = [];
+      let poKnownX = new Array(8).fill(null);
+      let poRecovered = new Array(8).fill(null);
+      let poCursor = 7;
+      let poQueries = 0;
+      let poMacEnabled = false;
+
+      const elC1 = document.getElementById('po-row-c1');
+      const elX = document.getElementById('po-row-x');
+      const elP = document.getElementById('po-row-p');
+      const elStatus = document.getElementById('po-status');
+      const elLog = document.getElementById('po-log');
+      const elMacState = document.getElementById('po-mac-state');
+
+      function initPaddingOracle() {
+        const word = SECRETS[poSecretIdx % SECRETS.length];
+        poSecretIdx++;
+        // 7 ASCII bytes + 0x01 PKCS#7 pad (so block is valid 8-byte PKCS#7!)
+        poPlain = word.slice(0, 7).split('').map((ch) => ch.charCodeAt(0));
+        poPlain.push(0x01);
+        poC1 = Array.from({ length: 8 }, () => Math.floor(Math.random() * 256));
+        poX = poPlain.map((p, i) => p ^ poC1[i]);
+        poKnownX = new Array(8).fill(null);
+        poRecovered = new Array(8).fill(null);
+        poCursor = 7;
+        poQueries = 0;
+        renderPO('Ready &middot; Click <strong>Crack Next Byte</strong> to probe byte index 7 (target pad <code>0x01</code>).');
+      }
+
+      function oracleCheck(forgedC1) {
+        poQueries++;
+        if (poMacEnabled) return { ok: false, reason: 'MAC_REJECT' };
+        const dec = poX.map((x, i) => x ^ forgedC1[i]);
+        const pad = dec[7];
+        if (pad < 1 || pad > 8) return { ok: false, reason: 'BAD_PAD' };
+        for (let i = 8 - pad; i < 8; i++) {
+          if (dec[i] !== pad) return { ok: false, reason: 'BAD_PAD' };
+        }
+        return { ok: true, reason: 'VALID_PAD' };
+      }
+
+      function renderPO(logHtml) {
+        const padVal = poCursor >= 0 ? (8 - poCursor) : 0;
+        elC1.innerHTML = '<div class="text-left text-sky-300 font-bold">Orig C&#8321;</div>' +
+          poC1.map((b, i) => `<div class="py-1.5 rounded border ${i === poCursor ? 'border-amber-400 bg-amber-950/50 text-amber-200' : 'border-slate-800 bg-[#090e1a] text-sky-200'}">${hex(b)}</div>`).join('');
+        elX.innerHTML = '<div class="text-left text-purple-300 font-bold">X = D&#8342;(C&#8322;)</div>' +
+          poKnownX.map((b, i) => b === null
+            ? `<div class="py-1.5 rounded border ${i === poCursor ? 'border-purple-400 bg-purple-950/50 text-purple-200' : 'border-slate-800 bg-[#090e1a] text-slate-500'}">??</div>`
+            : `<div class="py-1.5 rounded border border-purple-700/70 bg-purple-950/60 text-purple-200">${hex(b)}</div>`
+          ).join('');
+        elP.innerHTML = '<div class="text-left text-emerald-300 font-bold">Plain P&#8322;</div>' +
+          poRecovered.map((b, i) => {
+            if (b === null) return `<div class="py-1.5 rounded border border-slate-800 bg-[#090e1a] text-slate-600">&middot;&middot;</div>`;
+            const ch = (b >= 32 && b <= 126) ? String.fromCharCode(b) : `0x${hex(b)}`;
+            return `<div class="py-1.5 rounded border border-emerald-600/70 bg-emerald-950/70 text-emerald-200 font-bold">${ch}</div>`;
+          }).join('');
+        elStatus.innerHTML = poCursor >= 0
+          ? `Next byte: <span class="text-amber-300 font-bold">j=${poCursor}</span> (pad 0x${hex(padVal)}) &middot; Queries: <span class="text-sky-300 font-bold">${poQueries}</span>`
+          : `<span class="text-emerald-300 font-bold">FULL BLOCK RECOVERED!</span> &middot; Queries: <span class="text-sky-300 font-bold">${poQueries}</span>`;
+        if (logHtml) elLog.innerHTML = logHtml;
+      }
+
+      function crackOneByte() {
+        if (poCursor < 0) return false;
+        const idx = poCursor;
+        const padVal = 8 - idx;
+        const forged = new Array(8).fill(0);
+        for (let j = idx + 1; j < 8; j++) forged[j] = poKnownX[j] ^ padVal;
+
+        const beforeQ = poQueries;
+        for (let g = 0; g < 256; g++) {
+          forged[idx] = g;
+          const res = oracleCheck(forged);
+          if (res.reason === 'MAC_REJECT') {
+            renderPO(`<span class="text-emerald-300 font-bold">CCA SHIELD ACTIVE:</span> Forged ciphertext rejected by HMAC-SHA256 <em>before</em> CBC decryption &mdash; oracle leaks <strong>0 bits</strong>!`);
+            return false;
+          }
+          if (res.ok) {
+            // Step-1 disambiguation (SC p.75 Note)
+            if (padVal === 1 && idx > 0) {
+              const chk = forged.slice();
+              chk[idx - 1] ^= 0xFF;
+              if (!oracleCheck(chk).ok) continue;
+            }
+            poKnownX[idx] = g ^ padVal;
+            poRecovered[idx] = poKnownX[idx] ^ poC1[idx];
+            const used = poQueries - beforeQ;
+            const ch = (poRecovered[idx] >= 32 && poRecovered[idx] <= 126)
+              ? `'${String.fromCharCode(poRecovered[idx])}'`
+              : `pad 0x${hex(poRecovered[idx])}`;
+            poCursor--;
+            renderPO(
+              `<span class="text-emerald-300 font-bold">HIT at g=0x${hex(g)}</span> after ${used} queries &rArr; ` +
+              `<code class="text-purple-300">X[${idx}] = 0x${hex(g)} &oplus; 0x${hex(padVal)} = 0x${hex(poKnownX[idx])}</code> &rArr; ` +
+              `<code class="text-emerald-200">P&#8322;[${idx}] = 0x${hex(poKnownX[idx])} &oplus; 0x${hex(poC1[idx])} = ${ch}</code>`
+            );
+            return true;
+          }
+        }
+        return false;
+      }
+
+      document.getElementById('po-crack-byte').addEventListener('click', crackOneByte);
+      document.getElementById('po-crack-all').addEventListener('click', () => {
+        while (poCursor >= 0) {
+          if (!crackOneByte()) break;
+        }
+      });
+      document.getElementById('po-reset').addEventListener('click', initPaddingOracle);
+      document.getElementById('po-mac-toggle').addEventListener('click', () => {
+        poMacEnabled = !poMacEnabled;
+        elMacState.textContent = poMacEnabled ? 'ON (EtM)' : 'OFF';
+        elMacState.className = poMacEnabled ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold';
+        renderPO(poMacEnabled
+          ? '<span class="text-emerald-300 font-bold">Encrypt-then-MAC enabled:</span> Every tampered C&#8321;&prime; will be dropped before padding check.'
+          : '<span class="text-rose-300 font-bold">CCA Shield disabled:</span> Server is now leaking 1-bit padding errors.');
+      });
+      initPaddingOracle();
+
+      // =========================================================
+      // SIMULATOR B: KL §7.2.6 S-BOX DDT EXPLORER
+      // =========================================================
+      const SBOX = [0x0, 0xB, 0x5, 0x1, 0x6, 0x8, 0xD, 0x4, 0xF, 0x7, 0x2, 0xC, 0x9, 0x3, 0xE, 0xA];
+      const DDT = Array.from({ length: 16 }, () => new Array(16).fill(0));
+      for (let dx = 0; dx < 16; dx++) {
+        for (let x = 0; x < 16; x++) DDT[dx][SBOX[x] ^ SBOX[x ^ dx]]++;
+      }
+      const TRAIL_NOTES = {
+        15: 'Highest non-trivial bias in KL &sect;7.2.6 S-box: <strong>8/16 (p = 0.50)</strong> inputs map &Delta;0xF &rarr; &Delta;0xA.',
+        12: 'Round 1 of KL &sect;7.2.6 trail: S&#8322; maps <strong>&Delta;0xC &rarr; &Delta;0x8</strong> with count <strong>4/16 (p = 1/4)</strong> (1-bit output!).',
+        1:  'Round 2 of KL &sect;7.2.6 trail: S&#8323; maps <strong>&Delta;0x1 &rarr; &Delta;0x4</strong> with count <strong>4/16 (p = 1/4)</strong> (1-bit output!).',
+        8:  'Round 3 of KL &sect;7.2.6 trail: S&#8321; maps <strong>&Delta;0x8 &rarr; &Delta;0xF</strong> with count <strong>4/16 (p = 1/4)</strong> &rArr; total p &ge; 1/64.'
+      };
+      let activeDx = 15;
+      const dxBar = document.getElementById('ddt-dx-bar');
+      const ddtBars = document.getElementById('ddt-bars');
+      const ddtSummary = document.getElementById('ddt-summary');
+
+      function renderDDT(dx) {
+        activeDx = dx;
+        dxBar.innerHTML = Array.from({ length: 16 }, (_, i) => {
+          const on = i === dx;
+          return `<button data-dx="${i}" class="ddt-pick py-1 rounded border ${on ? 'bg-purple-500/30 border-purple-400 text-white font-bold' : 'bg-[#090e1a] border-slate-800 text-slate-400 hover:border-purple-600'}">0x${i.toString(16).toUpperCase()}</button>`;
+        }).join('');
+        dxBar.querySelectorAll('.ddt-pick').forEach((btn) => {
+          btn.addEventListener('click', () => renderDDT(Number(btn.dataset.dx)));
+        });
+
+        const row = DDT[dx];
+        const maxVal = Math.max(...row);
+        ddtBars.innerHTML = row.map((cnt, dy) => {
+          const pct = Math.round((cnt / 16) * 100);
+          const isPeak = cnt === maxVal && cnt > 0;
+          const border = isPeak ? 'border-amber-400 bg-amber-950/40' : (cnt > 0 ? 'border-purple-800/70 bg-[#090e1a]' : 'border-slate-800/70 bg-[#070b14] opacity-55');
+          const barCol = isPeak ? 'bg-amber-400' : 'bg-purple-400';
+          return `<div class="ddt-cell rounded-lg border ${border} p-2 space-y-1 text-center">
+            <div class="text-slate-400">&Delta;y=0x${dy.toString(16).toUpperCase()}</div>
+            <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full ${barCol}" style="width:${pct}%"></div></div>
+            <div class="${isPeak ? 'text-amber-300 font-bold' : 'text-slate-300'}">${cnt}/16</div>
+          </div>`;
+        }).join('');
+
+        const note = TRAIL_NOTES[dx] || `Input &Delta;x = <strong>0x${dx.toString(16).toUpperCase()}</strong> peaks at <strong>${maxVal}/16 (p = ${(maxVal / 16).toFixed(3)})</strong> vs uniform 1/16 (0.0625).`;
+        ddtSummary.innerHTML = note;
+      }
+
+      document.querySelectorAll('.ddt-preset').forEach((btn) => {
+        btn.addEventListener('click', () => renderDDT(Number(btn.dataset.dx)));
+      });
+      renderDDT(15);
+
+      // Copy code button
+      const copyBtn = document.getElementById('copy-lab-btn');
+      copyBtn.addEventListener('click', () => {
+        const text = document.getElementById('lab-code').innerText;
+        if (navigator.clipboard) navigator.clipboard.writeText(text);
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => { copyBtn.textContent = 'Copy Excerpt'; }, 1500);
+      });
+
+      // Scroll-spy for sticky right TOC
+      const sections = Array.from(document.querySelectorAll('main section[id]'));
+      const tocLinks = Array.from(document.querySelectorAll('#scroll-toc a'));
+      const obs = new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            tocLinks.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + e.target.id));
+          }
+        });
+      }, { rootMargin: '-20% 0px -65% 0px' });
+      sections.forEach((s) => obs.observe(s));
+    })();
+  </script>
+</body>
+</html>
