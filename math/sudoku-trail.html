@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Sudoku Treasure Trail 🗺️ Sudoku Kho Báu</title>
+<style>
+:root{--ink:#1e293b;--muted:#64748b;--gold:#f59e0b;--grn:#16a34a;--red:#dc2626;--blue:#2563eb}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100vh;font-family:"Nunito","Segoe UI",system-ui,-apple-system,sans-serif;color:var(--ink);
+ background:linear-gradient(#bae6fd,#e0f2fe 40%,#fef9c3);font-size:18px}
+.wrap{max-width:760px;margin:0 auto;padding:10px 12px 40px}
+header{text-align:center;padding:8px 0 4px}
+h1{margin:0;font-size:30px;color:#0c4a6e}
+.vi{color:var(--muted);font-size:14px;font-style:italic}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.pill{background:#fff;border-radius:99px;padding:6px 14px;font-weight:800;box-shadow:0 2px 0 #0001}
+button{font-family:inherit;cursor:pointer;border:0}
+.btn{font-weight:900;font-size:18px;border-radius:14px;padding:10px 16px;color:#fff;background:var(--grn);box-shadow:0 4px 0 #166534}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #166534}
+.btn.blue{background:var(--blue);box-shadow:0 4px 0 #1e3a8a}
+.btn.gray{background:#94a3b8;box-shadow:0 4px 0 #64748b}
+.btn.gold{background:var(--gold);box-shadow:0 4px 0 #b45309;color:#3b1d00}
+.btn:disabled{opacity:.45}
+/* map */
+#map svg{width:100%;height:auto;display:block}
+.node{cursor:pointer}
+.node text{font-weight:900;pointer-events:none}
+.legend{text-align:center;font-weight:800;margin:6px 0}
+.chest{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;font-size:26px;background:#fff8;border-radius:16px;padding:8px;min-height:46px}
+/* game */
+#game{display:none}
+.board{display:grid;gap:0;margin:10px auto;background:#334155;border:4px solid #334155;border-radius:14px;overflow:hidden;width:min(94vw,460px);aspect-ratio:1}
+.cell{background:#fff;display:grid;place-items:center;font-size:clamp(24px,8vw,44px);font-weight:900;position:relative;cursor:pointer;user-select:none;transition:background .15s}
+.cell.giv{background:#f1f5f9;cursor:default}
+.cell.giv .s{opacity:.95}
+.cell.sel{background:#fde68a!important}
+.cell.peer{background:#fef9c3}
+.cell.same{background:#bbf7d0}
+.cell.glow{background:#bfdbfe!important}
+.cell.hintc{animation:pulse 1s infinite;background:#fbcfe8!important}
+.cell.bad{animation:shake .4s;background:#fecaca!important}
+.cell.win{animation:pop .5s}
+.cell .n{position:absolute;right:4px;bottom:1px;font-size:12px;color:#94a3b8;font-weight:800}
+@keyframes pulse{50%{transform:scale(.9)}}
+@keyframes shake{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+@keyframes pop{50%{transform:scale(1.25)}}
+.pal{display:flex;justify-content:center;gap:min(8px,1.5vw);flex-wrap:wrap;margin:8px 0}
+.pal{flex-wrap:nowrap}.pal button{width:min(62px,14vw);height:min(62px,14vw);font-size:min(34px,8vw)!important;border-radius:16px;font-size:34px;background:#fff;box-shadow:0 4px 0 #cbd5e1;position:relative}
+.pal button.on{outline:4px solid var(--gold)}
+.pal button.done{opacity:.3}
+.pal button .n{position:absolute;right:5px;bottom:2px;font-size:12px;color:#94a3b8;font-weight:900}
+.tools{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+.msg{min-height:52px;text-align:center;font-weight:800;background:#fff;border-radius:14px;padding:8px 12px;margin:8px auto;max-width:520px}
+.msg .vi{display:block}
+.modal{position:fixed;inset:0;background:#0007;display:none;place-items:center;z-index:5;padding:12px}
+.modal.on{display:grid}
+.box{background:#fff;border-radius:22px;padding:18px 20px;max-width:440px;width:100%;text-align:center;box-shadow:0 10px 30px #0005}
+.box h2{margin:4px 0}
+.stars{font-size:44px;letter-spacing:4px}
+.rule{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;text-align:left;align-items:center;margin:12px 0;font-weight:800}
+.rule span:nth-child(odd){font-size:30px}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:6}
+.foot{text-align:center;font-size:14px;color:var(--muted);margin-top:16px}
+.foot a{color:#0369a1;font-weight:800}
+</style>
+</head>
+<body>
+<canvas id="fx"></canvas>
+<div class="wrap">
+<header><h1>🗺️ Sudoku Treasure Trail</h1><div class="vi">Sudoku Kho Báu: mỗi màn thắng được một món kho báu!</div></header>
+
+<section id="map">
+  <div class="top"><span class="pill" id="starCount">⭐ 0</span><button class="btn blue" id="howBtn">❓ How to play</button><button class="btn gray" id="numBtn">🔢 Numbers: off</button></div>
+  <div id="mapSvg"></div>
+  <div class="legend">🧰 My treasure <span class="vi">Kho báu của con</span></div>
+  <div class="chest" id="chest"></div>
+</section>
+
+<section id="game">
+  <div class="top"><button class="btn gray" id="backBtn">🗺️ Map</button><span class="pill" id="lvlName">Level 1</span><span class="pill" id="mist">❌ 0</span></div>
+  <div class="board" id="board"></div>
+  <div class="msg" id="msg"></div>
+  <div class="pal" id="pal"></div>
+  <div class="tools"><button class="btn gold" id="hintBtn">💡 Hint</button><button class="btn gray" id="eraseBtn">🧽 Erase</button><button class="btn gray" id="undoBtn">↩️ Undo</button><button class="btn blue" id="numBtn2">🔢</button></div>
+</section>
+<p class="foot">More puzzles: <a href="sudoku.html">Sudoku Kids</a></p>
+</div>
+
+<div class="modal" id="howM"><div class="box">
+  <h2>How to play</h2><div class="vi">Cách chơi</div>
+  <div class="rule"><span>➡️</span><span>Each ROW has every picture once.<br><small class="vi">Mỗi HÀNG có đủ các hình, mỗi hình một lần.</small></span>
+  <span>⬇️</span><span>Each COLUMN has every picture once.<br><small class="vi">Mỗi CỘT có đủ các hình, mỗi hình một lần.</small></span>
+  <span>🟦</span><span>Each thick BOX has every picture once.<br><small class="vi">Mỗi Ô VUÔNG viền đậm có đủ các hình, mỗi hình một lần.</small></span>
+  <span>👆</span><span>Tap an empty square, then tap a picture.<br><small class="vi">Chạm vào ô trống, rồi chạm vào hình.</small></span></div>
+  <button class="btn" id="howOk">Got it! 👍</button></div></div>
+
+<div class="modal" id="winM"><div class="box">
+  <div style="font-size:60px" id="winT">💎</div>
+  <h2>Level complete!</h2><div class="vi">Hoàn thành màn chơi!</div>
+  <div class="stars" id="winS">⭐⭐⭐</div>
+  <p id="winP" style="font-weight:800"></p>
+  <div class="tools"><button class="btn gray" id="winMap">🗺️ Map</button><button class="btn gray" id="winAgain">↻ Again</button><button class="btn" id="winNext">Next ➜</button></div></div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+/* ---------- levels ---------- */
+const THEMES={fruit:['🍎','🍌','🍇','🍊','🍓','🍉'],animal:['🐶','🐱','🐰','🐸','🐵','🐼'],space:['🚀','🌙','⭐','🪐','☄️','👽'],xmas:['🎄','🎁','⛄','🔔','🦌','🍪'],sea:['🐠','🐙','🦀','🐢','🐳','🦈'],bug:['🐞','🐝','🦋','🐛','🐌','🐜']};
+const TREASURE=['🪙','💎','👑','🗝️','💍','🏆','🪙','🔮','📿','💰','🥇','⚱️','🧭','🗡️','🛡️','💠','🎖️','🏺','🌟','🦄','🐉','🚂','🛸','🏰'];
+// [size, givens, technique(1=naked singles,2=+hidden), theme]
+const LV=[
+ [4,13,1,'fruit'],[4,12,1,'fruit'],[4,11,1,'animal'],[4,10,1,'animal'],[4,9,1,'space'],[4,9,1,'xmas'],
+ [4,8,1,'sea'],[4,7,2,'bug'],[4,7,2,'fruit'],[4,6,2,'animal'],[4,6,2,'space'],[4,5,2,'xmas'],
+ [6,28,1,'fruit'],[6,26,1,'animal'],[6,24,1,'sea'],[6,22,1,'space'],[6,21,1,'xmas'],[6,20,1,'bug'],
+ [6,19,2,'fruit'],[6,18,2,'animal'],[6,17,2,'sea'],[6,16,2,'space'],[6,15,2,'xmas'],[6,14,2,'bug']];
+function rng(seed){let s=seed>>>0;return()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
+const shuf=(a,r)=>{for(let i=a.length-1;i>0;i--){const j=r()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+function dims(n){return n===4?[2,2]:[2,3]} // box height, box width
+function peersOf(n){const[bh,bw]=dims(n),P=[];for(let i=0;i<n*n;i++){const r=i/n|0,c=i%n,s=new Set();
+  for(let k=0;k<n;k++){s.add(r*n+k);s.add(k*n+c)}const br=r-r%bh,bc=c-c%bw;for(let a=0;a<bh;a++)for(let b=0;b<bw;b++)s.add((br+a)*n+bc+b);s.delete(i);P.push([...s])}return P}
+function houses(n){const[bh,bw]=dims(n),H=[];for(let r=0;r<n;r++)H.push({k:'row',c:[...Array(n)].map((_,j)=>r*n+j)});
+  for(let c=0;c<n;c++)H.push({k:'column',c:[...Array(n)].map((_,j)=>j*n+c)});
+  for(let br=0;br<n;br+=bh)for(let bc=0;bc<n;bc+=bw){const c=[];for(let a=0;a<bh;a++)for(let b=0;b<bw;b++)c.push((br+a)*n+bc+b);H.push({k:'box',c})}return H}
+function solution(n,r){const[bh,bw]=dims(n);const d=shuf([...Array(n).keys()],r);
+  const band=(cnt,sz)=>shuf([...Array(cnt).keys()],r).flatMap(b=>shuf([...Array(sz).keys()],r).map(x=>b*sz+x));
+  const rows=band(n/bh,bh),cols=band(n/bw,bw);const g=[];
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){const R=rows[i],C=cols[j];g.push(d[((R%bh)*bw+(R/bh|0)+C)%n])}return g}
+function count(g,n,P,lim){const i=g.indexOf(-1);if(i<0)return 1;let t=0;for(let v=0;v<n;v++){if(P[i].some(p=>g[p]===v))continue;g[i]=v;t+=count(g,n,P,lim-t);g[i]=-1;if(t>=lim)break}return t}
+function logicSolve(g0,n,P,H,tech){const g=g0.slice();let prog=true;
+  while(prog){prog=false;
+    for(let i=0;i<n*n;i++)if(g[i]<0){const c=cands(g,i,n,P);if(c.length===1){g[i]=c[0];prog=true}}
+    if(!prog&&tech>1)for(const h of H)for(let v=0;v<n;v++){if(h.c.some(i=>g[i]===v))continue;const spots=h.c.filter(i=>g[i]<0&&!P[i].some(p=>g[p]===v));if(spots.length===1){g[spots[0]]=v;prog=true}}}
+  return g.every(x=>x>=0)}
+function cands(g,i,n,P){const o=[];for(let v=0;v<n;v++)if(!P[i].some(p=>g[p]===v))o.push(v);return o}
+function makeLevel(k){const[n,giv,tech]=LV[k];const P=peersOf(n),H=houses(n);
+  for(let t=0;t<200;t++){const r=rng(1000+k*7919+t*31);const sol=solution(n,r);const g=sol.slice();
+    for(const i of shuf([...Array(n*n).keys()],r)){if(g.filter(x=>x>=0).length<=giv)break;const v=g[i];g[i]=-1;
+      if(count(g.slice(),n,P,2)!==1||!logicSolve(g,n,P,H,tech))g[i]=v}
+    if(g.filter(x=>x>=0).length===giv){
+      if(tech>1&&logicSolve(g,n,P,H,1)&&t<150)continue; // level with hidden singles should really need them
+      return{n,sol,giv:g,P,H}}}
+  throw new Error('gen '+k)}
+
+/* ---------- state ---------- */
+const S=Object.assign({stars:{},nums:false,seen:false},JSON.parse(localStorage.getItem('sudoku-trail-v1')||'{}'));
+const save=()=>localStorage.setItem('sudoku-trail-v1',JSON.stringify(S));
+let L=null,cur=-1,sel=-1,pick=-1,hist=[],mist=0,hints=0,hintStage=0,hintCell=-1,lvl=0,busy=false;
+const unlocked=k=>k===0||S.stars[k-1]>0;
+const sym=v=>THEMES[LV[lvl][3]][v];
+
+/* ---------- sound ---------- */
+let AC;function tone(f,d=.12,t='sine',v=.15,w=0){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=t;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(AC.destination);const s=AC.currentTime+w;g.gain.setValueAtTime(v,s);g.gain.exponentialRampToValueAtTime(.001,s+d);o.start(s);o.stop(s+d)}catch(e){}}
+const sfx={put:()=>tone(660,.1,'triangle'),bad:()=>{tone(200,.2,'square',.08)},line:()=>{[784,988].forEach((f,i)=>tone(f,.15,'triangle',.12,i*.08))},win:()=>[523,659,784,1047].forEach((f,i)=>tone(f,.25,'triangle',.15,i*.13))};
+
+/* ---------- map ---------- */
+function nodePos(k){const row=k/6|0,col=k%6,x=row%2?600-60-col*96:60+col*96;return[x,60+row*110]}
+function drawMap(){
+  let s=`<svg viewBox="0 0 600 470"><path d="`;
+  for(let k=0;k<LV.length;k++){const[x,y]=nodePos(k);s+=(k?'L':'M')+x+' '+y}
+  s+=`" fill="none" stroke="#b45309" stroke-width="10" stroke-dasharray="2 16" stroke-linecap="round"/>`;
+  const sec=[[0,'🍎 4×4 easy'],[6,'🐟 4×4 tricky'],[12,'🍎 6×6 easy'],[18,'🐝 6×6 tricky']];
+  for(let k=0;k<LV.length;k++){const[x,y]=nodePos(k),u=unlocked(k),st=S.stars[k]||0,big=LV[k][0]===6;
+    s+=`<g class="node" data-k="${k}" opacity="${u?1:.45}"><circle cx="${x}" cy="${y}" r="${big?30:26}" fill="${st?'#facc15':u?'#fff':'#cbd5e1'}" stroke="${big?'#7c3aed':'#0369a1'}" stroke-width="5"/>
+     <text x="${x}" y="${y+(st?-2:7)}" text-anchor="middle" font-size="${st?22:20}">${u?(st?TREASURE[k]:k+1):'🔒'}</text>
+     ${st?`<text x="${x}" y="${y+44}" text-anchor="middle" font-size="13">${'⭐'.repeat(st)}</text>`:''}</g>`}
+  s+=`<text x="300" y="462" text-anchor="middle" font-size="15" font-weight="800" fill="#0c4a6e">Blue rings = 4×4 · Purple rings = 6×6</text></svg>`;
+  $('mapSvg').innerHTML=s;
+  $('mapSvg').querySelectorAll('.node').forEach(g=>g.onclick=()=>{const k=+g.dataset.k;if(unlocked(k))start(k);else{sfx.bad();say('Finish the level before to open this one!','Hoàn thành màn trước để mở màn này nhé!')}});
+  const tot=Object.values(S.stars).reduce((a,b)=>a+b,0);$('starCount').textContent='⭐ '+tot+' / '+LV.length*3;
+  $('chest').innerHTML=Object.keys(S.stars).filter(k=>S.stars[k]>0).map(k=>TREASURE[k]).join('')||'<span class="vi">Win levels to fill your chest!</span>';
+  $('numBtn').textContent='🔢 Numbers: '+(S.nums?'on':'off');
+}
+
+/* ---------- game ---------- */
+function start(k){lvl=k;L=makeLevel(k);cur=L.giv.slice();sel=-1;pick=-1;hist=[];mist=0;hints=0;hintStage=0;hintCell=-1;busy=false;
+  $('map').style.display='none';$('game').style.display='block';
+  $('lvlName').textContent=`Level ${k+1} · ${L.n}×${L.n}`;
+  const[bh,bw]=dims(L.n);const b=$('board');b.style.gridTemplateColumns=`repeat(${L.n},1fr)`;
+  b.innerHTML=cur.map((v,i)=>{const r=i/L.n|0,c=i%L.n;const st=`border-right:${c===L.n-1?0:(c%bw===bw-1?4:1)}px solid #334155;border-bottom:${r===L.n-1?0:(r%bh===bh-1?4:1)}px solid #334155`;
+    return `<div class="cell ${v>=0?'giv':''}" data-i="${i}" style="${st}"></div>`}).join('');
+  b.querySelectorAll('.cell').forEach(c=>c.onclick=()=>tapCell(+c.dataset.i));
+  b.style.fontSize=L.n===6?'clamp(20px,6vw,36px)':'';
+  $('pal').innerHTML=[...Array(L.n).keys()].map(v=>`<button data-v="${v}"><span class="s">${sym(v)}</span><span class="n">${v+1}</span></button>`).join('');
+  $('pal').querySelectorAll('button').forEach(p=>p.onclick=()=>tapPal(+p.dataset.v));
+  render();
+  say(k===0?'Tap an empty square, then tap a picture!':'Fill every empty square. You can do it!',k===0?'Chạm ô trống, rồi chạm vào hình!':'Điền hết các ô trống nhé. Con làm được mà!');
+  if(!S.seen){S.seen=true;save();$('howM').classList.add('on')}
+  scrollTo({top:0,behavior:'smooth'});
+}
+function render(){
+  const n=L.n,cells=$('board').children,selV=sel>=0?cur[sel]:-1;
+  for(let i=0;i<n*n;i++){const c=cells[i],v=cur[i];
+    c.innerHTML=v>=0?`<span class="s">${sym(v)}</span>${S.nums?`<span class="n">${v+1}</span>`:''}`:'';
+    c.classList.toggle('sel',i===sel);
+    c.classList.toggle('peer',sel>=0&&L.P[sel].includes(i));
+    c.classList.toggle('same',selV>=0&&v===selV&&i!==sel);
+    c.classList.toggle('hintc',i===hintCell);}
+  $('pal').querySelectorAll('button').forEach(p=>{const v=+p.dataset.v;p.classList.toggle('on',v===pick);p.classList.toggle('done',cur.filter(x=>x===v).length===n);p.querySelector('.n').style.display=S.nums?'':'none'});
+  $('mist').textContent='❌ '+mist;$('undoBtn').disabled=!hist.length;
+}
+function say(en,vi){$('msg').innerHTML=en+(vi?`<span class="vi">${vi}</span>`:'')}
+function tapCell(i){if(busy)return;sel=i;if(L.giv[i]<0&&cur[i]<0&&pick>=0){place(i,pick);return}render()}
+function tapPal(v){if(busy)return;pick=v;if(sel>=0&&L.giv[sel]<0&&cur[sel]<0){place(sel,v);return}render();if(sel<0)say('Now tap an empty square for '+sym(v),'Giờ chạm vào một ô trống cho '+sym(v))}
+function place(i,v){
+  if(v!==L.sol[i]){mist++;sfx.bad();const c=$('board').children[i];c.innerHTML=`<span class="s" style="opacity:.6">${sym(v)}</span>`;c.classList.add('bad');busy=true;
+    const clash=L.P[i].find(p=>cur[p]===v);
+    if(clash>=0){$('board').children[clash].classList.add('glow');say(`Oops! There is already a ${sym(v)} in the same ${where(i,clash)}.`,`Ôi! Đã có ${sym(v)} trong cùng ${whereVi(i,clash)} rồi.`)}
+    else say(`Hmm, ${sym(v)} doesn’t fit there. Look at the other squares first!`,`Hình ${sym(v)} chưa đúng chỗ đó. Thử nhìn các ô khác trước nhé!`);
+    setTimeout(()=>{c.classList.remove('bad');$('board').querySelectorAll('.glow').forEach(x=>x.classList.remove('glow'));busy=false;render()},900);$('mist').textContent='❌ '+mist;return}
+  hist.push(i);cur[i]=v;sfx.put();if(i===hintCell){hintCell=-1;hintStage=0}
+  const done=L.H.filter(h=>h.c.includes(i)&&h.c.every(x=>cur[x]>=0));
+  if(done.length){sfx.line();done.forEach(h=>h.c.forEach(x=>{const c=$('board').children[x];c.classList.remove('win');void c.offsetWidth;c.classList.add('win')}))}
+  render();
+  if(cur.every(x=>x>=0))return win();
+  say(['Great!','Yes!','Super!','Nice one!','Correct!'][Math.random()*5|0]+' 👍','Đúng rồi!');
+}
+function where(a,b){const n=L.n;if((a/n|0)===(b/n|0))return 'row';if(a%n===b%n)return 'column';return 'box'}
+function whereVi(a,b){return{row:'hàng',column:'cột',box:'ô vuông'}[where(a,b)]}
+function hint(){
+  if(busy)return;hints++;
+  const n=L.n,empt=[...Array(n*n).keys()].filter(i=>cur[i]<0);if(!empt.length)return;
+  if(hintStage===0||hintCell<0||cur[hintCell]>=0){
+    // easiest: cell with fewest candidates
+    let best=empt[0],bc=99;for(const i of empt){const c=cands(cur,i,n,L.P).length;if(c<bc){bc=c;best=i}}
+    hintCell=best;hintStage=1;sel=best;render();
+    if(bc===1)say('Look at the pink square. Check its row, column and box. What is missing?','Nhìn ô màu hồng. Xem hàng, cột và ô vuông của nó. Còn thiếu hình nào?');
+    else{ // hidden single: find house where value has one spot
+      say('Look at the pink square, and the row, column and box around it.','Nhìn ô màu hồng và hàng, cột, ô vuông quanh nó.')}
+    return}
+  if(hintStage===1){const i=hintCell,v=L.sol[i],c=cands(cur,i,n,L.P);hintStage=2;
+    L.P[i].filter(p=>cur[p]>=0).forEach(p=>$('board').children[p].classList.add('glow'));
+    if(c.length===1){const seen=[...new Set(L.P[i].filter(p=>cur[p]>=0).map(p=>cur[p]))].map(sym).join(' ');
+      say(`The blue squares already have ${seen}. Only ${sym(v)} is left!`,`Các ô xanh đã có ${seen}. Chỉ còn ${sym(v)} thôi!`)}
+    else{const h=L.H.find(h=>h.c.includes(i)&&h.c.filter(x=>cur[x]<0&&!L.P[x].some(p=>cur[p]===v)).length===1);
+      say(`In this ${h?h.k:'row'}, ${sym(v)} can only go in the pink square!`,`Trong ${h?{row:'hàng',column:'cột',box:'ô vuông'}[h.k]:'hàng'} này, ${sym(v)} chỉ có thể ở ô màu hồng!`)}
+    setTimeout(()=>$('board').querySelectorAll('.glow').forEach(x=>x.classList.remove('glow')),2600);return}
+  const i=hintCell;hintStage=0;hintCell=-1;place(i,L.sol[i]);
+}
+function win(){
+  busy=true;const st=mist===0&&hints<=1?3:mist<=2&&hints<=3?2:1;
+  S.stars[lvl]=Math.max(S.stars[lvl]||0,st);save();sfx.win();confetti();
+  setTimeout(()=>{$('winT').textContent=TREASURE[lvl];$('winS').textContent='⭐'.repeat(st)+'☆'.repeat(3-st);
+    $('winP').innerHTML=`You found ${TREASURE[lvl]}! Mistakes: ${mist} · Hints: ${hints}`+(st<3?`<br><span class="vi">0 lỗi và tối đa 1 gợi ý = 3 sao!</span>`:'<br><span class="vi">Tuyệt vời! 3 sao!</span>');
+    $('winNext').style.display=lvl<LV.length-1?'':'none';$('winM').classList.add('on')},700);
+}
+function showMap(){$('game').style.display='none';$('map').style.display='block';$('winM').classList.remove('on');drawMap()}
+$('backBtn').onclick=showMap;$('winMap').onclick=showMap;
+$('winAgain').onclick=()=>{$('winM').classList.remove('on');start(lvl)};
+$('winNext').onclick=()=>{$('winM').classList.remove('on');start(lvl+1)};
+$('hintBtn').onclick=hint;
+$('eraseBtn').onclick=()=>{if(sel>=0&&L.giv[sel]<0&&cur[sel]>=0){cur[sel]=-1;render()}};
+$('undoBtn').onclick=()=>{if(busy||!hist.length)return;cur[hist.pop()]=-1;render()};
+const togNum=()=>{S.nums=!S.nums;save();if(L&&$('game').style.display==='block')render();drawMap()};
+$('numBtn').onclick=togNum;$('numBtn2').onclick=togNum;
+$('howBtn').onclick=()=>$('howM').classList.add('on');$('howOk').onclick=()=>$('howM').classList.remove('on');
+addEventListener('keydown',e=>{if($('game').style.display!=='block'||!L)return;const n=L.n;
+  if(e.key>='1'&&e.key<=String(n)){tapPal(+e.key-1);return}
+  const mv={ArrowUp:-n,ArrowDown:n,ArrowLeft:-1,ArrowRight:1}[e.key];if(mv){e.preventDefault();sel=sel<0?0:(sel+mv+n*n)%(n*n);render()}
+  if(e.key==='Backspace'||e.key==='Delete')$('eraseBtn').click()});
+
+/* ---------- confetti ---------- */
+const cv=$('fx'),cx=cv.getContext('2d');let conf=[];
+function confetti(){cv.width=innerWidth;cv.height=innerHeight;for(let i=0;i<140;i++)conf.push({x:innerWidth/2,y:innerHeight/2,vx:(Math.random()-.5)*15,vy:-Math.random()*14-4,r:5+Math.random()*5,c:['#f59e0b','#16a34a','#2563eb','#ec4899','#dc2626'][i%5],l:120});if(conf.length===140)requestAnimationFrame(tk)}
+function tk(){cx.clearRect(0,0,cv.width,cv.height);conf=conf.filter(p=>p.l-->0);conf.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.35;cx.fillStyle=p.c;cx.fillRect(p.x,p.y,p.r,p.r*1.5)});if(conf.length)requestAnimationFrame(tk)}
+
+drawMap();
+window.__s={start,makeLevel,LV,place:(i,v)=>place(i,v),get L(){return L},get cur(){return cur},hint,S};
+</script>
+</body>
+</html>
