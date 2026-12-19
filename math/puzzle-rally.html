@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Puzzle Rally 🏎️ Đua xe giải đố</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0b1020;overflow:hidden;font-family:"Nunito","Segoe UI",system-ui,-apple-system,sans-serif;color:#0f172a;touch-action:none;user-select:none;-webkit-user-select:none}
+#wrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);overflow:hidden;background:#14532d;box-shadow:0 0 40px #000a}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ov{position:absolute;inset:0;display:none;overflow-y:auto;padding:1.2em 1em 1.5em;background:radial-gradient(ellipse at top,#1e3a8a 0%,#0f172a 75%);color:#fff;text-align:center;z-index:5}
+.ov.on{display:block}
+.ov h1{font-size:2.4em;margin:.2em 0 0;line-height:1.05;text-shadow:0 4px 0 #0008}
+.ov h2{font-size:1.6em;margin:.3em 0}
+.vi{font-style:italic;color:#93c5fd;font-size:.85em}
+.big{font-size:3.4em;line-height:1}
+.btn{display:inline-block;border:0;border-radius:.8em;padding:.6em 1.1em;margin:.3em;font-weight:900;font-size:1.15em;font-family:inherit;color:#fff;background:#16a34a;box-shadow:0 .25em 0 #166534;cursor:pointer}
+.btn:active{transform:translateY(.15em);box-shadow:0 .1em 0 #166534}
+.btn.blue{background:#2563eb;box-shadow:0 .25em 0 #1e40af}
+.btn.gray{background:#64748b;box-shadow:0 .25em 0 #334155}
+.btn.gold{background:#f59e0b;box-shadow:0 .25em 0 #b45309;color:#3b1d00}
+.card{background:#ffffff14;border:2px solid #ffffff2a;border-radius:1em;padding:.7em .9em;margin:.6em 0;text-align:left}
+.card b{color:#fde68a}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:.55em;margin:.8em 0}
+.mis{border:0;border-radius:1em;padding:.6em .5em;font-family:inherit;color:#fff;background:linear-gradient(#334155,#1e293b);text-align:center;cursor:pointer;box-shadow:0 .2em 0 #0006;min-height:6.2em}
+.mis .n{font-weight:900;font-size:1.05em}
+.mis .s{font-size:1.25em;letter-spacing:.05em}
+.mis .g{font-size:.78em;color:#cbd5e1}
+.mis.lock{opacity:.45;cursor:not-allowed}
+.mis.boss{background:linear-gradient(#7c2d12,#450a0a)}
+.mis.done{background:linear-gradient(#166534,#14532d)}
+ul.goals{list-style:none;padding:0;margin:.3em 0}
+ul.goals li{padding:.25em 0;font-weight:800}
+ul.goals li small{display:block;font-weight:600;color:#93c5fd;font-style:italic}
+.stars{font-size:3em;letter-spacing:.1em;margin:.2em 0}
+.stars span{display:inline-block;transform:scale(0);animation:pop .5s forwards}
+@keyframes pop{60%{transform:scale(1.4)}100%{transform:scale(1)}}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:.3em .8em;text-align:left;font-weight:800}
+.hud-btn{position:absolute;z-index:3;border:0;border-radius:.7em;font-weight:900;font-size:1.1em;font-family:inherit;padding:.3em .7em;color:#3b1d00;background:#fde047;box-shadow:0 .2em 0 #a16207;display:none;cursor:pointer}
+.hud-btn.on{display:block}
+#pauseB{background:#e2e8f0;color:#0f172a;box-shadow:0 .2em 0 #64748b}
+#tc{position:absolute;left:0;right:0;bottom:0;height:16%;z-index:3;display:none;pointer-events:none}
+body.touch #tc.on{display:block}
+#hintB{left:2%}#pauseB{right:2%}
+.tb{position:absolute;bottom:8%;width:17%;height:78%;border-radius:1em;border:3px solid #ffffff88;background:#0f172a66;color:#fff;font-weight:900;font-size:1.7em;font-family:inherit;display:grid;line-height:1.05;place-items:center;pointer-events:auto;touch-action:none}
+.tb.dn{background:#fde04799;color:#000}
+#tL{left:3%}#tR{left:22%}#tF{right:3%;width:20%;background:#dc262688}#tU{right:25%;height:44%;bottom:46%;width:14%;font-size:1.1em}#tD{right:25%;height:34%;bottom:8%;width:14%;font-size:1.1em}
+.how{text-align:left}
+.how p{margin:.35em 0}
+.lane{display:inline-block;padding:0 .4em;border-radius:.35em;font-weight:900}
+</style>
+</head>
+<body>
+<div id="wrap">
+ <canvas id="cv"></canvas>
+ <button class="hud-btn" id="hintB">💡 Hint</button>
+ <button class="hud-btn" id="pauseB">⏸</button>
+ <div id="tc"><button class="tb" id="tL" data-k="left">◀</button><button class="tb" id="tR" data-k="right">▶</button>
+  <button class="tb" id="tU" data-k="up">▲<br>fast</button><button class="tb" id="tD" data-k="down">▼<br>slow</button><button class="tb" id="tF" data-k="fire">💥</button></div>
+
+ <div class="ov on" id="oTitle">
+  <div class="big" style="margin-top:.6em">🏎️💥🧩</div>
+  <h1>Puzzle Rally</h1>
+  <div class="vi">Đua xe giải đố – vừa đua, vừa chiến đấu, vừa giải toán!</div>
+  <p style="font-weight:800;margin:1em 0">Race through the RIGHT answer gate.<br>Blast drones. Beat the robot bosses!</p>
+  <button class="btn" id="bPlay">▶ Play</button><br>
+  <button class="btn blue" id="bHow">❓ How to play</button>
+  <p class="vi" style="margin-top:1.4em">Keyboard: ← → steer · ↑ fast · ↓ slow · Space fire · H hint · P pause</p>
+ </div>
+
+ <div class="ov" id="oHow">
+  <h2>❓ How to play</h2><div class="vi">Cách chơi</div>
+  <div class="how">
+  <div class="card"><b>1. Steer</b> ◀ ▶ (or ← →). Hold ▲ to go fast, ▼ to slow down. Don't hit the walls!<div class="vi">Lái trái/phải, giữ ▲ để chạy nhanh, ▼ để chậm lại. Đừng đâm vào tường!</div></div>
+  <div class="card"><b>2. Answer gates 🧩</b> A puzzle shows at the top. Each answer has a colour:
+   <span class="lane" style="background:#3b82f6">left</span> <span class="lane" style="background:#f59e0b">middle</span> <span class="lane" style="background:#ec4899">right</span>.
+   Drive through the lane with the right answer!<div class="vi">Câu đố hiện ở trên. Mỗi đáp án một màu – chạy vào làn có đáp án đúng!</div></div>
+  <div class="card"><b>3. Right answer</b> = 🚀 boost + 🛡️ shield + 🔫 3 ammo. <b>Wrong</b> = you slow down, and you see why.<div class="vi">Đúng: tăng tốc + khiên + 3 đạn. Sai: xe chậm lại và xem giải thích.</div></div>
+  <div class="card"><b>4. Fight 💥</b> Press 💥 (Space) to shoot drones and rivals. Ammo is limited – earn more with right answers!<div class="vi">Bấm 💥 để bắn drone và xe đối thủ. Đạn có hạn – trả lời đúng để có thêm.</div></div>
+  <div class="card"><b>5. Stuck? 💡 Hint</b> gives 3 steps. Step 3 crosses out a wrong answer.<div class="vi">Bí? Bấm 💡 – 3 bước gợi ý, bước 3 gạch bỏ một đáp án sai.</div></div>
+  <div class="card"><b>⭐ Stars</b> ⭐ complete the mission · ⭐⭐ 75%+ gates right · ⭐⭐⭐ 90%+ gates right and hit 2 times or less.<div class="vi">1 sao: xong nhiệm vụ · 2 sao: đúng 75% · 3 sao: đúng 90% và bị bắn tối đa 2 lần.</div></div>
+  </div>
+  <button class="btn" id="bHowOk">Got it! →</button>
+ </div>
+
+ <div class="ov" id="oMap">
+  <h2>🗺️ Missions</h2><div class="vi">Chọn nhiệm vụ</div>
+  <div id="totStars" style="font-weight:900;margin:.3em 0"></div>
+  <div class="grid" id="mGrid"></div>
+  <button class="btn gray" id="bBackT">← Back</button>
+ </div>
+
+ <div class="ov" id="oBrief"></div>
+ <div class="ov" id="oPause">
+  <div class="big" style="margin-top:1.5em">⏸</div><h2>Paused</h2><div class="vi">Tạm dừng</div><br>
+  <button class="btn" id="bRes">▶ Resume</button><br><button class="btn blue" id="bRetryP">↺ Restart</button><br><button class="btn gray" id="bMapP">🗺️ Missions</button><br>
+  <button class="btn gray" id="bMute">🔊 Sound on</button>
+ </div>
+ <div class="ov" id="oRes"></div>
+</div>
+
+<script>
+'use strict';
+const W=480;let H=800,PY=625;
+const $=id=>document.getElementById(id);
+const wrap=$('wrap'),cv=$('cv'),cx=cv.getContext('2d');
+let scale=1;
+function fit(){const vw=innerWidth,vh=innerHeight;H=Math.round(Math.max(800,Math.min(1040,vh/vw*W)));PY=H-175;let w=Math.min(vw,vh*W/H),h=w*H/W;wrap.style.width=w+'px';wrap.style.height=h+'px';scale=w/W;
+  const dpr=Math.min(2,devicePixelRatio||1);cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);wrap.style.fontSize=(w/W*16)+'px';const hb=$('hintB'),pb=$('pauseB');if(hb){hb.style.top=pb.style.top=(124/H*100)+'%'}cx.setTransform(cv.width/W,0,0,cv.height/H,0,0)}
+addEventListener('resize',fit);fit();
+
+/* ---------------- sound ---------------- */
+let AC=null,muted=false;
+function ac(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC}
+function tone(f,d,type='square',v=.08,f2){const a=ac();if(!a||muted)return;const o=a.createOscillator(),g=a.createGain(),t=a.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(a.destination);o.start(t);o.stop(t+d+.02)}
+function noise(d=.3,v=.15){const a=ac();if(!a||muted)return;const b=a.createBuffer(1,a.sampleRate*d,a.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=a.createBufferSource(),g=a.createGain();g.gain.value=v;s.buffer=b;s.connect(g).connect(a.destination);s.start()}
+const SND={
+ shoot:()=>tone(880,.09,'square',.04,300),
+ hit:()=>{noise(.25,.18);tone(160,.25,'sawtooth',.06,60)},
+ boom:()=>{noise(.5,.25);tone(120,.4,'triangle',.1,40)},
+ ok:()=>{[523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,.12,'triangle',.09),i*70))},
+ bad:()=>{tone(220,.18,'sawtooth',.07,150);setTimeout(()=>tone(150,.3,'sawtooth',.07,90),160)},
+ wall:()=>{noise(.12,.12);tone(90,.12,'square',.05)},
+ beep:(hi)=>tone(hi?990:520,hi?.4:.15,'triangle',.1),
+ empty:()=>tone(200,.06,'square',.03),
+ win:()=>{[523,659,784,1046,1318].forEach((f,i)=>setTimeout(()=>tone(f,.2,'triangle',.1),i*110))},
+ lose:()=>{[392,330,262].forEach((f,i)=>setTimeout(()=>tone(f,.25,'triangle',.08),i*160))},
+ hint:()=>tone(1200,.1,'sine',.06,1600)
+};
+
+/* ---------------- puzzles ---------------- */
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function near(ans,k,steps){const s=new Set([ans]),out=[];const c=shuf(steps.flatMap(x=>[ans+x,ans-x]));for(const v of c){if(out.length>=k)break;if(v>=0&&!s.has(v)){s.add(v);out.push(v)}}let x=ans+1;while(out.length<k){if(!s.has(x)){s.add(x);out.push(x)}x++}return out.map(String)}
+const GEN={
+ add(n){const a=rnd(2,10),b=rnd(1,9),big=Math.max(a,b),sm=Math.min(a,b),s=a+b;
+  return{q:`${a} + ${b} = ?`,ans:String(s),wrong:near(s,n-1,[1,2,10]),
+   h:['Start with the bigger number, then count on.',sm<=5?`Start at ${big}. Count on ${sm}: ${Array.from({length:sm},(_,i)=>big+i+1).join(', ')}`:`Make a 10! ${big} + ${10-big} = 10, then add the rest.`],ex:`${a} + ${b} = ${s}`}},
+ sub(n){const a=rnd(6,18),b=rnd(1,Math.min(9,a-1)),s=a-b;
+  return{q:`${a} − ${b} = ?`,ans:String(s),wrong:near(s,n-1,[1,2]),h:['Count back, or think: what + '+b+' = '+a+'?',`${b} + ? = ${a}. Count up from ${b} to ${a}.`],ex:`${a} − ${b} = ${s}, because ${b} + ${s} = ${a}.`}},
+ miss(n){const a=rnd(1,9),s=rnd(a+1,a+9),m=s-a;
+  return{q:`${a} + ? = ${s}`,ans:String(m),wrong:near(m,n-1,[1,2]),h:[`How many more from ${a} to ${s}?`,`Count up from ${a}: ${Array.from({length:Math.min(m,5)},(_,i)=>a+i+1).join(', ')}${m>5?' …':''} until you reach ${s}.`],ex:`${a} + ${m} = ${s}, so the missing number is ${m}.`}},
+ cmp(n){const s=new Set();while(s.size<n){s.add(rnd(12,98))}const v=[...s],big=Math.random()<.6,ans=big?Math.max(...v):Math.min(...v);
+  return{q:`Which is the ${big?'BIGGEST':'SMALLEST'}?`,ans:String(ans),wrong:v.filter(x=>x!==ans).map(String),h:['Look at the tens digit first (the left digit).',`Tens digits: ${v.map(x=>Math.floor(x/10)).join(', ')}. The ${big?'biggest':'smallest'} tens wins!`],ex:`${ans} has the ${big?'most':'fewest'} tens, so it is the ${big?'biggest':'smallest'}.`}},
+ tens(n){const a=rnd(1,6)*10+rnd(0,9);let b,s;if(Math.random()<.5){b=rnd(1,3)*10;s=a+b}else{b=rnd(1,3)*10+rnd(0,9-(a%10));s=a+b}
+  return{q:`${a} + ${b} = ?`,ans:String(s),wrong:near(s,n-1,[10,1,11]),h:['Add the tens first, then the ones.',`Tens: ${Math.floor(a/10)*10} + ${Math.floor(b/10)*10} = ${Math.floor(a/10)*10+Math.floor(b/10)*10}. Ones: ${a%10} + ${b%10} = ${a%10+b%10}.`],ex:`${a} + ${b}: tens make ${Math.floor(a/10)*10+Math.floor(b/10)*10}, ones make ${a%10+b%10}. ${Math.floor(a/10)*10+Math.floor(b/10)*10} + ${a%10+b%10} = ${s}`}},
+ pat2(n){const st=pick([2,5,10,3,-2,-10]);const a=st<0?rnd(30,60):rnd(1,20);const seq=[0,1,2,3].map(i=>a+st*i),ans=a+st*4;
+  return{q:`${seq.join(', ')}, ?`,ans:String(ans),wrong:near(ans,n-1,[1,2,Math.abs(st)]),h:['What happens from one number to the next?',`Each time it goes ${st>0?'UP':'DOWN'} by ${Math.abs(st)}.`],ex:`${seq[3]} ${st>0?'+':'−'} ${Math.abs(st)} = ${ans}`}},
+ pat3(n){let seq,ans,ex,h2;if(Math.random()<.35){const a=rnd(1,3);seq=[a,a*2,a*4,a*8];ans=a*16;h2='Each number is DOUBLE the one before.';ex=`Double ${a*8} = ${ans}`}else{const st=pick([4,6,7,9,-3,-4,-5]);const a=st<0?rnd(40,70):rnd(2,15);seq=[0,1,2,3].map(i=>a+st*i);ans=a+st*4;h2=`Each time it goes ${st>0?'UP':'DOWN'} by ${Math.abs(st)}.`;ex=`${seq[3]} ${st>0?'+':'−'} ${Math.abs(st)} = ${ans}`}
+  return{q:`${seq.join(', ')}, ?`,ans:String(ans),wrong:near(ans,n-1,[1,2,3,4]),h:['Find the rule: compare each pair of numbers.',h2],ex}},
+ t2510(n){const a=pick([2,5,10]),b=rnd(2,10),s=a*b;
+  return{q:`${b} × ${a} = ?`,ans:String(s),wrong:near(s,n-1,[a,1,2]),h:[`${b} × ${a} means ${b} groups of ${a}. Count in ${a}s!`,`Count in ${a}s: ${Array.from({length:Math.min(b,6)},(_,i)=>a*(i+1)).join(', ')}${b>6?' …':''} (${b} numbers)`],ex:`${b} groups of ${a} = ${s}`}},
+ dbl(n){if(Math.random()<.5){const a=rnd(6,25),s=a*2;return{q:`Double ${a} = ?`,ans:String(s),wrong:near(s,n-1,[1,2,10]),h:['Double means add it to itself.',`${a} + ${a} = ?`],ex:`${a} + ${a} = ${s}`}}
+  const s=rnd(3,15),a=s*2;return{q:`Half of ${a} = ?`,ans:String(s),wrong:near(s,n-1,[1,2,5]),h:['Half means 2 equal parts.',`What number + itself = ${a}?`],ex:`${s} + ${s} = ${a}, so half of ${a} is ${s}.`}},
+ heavy(n){const B=shuf(['🟥','🟦','🟩','🟨','🟪']).slice(0,3);/* B[0] heaviest */const hv=Math.random()<.5,ans=hv?B[0]:B[2];
+  const facts=shuf([`${B[0]} is heavier than ${B[1]}.`,`${B[1]} is heavier than ${B[2]}.`]);
+  const opts=n>=3?B:[ans,hv?B[2]:B[0]];
+  return{q:`${facts.join(' ')} Which is ${hv?'HEAVIEST':'LIGHTEST'}?`,ans,wrong:opts.filter(x=>x!==ans),h:['Put the boxes in a line from heavy to light.',`Heavy → light: ${B[0]} → ${B[1]} → ${B[2]}`],ex:`${B[0]} > ${B[1]} > ${B[2]}, so ${ans} is the ${hv?'heaviest':'lightest'}.`,emo:true}},
+ tall(n){const N=shuf(['Ann','Ben','Kim','Tom','Mai']).slice(0,3);const t=Math.random()<.5,ans=t?N[0]:N[2];
+  const facts=shuf([`${N[1]} is shorter than ${N[0]}.`,`${N[1]} is taller than ${N[2]}.`]);const opts=n>=3?N:[ans,t?N[2]:N[0]];
+  return{q:`${facts.join(' ')} Who is ${t?'TALLEST':'SHORTEST'}?`,ans,wrong:opts.filter(x=>x!==ans),h:['Line them up from tallest to shortest.',`Tall → short: ${N[0]} → ${N[1]} → ${N[2]}`],ex:`${N[0]} > ${N[1]} > ${N[2]} in height, so ${ans} is the ${t?'tallest':'shortest'}.`}},
+ t39(n){const a=rnd(3,9),b=rnd(2,9),s=a*b;
+  return{q:`${b} × ${a} = ?`,ans:String(s),wrong:near(s,n-1,[a,b,1]),h:[`${b} groups of ${a}. Count in ${a}s, or use a fact you know.`,`${Math.max(1,b-1)} × ${a} = ${(b-1)*a || a}. Add one more ${a}${b-1?'':' (or start at '+a+')'}.`],ex:`${b} × ${a} = ${s}`}},
+ mt(n){const a=pick([2,3,4,5,10]),b=rnd(2,9),c=a*b;
+  return{q:`? × ${a} = ${c}`,ans:String(b),wrong:near(b,n-1,[1,2]),h:[`How many ${a}s make ${c}?`,`Count in ${a}s until you reach ${c}: ${Array.from({length:Math.min(b,5)},(_,i)=>a*(i+1)).join(', ')}${b>5?' …':''}`],ex:`${b} × ${a} = ${c}`}},
+ story(n){const g=rnd(2,6),e=rnd(2,5),it=pick(['🍎','⭐','🍪','⚽']),s=g*e;
+  return{q:`${g} bags, ${e} ${it} in each bag. How many ${it}?`,ans:String(s),wrong:near(s,n-1,[1,e,2]),h:[`It is ${g} groups of ${e}.`,`${Array(g).fill(e).join(' + ')} = ?`],ex:`${g} × ${e} = ${s}`,emo:true}},
+ odd(n){const v=[];while(v.length<n-1){const x=rnd(5,48)*2;if(!v.includes(x))v.push(x)}const o=rnd(5,49)*2+1;
+  return{q:'Which number is ODD?',ans:String(o),wrong:v.map(String),h:['Odd numbers end in 1, 3, 5, 7 or 9.','Look only at the LAST digit of each number.'],ex:`${o} ends in ${o%10}, so it is odd.`}}
+};
+function makePuzzle(pool,n){const p=GEN[pick(pool)](n);const opts=shuf([p.ans,...p.wrong.slice(0,n-1)]);return{...p,opts,a:opts.indexOf(p.ans)}}
+
+/* ---------------- missions ---------------- */
+const THEMES={
+ meadow:{grass:'#4ade80',grass2:'#22c55e',road:'#475569',deco:'tree'},
+ desert:{grass:'#fcd34d',grass2:'#fbbf24',road:'#57534e',deco:'cactus'},
+ snow:{grass:'#e0f2fe',grass2:'#bae6fd',road:'#334155',deco:'pine'},
+ night:{grass:'#312e81',grass2:'#1e1b4b',road:'#1f2937',deco:'crystal'},
+ lava:{grass:'#7f1d1d',grass2:'#450a0a',road:'#292524',deco:'rock'}
+};
+const RIV=[['Zippy','#ef4444'],['Turbo Tess','#a855f7'],['Max Gear','#06b6d4'],['Rusty','#f97316'],['Nova','#ec4899']];
+const MIS=[
+ {name:'First Drive',vi:'Chuyến đi đầu tiên',story:'Learn the gates! Drive through the lane with the right answer.',th:'meadow',pool:['add','miss'],n:2,L:9000,gap:2000,riv:[290,305],goals:[{k:'finish'}]},
+ {name:'Gate Master',vi:'Bậc thầy cổng đố',story:'Get 5 gates right in a row. Think before you steer!',th:'meadow',pool:['add','sub','miss','cmp'],n:3,L:19500,gap:2100,riv:[330,345,340],goals:[{k:'streak',n:5}]},
+ {name:'Drone Alert',vi:'Báo động drone',story:'Robot drones attack! Press 💥 to blast 3 of them.',th:'desert',pool:['add','sub','cmp'],n:3,L:15000,gap:2100,riv:[330,345],drones:{at:[1200,3400,5600,7800,10000,12000],hp:1,rate:2.6},fire:false,goals:[{k:'drones',n:3},{k:'finish'}]},
+ {name:'Podium Race',vi:'Lên bục vinh quang',story:'Five racers. Finish in the top 3! Right answers = boosts.',th:'meadow',pool:['tens','t2510','pat2','dbl'],n:3,L:17000,gap:2100,riv:[375,388,398,406],rf:[3,6],drones:{at:[5000,11000],hp:1,rate:3},goals:[{k:'place',n:3}]},
+ {name:'Clean Driver',vi:'Tay lái lụa',story:'A twisty snow road! Hit the wall 1 time or less.',th:'snow',pool:['tens','heavy','dbl','pat2'],n:3,L:14000,gap:2100,riv:[320,330],amp:72,f:.0028,hw:140,goals:[{k:'walls',n:1},{k:'finish'}]},
+ {name:'Time Trial',vi:'Đua với thời gian',story:'No rivals – just the clock! Finish in under 35 seconds.',th:'desert',pool:['t2510','tens','pat2','heavy'],n:3,L:15000,gap:1800,riv:[],goals:[{k:'time',n:35}]},
+ {name:'Pattern Patrol',vi:'Tuần tra quy luật',story:'Number patterns everywhere! Blast 5 drones AND finish top 2.',th:'night',pool:['pat2','pat2','pat3','dbl'],n:3,L:19000,gap:2100,riv:[380,392,402],rf:[2.5,5],drones:{at:[1000,2800,4600,6400,8200,10000,11800,13600,15400],hp:1,rate:2.3},goals:[{k:'drones',n:5},{k:'place',n:2}]},
+ {name:'Boss: Captain Clank',vi:'Trùm: Thuyền trưởng Clank',story:'🤖 Captain Clank fires 3 bolts at once. Beat him to the finish – or blast him 10 times!',th:'desert',pool:['t2510','heavy','tens','pat2','dbl'],n:3,L:19000,gap:2000,riv:[360,372],rf:[3,6],boss:{name:'Captain Clank',hp:10,v:418,col:'#94a3b8',face:'🤖',rate:1.7},goals:[{k:'boss'}]},
+ {name:'Storm Run',vi:'Vượt bão',story:'Hard puzzles, tough drones (2 hits each) and fast rivals. Win 1st place!',th:'snow',pool:['t39','mt','story','odd','tall','pat3'],n:3,L:20000,gap:2000,riv:[392,402,410,416],rf:[2.2,4.5],amp:60,f:.0022,hw:145,drones:{at:[2500,6000,9500,13000,16500],hp:2,rate:2.2},goals:[{k:'place',n:1}]},
+ {name:'Final Boss: Queen Vexa',vi:'Trùm cuối: Nữ hoàng Vexa',story:'👑 Queen Vexa is the fastest racer of all. Beat her AND blast 3 drones!',th:'lava',pool:['t39','mt','story','odd','tall','pat3'],n:3,L:22000,gap:2000,riv:[398,408],rf:[2,4],amp:62,f:.0024,hw:142,drones:{at:[1500,4500,7500,10500,13500,16500],hp:2,rate:2},boss:{name:'Queen Vexa',hp:11,v:422,col:'#7e22ce',face:'👑',rate:1.3,five:true},goals:[{k:'boss'},{k:'drones',n:3}]}
+];
+const SAVE_KEY='puzzle-rally-v1';
+let SV={stars:Array(MIS.length).fill(0)};
+try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(s&&Array.isArray(s.stars))SV.stars=MIS.map((_,i)=>s.stars[i]||0);muted=!!s?.muted}catch(e){}
+const save=()=>{try{localStorage.setItem(SAVE_KEY,JSON.stringify({stars:SV.stars,muted}))}catch(e){}};
+const unlocked=i=>i===0||SV.stars[i-1]>0;
+
+const GOALTXT={
+ finish:g=>['Finish the race','Về đích'],
+ streak:g=>[`Get ${g.n} gates right in a row`,`Trả lời đúng ${g.n} cổng liên tiếp`],
+ drones:g=>[`Blast ${g.n} drones`,`Bắn hạ ${g.n} drone`],
+ place:g=>[g.n===1?'Finish 1st!':`Finish in the top ${g.n}`,g.n===1?'Về nhất!':`Về đích trong top ${g.n}`],
+ walls:g=>[`Hit the wall ${g.n} time or less`,`Đâm tường tối đa ${g.n} lần`],
+ time:g=>[`Finish in under ${g.n} seconds`,`Về đích dưới ${g.n} giây`],
+ boss:(g,m)=>[`Beat ${m.boss.name}: finish ahead or blast ${m.boss.hp} times`,`Đánh bại ${m.boss.name}: về trước hoặc bắn trúng ${m.boss.hp} lần`]
+};
+
+/* ---------------- race state ---------------- */
+let R=null,MI=0,scr='title';
+const keys={left:0,right:0,up:0,down:0,fire:0};
+function roadC(d){const m=R.m;return W/2-6+m.amp*(.6*Math.sin(d*m.f)+.4*Math.sin(d*m.f*2.3+1))}
+function startMission(i){
+ MI=i;const M=MIS[i];
+ const m={...M,amp:M.amp??42,f:M.f??.0012,hw:M.hw??158};
+ R={m,t:0,cd:3.2,L:m.L,over:false,finished:false,endT:0,res:null,
+  p:{d:0,ox:0,v:0,spin:0,shield:0,boost:0,ammo:m.drones||m.boss||m.rf?6:3,cool:0,hits:0,walls:0,touch:false,emptyMsg:0},
+  rivals:[],drones:[],bul:[],parts:[],gates:[],gi:0,
+  st:{ok:0,tot:0,streak:0,best:0,kills:0,hints:0},msg:null,hint:0,lastBeep:4,droneK:0};
+ m.riv.forEach((v,k)=>{const [nm,col]=RIV[k%RIV.length];R.rivals.push({name:nm,col,base:v,v:0,d:90+k*85,ox:(k%2?1:-1)*(m.hw*.45),tox:0,spin:0,boost:0,gi:0,fire:rnd(2,5),fin:0,wander:rnd(1,3)})});
+ if(m.boss){const b=m.boss;R.rivals.push({name:b.name,col:b.col,base:b.v,v:0,d:90+m.riv.length*85+380,ox:0,tox:0,spin:0,boost:0,gi:0,fire:2.5,fin:0,wander:2,boss:true,hp:b.hp,maxhp:b.hp,face:b.face,rate:b.rate,five:b.five})}
+ for(let d=1500;d<m.L-500;d+=m.gap)R.gates.push({d,p:makePuzzle(m.pool,m.n),res:-1,pick:-1});
+ R.rivals.forEach(r=>r.tox=r.ox);
+ showOv(null);scr='race';$('hintB').classList.add('on');$('pauseB').classList.add('on');$('tc').classList.add('on');
+}
+const laneOf=(ox,n)=>{const hw=R.m.hw;return Math.max(0,Math.min(n-1,Math.floor((ox+hw)/(2*hw/n))))};
+const laneCenter=(i,n)=>-R.m.hw+(2*R.m.hw/n)*(i+.5);
+function px(){return roadC(R.p.d)+R.p.ox}
+function say(text,sub,col,t){R.msg={text,sub,col,t:t||2.2,T:t||2.2}}
+function place(){const p=R.p;let ahead=0;R.rivals.forEach(r=>{if(r.boss&&r.ko)return;if(R.finished){if(r.fin&&r.fin<R.endT)ahead++}else if(r.d>p.d)ahead++});return ahead+1}
+const ord=n=>n+(n===1?'st':n===2?'nd':n===3?'rd':'th');
+function boom(x,d,col,n=18){for(let i=0;i<n;i++){const a=Math.random()*6.28,s=60+Math.random()*220;R.parts.push({x,d,vx:Math.cos(a)*s,vd:Math.sin(a)*s+R.p.v*.8,life:.5+Math.random()*.4,col,r:2+Math.random()*4})}}
+
+function goalState(g){const p=R.p,s=R.st,m=R.m;switch(g.k){
+ case 'finish':return{ok:R.finished,live:R.finished?'done!':'go go go!'};
+ case 'streak':return{ok:s.best>=g.n,live:`${Math.min(s.best,g.n)}/${g.n}`+(s.best<g.n?` (now ${s.streak})`:'')};
+ case 'drones':return{ok:s.kills>=g.n,live:`${Math.min(s.kills,g.n)}/${g.n}`};
+ case 'place':return{ok:R.finished&&place()<=g.n,live:ord(place())};
+ case 'walls':return{ok:p.walls<=g.n&&R.finished,live:`${p.walls} hit`};
+ case 'time':return{ok:R.finished&&R.endT<=g.n,live:`${R.t.toFixed(1)}s`};
+ case 'boss':{const b=R.rivals.find(r=>r.boss);const ok=b.ko||(R.finished&&!(b.fin&&b.fin<R.endT));return{ok,live:b.ko?'KO!':`❤${b.hp}`}}
+}}
+function endRace(win,reason){if(R.over)return;R.over=true;R.win=win;R.reason=reason;
+ const s=R.st,acc=s.tot?s.ok/s.tot:1;let stars=0;if(win){stars=1;if(acc>=.75)stars=2;if(acc>=.9&&R.p.hits<=2)stars=3}
+ R.stars=stars;if(win){SV.stars[MI]=Math.max(SV.stars[MI],stars);save();SND.win()}else SND.lose();
+ setTimeout(showResult,win?1400:900)}
+
+/* ---------------- update ---------------- */
+function update(dt){
+ if(!R||scr!=='race'||R.paused)return;
+ const m=R.m,p=R.p,hw=m.hw;
+ if(R.cd>0){const before=Math.ceil(R.cd);R.cd-=dt;const after=Math.ceil(R.cd);if(after!==before){SND.beep(after<=0)}if(R.cd>0)return;say('GO!','',"#22c55e",1)}
+ if(!R.over||R.finished)R.t+=R.finished?0:dt;
+ // player
+ let tv=p.boost>0?640:keys.up?432:keys.down?170:335;
+ if(p.spin>0){p.spin-=dt;tv=Math.min(tv,190)}
+ if(R.finished)tv=200;
+ p.v+=(p.v<tv?300:-520)*dt;if(Math.abs(p.v-tv)<8)p.v=tv;
+ if(p.spin<=0&&!R.finished)p.ox+=(keys.right-keys.left)*310*dt;
+ const dd=p.v*dt;p.ox-=roadC(p.d+dd)-roadC(p.d);p.d+=dd;
+ const lim=hw-17;
+ if(Math.abs(p.ox)>lim){p.ox=Math.sign(p.ox)*lim;p.v*=1-2.2*dt;if(!p.touch){p.touch=true;if(!R.finished){p.walls++;SND.wall();boom(px(),p.d,'#fde047',8);if(m.goals.some(g=>g.k==='walls'))say(`Wall! ${p.walls}/${m.goals.find(g=>g.k==='walls').n+1}`,'Careful on the curves!','#f97316',1.4)}}}else if(Math.abs(p.ox)<lim-4)p.touch=false;
+ p.boost=Math.max(0,p.boost-dt);p.shield=Math.max(0,p.shield-dt);p.cool-=dt;p.emptyMsg-=dt;
+ if(keys.fire&&p.cool<=0&&!R.finished){if(p.ammo>0){p.ammo--;p.cool=.22;R.bul.push({x:px(),d:p.d+30,vx:0,vd:p.v+720,me:true,life:1.1});SND.shoot()}else if(p.emptyMsg<=0){p.emptyMsg=2.5;SND.empty();say('No ammo!','Answer a gate right to get 3 more 🔫','#f97316',1.8)}}
+ // gates
+ const g=R.gates[R.gi];
+ if(g&&p.d>=g.d){const n=g.p.opts.length,ln=laneOf(p.ox,n),ok=ln===g.p.a;g.pick=ln;g.res=ok?1:0;R.st.tot++;
+  if(ok){R.st.ok++;R.st.streak++;R.st.best=Math.max(R.st.best,R.st.streak);p.boost=1.6;p.shield=3;p.ammo=Math.min(20,p.ammo+3);SND.ok();say('✓ Correct! '+g.p.ans,'🚀 Boost  🛡️ Shield  🔫 +3','#16a34a',1.8)}
+  else{R.st.streak=0;p.v*=.4;p.spin=.5;SND.bad();say('✗ The answer is '+g.p.ans,g.p.ex,'#dc2626',4.2)}
+  R.gi++;R.hint=0;
+  const sg=m.goals.find(x=>x.k==='streak');if(sg&&R.st.best<sg.n&&R.st.streak+(R.gates.length-R.gi)<sg.n){endRace(false,`Not enough gates left for ${sg.n} in a row.`)}
+ }
+ // rivals
+ const miss=m.pool.includes('t39')?.15:m.pool.includes('tens')||m.pool.includes('pat2')?.25:.35;
+ R.rivals.forEach(r=>{
+  if(r.ko){r.v=Math.max(0,r.v-400*dt);r.d+=r.v*dt;return}
+  let t=r.base;const gap=r.d-p.d;
+  if(!r.boss){if(gap<-700)t*=1.1;else if(gap>1300)t*=.93}else{if(gap<-500)t*=1.14;else if(gap>900)t*=.95}
+  if(r.boost>0){r.boost-=dt;t*=1.28}
+  if(r.spin>0){r.spin-=dt;t=Math.min(t,170)}
+  if(r.fin&&r.d>m.L+400)t=150;
+  r.v+=(r.v<t?260:-480)*dt;r.d+=r.v*dt;
+  const rg=R.gates[r.gi];if(rg&&r.d>=rg.d){r.gi++;if(Math.random()<(r.boss?miss*.6:miss)){r.v*=.5;r.spin=.3}else r.boost=1.2}
+  r.wander-=dt;if(r.wander<=0){if(r.boss&&gap>0&&gap<650){r.wander=.8+Math.random()*.7;r.tox=-Math.sign(p.ox||1)*(hw-40)*(.45+Math.random()*.55)}else{r.wander=1.5+Math.random()*2.5;r.tox=(Math.random()*2-1)*(hw-34)}}
+  if(rg&&rg.d-r.d<500&&rg.d-r.d>0&&r.tgi!==r.gi){r.tgi=r.gi;r.tox=laneCenter(Math.random()<.85?rg.p.a:rnd(0,rg.p.opts.length-1),rg.p.opts.length)*.9;r.wander=2}
+  r.ox+=Math.sign(r.tox-r.ox)*Math.min(Math.abs(r.tox-r.ox),(r.boss?170:130)*dt);
+  r.ox=Math.max(-hw+22,Math.min(hw-22,r.ox));
+  if(!r.fin&&r.d>=m.L){r.fin=R.t||.001;if(!R.finished&&!R.over)say(`${r.name} finished!`,'','#64748b',1.2)}
+  // collide with player
+  const rx=roadC(r.d)+r.ox,dx=px()-rx,ddd=p.d-r.d,rr=r.boss?40:30;
+  if(Math.abs(ddd)<(r.boss?56:46)&&Math.abs(dx)<rr){const o=rr-Math.abs(dx),sg=dx>=0?1:-1;p.ox+=sg*o*.6;r.ox-=sg*o*.4;if(ddd<0)p.v=Math.min(p.v,r.v*.95);else r.v=Math.min(r.v,p.v*.95)}
+  // shooting
+  if(!R.finished&&(m.rf||r.boss)){r.fire-=dt;if(r.fire<=0){
+   if(r.boss){r.fire=r.rate*(.8+Math.random()*.4);const bx=rx;
+    if(gap>40&&gap<700){const sp=r.five?[-150,-75,0,75,150]:[-110,0,110];sp.forEach(vx=>R.bul.push({x:bx,d:r.d-40,vx:vx+(px()-bx)*.25,vd:r.v-330,me:false,life:2.6,big:true}));SND.shoot()}
+    else if(gap<-40&&gap>-520){const sp=r.five?[-90,0,90]:[-60,60];sp.forEach(vx=>R.bul.push({x:bx,d:r.d+44,vx:vx+(px()-bx)*.5,vd:r.v+300,me:false,life:2.6,big:true}))}}
+   else{r.fire=m.rf[0]+Math.random()*(m.rf[1]-m.rf[0]);if(gap>40&&gap<520&&Math.abs(px()-rx)<150){R.bul.push({x:rx,d:r.d-30,vx:Math.max(-110,Math.min(110,(px()-rx)*.8)),vd:r.v-300,me:false,life:2.4})}}
+  }}
+ });
+ // drones
+ if(m.drones){const D=m.drones;while(R.droneK<D.at.length&&p.d>=D.at[R.droneK]){R.droneK++;if(!R.finished)R.drones.push({off:820,toff:250+Math.random()*90,ph:Math.random()*6,hp:D.hp,max:D.hp,fire:1.4+Math.random(),life:15,sp:1+Math.random()*.6,hit:0})}}
+ R.drones.forEach(dr=>{dr.off+=(dr.toff-dr.off)*Math.min(1,dt*1.6);dr.life-=dt;dr.hit-=dt;if(dr.life<=0)dr.toff=1100;dr.ph+=dt*dr.sp;
+  dr.d=p.d+dr.off;dr.ox=Math.sin(dr.ph)*(hw-40);dr.x=roadC(dr.d)+dr.ox;
+  dr.fire-=dt;if(dr.fire<=0&&dr.life>0&&dr.off<500&&!R.finished){dr.fire=m.drones.rate*(.8+Math.random()*.4);const dx=px()-dr.x,dy=-dr.off,l=Math.hypot(dx,dy),s=300;R.bul.push({x:dr.x,d:dr.d-14,vx:dx/l*s,vd:p.v+dy/l*s,me:false,life:3});tone(500,.08,'sine',.04,250)}});
+ R.drones=R.drones.filter(dr=>dr.hp>0&&dr.off<1050);
+ // bullets
+ R.bul.forEach(b=>{b.x+=b.vx*dt;b.d+=b.vd*dt;b.life-=dt;
+  if(b.me){for(const dr of R.drones){if(dr.hp>0&&Math.hypot(b.x-dr.x,b.d-dr.d)<24){dr.hp--;dr.hit=.15;b.life=0;if(dr.hp<=0){R.st.kills++;SND.boom();boom(dr.x,dr.d,'#f97316',26);say('💥 Drone down!',`${R.st.kills} blasted`,'#f97316',1.2)}else tone(300,.06,'square',.05);break}}
+   if(b.life>0)for(const r of R.rivals){if(r.ko)continue;const rx=roadC(r.d)+r.ox;if(Math.abs(b.x-rx)<(r.boss?34:20)&&Math.abs(b.d-r.d)<(r.boss?46:30)){b.life=0;boom(rx,r.d,'#fde047',8);
+    if(r.boss){r.hp--;r.v*=.88;SND.hit();if(r.hp<=0){r.ko=true;r.spin=9;SND.boom();boom(rx,r.d,'#ef4444',50);say(`💥 ${r.name} is KNOCKED OUT!`,'Boss defeated!','#a855f7',2.5)}}
+    else{r.spin=.9;r.v*=.55;tone(250,.1,'sawtooth',.05)}break}}}
+  else if(!R.finished&&Math.hypot(b.x-px(),b.d-p.d)<(b.big?24:19)){b.life=0;if(p.shield>0){tone(1400,.08,'sine',.05);boom(b.x,b.d,'#7dd3fc',6)}else{p.hits++;p.v*=.5;p.spin=.55;SND.hit();boom(px(),p.d,'#ef4444',14)}}
+ });
+ R.bul=R.bul.filter(b=>b.life>0&&Math.abs(b.d-p.d)<1000);
+ R.parts.forEach(q=>{q.x+=q.vx*dt;q.d+=q.vd*dt;q.vd-=(q.vd-p.v)*2*dt;q.life-=dt});R.parts=R.parts.filter(q=>q.life>0);
+ if(p.boost>0&&Math.random()<.7)R.parts.push({x:px()+(Math.random()*12-6),d:p.d-30,vx:0,vd:p.v-200,life:.3,col:Math.random()<.5?'#f97316':'#fde047',r:3+Math.random()*3});
+ if(R.msg){R.msg.t-=dt;if(R.msg.t<=0)R.msg=null}
+ // fails during race
+ if(!R.over){const wg=m.goals.find(x=>x.k==='walls');if(wg&&p.walls>wg.n)endRace(false,'Too many wall hits. Slow down on the curves (hold ▼)!');
+  const tg=m.goals.find(x=>x.k==='time');if(tg&&R.t>tg.n&&!R.finished)endRace(false,'Out of time! Right answers give boosts – and hold ▲.')}
+ // finish
+ if(!R.finished&&!R.over&&p.d>=m.L){R.finished=true;R.endT=R.t;const all=m.goals.map(goalState);
+  const fail=m.goals.find((g,i)=>!all[i].ok);
+  if(!fail)endRace(true);else endRace(false,{finish:'',streak:'You did not get enough gates right in a row.',drones:'Not enough drones blasted. Shoot when they are in front of you!',place:`You finished ${ord(place())}. Use boosts and blast rivals to slow them!`,walls:'',time:'',boss:`${R.m.boss?R.m.boss.name:''} beat you. Blast the boss and grab boosts!`}[fail.k]||'Try again!')}
+}
+
+/* ---------------- draw ---------------- */
+function rr(x,y,w,h,r){cx.beginPath();cx.moveTo(x+r,y);cx.arcTo(x+w,y,x+w,y+h,r);cx.arcTo(x+w,y+h,x,y+h,r);cx.arcTo(x,y+h,x,y,r);cx.arcTo(x,y,x+w,y,r);cx.closePath()}
+const sy=d=>PY-(d-R.p.d);
+function hash(k){const s=Math.sin(k*127.1+311.7)*43758.5453;return s-Math.floor(s)}
+function drawRoad(){const m=R.m,th=THEMES[m.th],hw=m.hw,p=R.p;
+ cx.fillStyle=th.grass;cx.fillRect(0,0,W,H);
+ cx.fillStyle=th.grass2;for(let y=0;y<H;y+=5){const d=p.d+PY-y;if(Math.floor(d/180)%2)cx.fillRect(0,y,W,6)}
+ for(let y=0;y<H;y+=5){const d=p.d+PY-y,c=roadC(d);
+  cx.fillStyle=th.road;cx.fillRect(c-hw,y,hw*2,6);
+  cx.fillStyle=Math.floor(d/40)%2?'#ef4444':'#f8fafc';cx.fillRect(c-hw-9,y,10,6);cx.fillRect(c+hw-1,y,10,6);
+  if(Math.floor(d/50)%2===0){cx.fillStyle='rgba(255,255,255,.35)';for(let i=1;i<3;i++)cx.fillRect(c-hw+2*hw*i/3-2,y,4,5)}}
+ // decorations
+ const k0=Math.floor((p.d-PY-200)/150),k1=Math.floor((p.d+PY+60)/150);
+ for(let k=k0;k<=k1;k++){const h1=hash(k),h2=hash(k+99),d=k*150+h2*60,side=h1<.5?-1:1,x=roadC(d)+side*(hw+24+h2*70),y=sy(d);if(x<-20||x>W+20)continue;deco(th.deco,x,y,h1)}
+ // start / finish
+ [[0,'START'],[m.L,'FINISH']].forEach(([d,t])=>{const y=sy(d);if(y<-40||y>H+20)return;const c=roadC(d);for(let i=0;i<Math.ceil(hw*2/14);i++)for(let j=0;j<2;j++){cx.fillStyle=(i+j)%2?'#111':'#fff';cx.fillRect(c-hw+i*14,y-14+j*14,14,14)}
+  if(t==='FINISH'){cx.fillStyle='#dc2626';cx.fillRect(c-hw-14,y-70,8,70);cx.fillRect(c+hw+6,y-70,8,70);rr(c-hw-14,y-90,hw*2+28,26,6);cx.fill();cx.fillStyle='#fff';cx.font='900 18px Nunito,Segoe UI,sans-serif';cx.textAlign='center';cx.fillText('🏁 FINISH 🏁',c,y-71)}});
+}
+function deco(type,x,y,h){cx.save();cx.translate(x,y);
+ if(type==='tree'){cx.fillStyle='#78350f';cx.fillRect(-3,0,6,12);cx.fillStyle=h>.75?'#15803d':'#166534';cx.beginPath();cx.arc(0,-4,14,0,7);cx.fill();cx.fillStyle='#22c55e';cx.beginPath();cx.arc(-4,-8,6,0,7);cx.fill()}
+ else if(type==='cactus'){cx.fillStyle='#15803d';rr(-4,-22,8,30,4);cx.fill();rr(-13,-12,6,12,3);cx.fill();rr(7,-16,6,12,3);cx.fill()}
+ else if(type==='pine'){cx.fillStyle='#14532d';cx.beginPath();cx.moveTo(0,-26);cx.lineTo(14,6);cx.lineTo(-14,6);cx.fill();cx.fillStyle='#fff';cx.beginPath();cx.moveTo(0,-26);cx.lineTo(6,-12);cx.lineTo(-6,-12);cx.fill()}
+ else if(type==='crystal'){cx.fillStyle=h>.5?'#22d3ee':'#e879f9';cx.globalAlpha=.85;cx.beginPath();cx.moveTo(0,-22);cx.lineTo(8,0);cx.lineTo(0,8);cx.lineTo(-8,0);cx.fill()}
+ else{cx.fillStyle='#57534e';cx.beginPath();cx.ellipse(0,0,15,10,0,0,7);cx.fill();cx.fillStyle='#f97316';cx.globalAlpha=.7;cx.beginPath();cx.arc(4,-2,3,0,7);cx.fill()}
+ cx.restore()}
+const LC3=['#2563eb','#f59e0b','#ec4899'],LC2=['#2563eb','#ec4899'];
+const lcol=n=>n===2?LC2:LC3;
+function drawGates(){const hw=R.m.hw;R.gates.forEach((g,gi)=>{const y=sy(g.d);if(y<-60||y>H+40)return;const c=roadC(g.d),n=g.p.opts.length,w=2*hw/n,col=lcol(n);
+ cx.fillStyle='#0f172a';cx.fillRect(c-hw-14,y-34,10,58);cx.fillRect(c+hw+4,y-34,10,58);
+ for(let i=0;i<n;i++){let f=col[i];if(g.res>=0){f=i===g.p.a?'#16a34a':i===g.pick?'#991b1b':'#64748b'}else if(R.hint>=3&&gi===R.gi&&i===R.elim)f='#475569';
+  cx.globalAlpha=g.res>=0?.6:.92;cx.fillStyle=f;rr(c-hw+i*w+3,y-26,w-6,40,8);cx.fill();cx.globalAlpha=1;
+  cx.font=`900 ${g.p.opts[i].length>5?17:24}px Nunito,Segoe UI,sans-serif`;cx.textAlign='center';cx.textBaseline='middle';cx.lineWidth=4;cx.strokeStyle='#0008';cx.strokeText(g.p.opts[i],c-hw+(i+.5)*w,y-5);cx.fillStyle='#fff';cx.fillText(g.p.opts[i],c-hw+(i+.5)*w,y-5);
+  if(R.hint>=3&&gi===R.gi&&i===R.elim){cx.strokeStyle='#fff';cx.lineWidth=3;cx.beginPath();cx.moveTo(c-hw+i*w+14,y-18);cx.lineTo(c-hw+(i+1)*w-14,y+8);cx.stroke()}}
+ cx.textBaseline='alphabetic';
+ cx.fillStyle='#fde047';rr(c-20,y-50,40,20,6);cx.fill();cx.fillStyle='#000';cx.font='900 14px Nunito,sans-serif';cx.textAlign='center';cx.fillText(g.res>=0?(g.res?'✓':'✗'):'?',c,y-35)})}
+function car(x,y,col,o={}){cx.save();cx.translate(x,y);const s=o.s||1;cx.scale(s,s);if(o.spin)cx.rotate(o.spin);
+ cx.fillStyle='rgba(0,0,0,.25)';rr(-15,-22,34,50,8);cx.fill();
+ cx.fillStyle='#111';[[-17,-18],[11,-18],[-17,8],[11,8]].forEach(([a,b])=>{rr(a,b,6,13,2);cx.fill()});
+ cx.fillStyle=col;rr(-13,-25,26,50,9);cx.fill();
+ cx.fillStyle='rgba(255,255,255,.25)';rr(-9,-22,6,40,3);cx.fill();
+ cx.fillStyle='#bfdbfe';rr(-9,-13,18,10,3);cx.fill();
+ cx.fillStyle='#0f172a';rr(-11,16,22,6,2);cx.fill();
+ if(o.me){cx.fillStyle='#fde047';cx.font='900 13px sans-serif';cx.textAlign='center';cx.fillText('★',0,9)}
+ if(o.face){cx.font='20px sans-serif';cx.textAlign='center';cx.fillText(o.face,0,12)}
+ cx.restore()}
+function drawEnts(){const p=R.p,hw=R.m.hw;
+ R.rivals.forEach(r=>{const y=sy(r.d);if(y<-60||y>H+60)return;const x=roadC(r.d)+r.ox;
+  car(x,y,r.ko?'#44403c':r.col,{s:r.boss?1.55:1,spin:r.spin>0?r.spin*9:0,face:r.boss?(r.ko?'💫':r.face):null});
+  cx.font='800 11px Nunito,sans-serif';cx.textAlign='center';cx.fillStyle='#fff';cx.strokeStyle='#000a';cx.lineWidth=3;const ny=y+(r.boss?52:38);cx.strokeText(r.name,x,ny);cx.fillText(r.name,x,ny);
+  if(r.boss&&!r.ko){cx.fillStyle='#0008';cx.fillRect(x-30,y-54,60,7);cx.fillStyle='#ef4444';cx.fillRect(x-30,y-54,60*r.hp/r.maxhp,7)}});
+ const x=px();
+ car(x,PY,'#facc15',{me:true,spin:p.spin>0?p.spin*12:0});
+ if(p.shield>0){cx.strokeStyle=`rgba(125,211,252,${.5+.4*Math.sin(R.t*12)})`;cx.lineWidth=4;cx.beginPath();cx.arc(x,PY,34,0,7);cx.stroke()}
+ R.drones.forEach(dr=>{const y=sy(dr.d);cx.save();cx.translate(dr.x,y);
+  cx.strokeStyle='#cbd5e1';cx.lineWidth=3;const a=R.t*30;[[-16,-12],[16,-12],[-16,12],[16,12]].forEach(([u,v])=>{cx.beginPath();cx.moveTo(0,0);cx.lineTo(u,v);cx.stroke();cx.beginPath();cx.ellipse(u,v,10,3,a,0,7);cx.stroke()});
+  cx.fillStyle=dr.hit>0?'#fff':'#334155';cx.beginPath();cx.arc(0,0,13,0,7);cx.fill();cx.fillStyle='#ef4444';cx.beginPath();cx.arc(0,2,5+Math.sin(R.t*8),0,7);cx.fill();
+  if(dr.max>1){for(let i=0;i<dr.max;i++){cx.fillStyle=i<dr.hp?'#22c55e':'#475569';cx.fillRect(-9+i*10,-24,8,4)}}
+  cx.restore()});
+ R.bul.forEach(b=>{const y=sy(b.d);if(b.me){cx.fillStyle='#fde047';rr(b.x-3,y-10,6,18,3);cx.fill();cx.fillStyle='#fff';cx.fillRect(b.x-1,y-8,2,8)}else{cx.fillStyle=b.big?'#a855f7':'#ef4444';cx.beginPath();cx.arc(b.x,y,b.big?8:6,0,7);cx.fill();cx.fillStyle='#fff';cx.beginPath();cx.arc(b.x,y,b.big?3:2.5,0,7);cx.fill()}});
+ R.parts.forEach(q=>{cx.globalAlpha=Math.max(0,Math.min(1,q.life*2));cx.fillStyle=q.col;cx.beginPath();cx.arc(q.x,sy(q.d),q.r,0,7);cx.fill()});cx.globalAlpha=1;
+}
+function wrapText(t,maxW){const w=t.split(' '),L=[];let c='';for(const x of w){const tt=c?c+' '+x:x;if(cx.measureText(tt).width>maxW&&c){L.push(c);c=x}else c=tt}if(c)L.push(c);return L}
+function drawHUD(){const m=R.m,p=R.p,g=R.gates[R.gi];
+ cx.textAlign='center';
+ // puzzle panel
+ cx.fillStyle='rgba(15,23,42,.9)';rr(8,8,W-16,112,14);cx.fill();cx.strokeStyle='#fde047';cx.lineWidth=3;cx.stroke();
+ if(g&&!R.finished){const n=g.p.opts.length,col=lcol(n);cx.fillStyle='#fde68a';cx.font='800 13px Nunito,sans-serif';cx.fillText(`🧩 GATE ${R.gi+1} of ${R.gates.length}  ·  ${Math.max(0,Math.round((g.d-p.d)/10))} m`,W/2,27);
+  cx.font='900 21px Nunito,Segoe UI,sans-serif';const L=wrapText(g.p.q,W-40);cx.fillStyle='#fff';
+  if(L.length>2)cx.font='900 16px Nunito,Segoe UI,sans-serif';const L2=wrapText(g.p.q,W-40);L2.slice(0,3).forEach((l,i)=>cx.fillText(l,W/2,(L2.length>2?44:50)+i*(L2.length>2?17:22)));
+  const cw=(W-40)/n;for(let i=0;i<n;i++){const el=R.hint>=3&&i===R.elim;cx.fillStyle=el?'#475569':col[i];rr(20+i*cw+3,86,cw-6,28,8);cx.fill();cx.fillStyle='#fff';cx.font=`900 ${g.p.opts[i].length>5?15:19}px Nunito,Segoe UI,sans-serif`;cx.fillText((i===0?'◀ ':'')+g.p.opts[i]+(i===n-1?' ▶':''),20+(i+.5)*cw,106);
+   if(el){cx.strokeStyle='#fff';cx.lineWidth=2;cx.beginPath();cx.moveTo(20+i*cw+12,92);cx.lineTo(20+(i+1)*cw-12,110);cx.stroke()}}}
+ else{cx.fillStyle='#fff';cx.font='900 26px Nunito,sans-serif';cx.fillText(R.finished?'🏁 Finished!':'🏁 Final sprint! Go go go!',W/2,72)}
+ // info row
+ const pos=place(),N=R.rivals.filter(r=>!(r.boss&&r.ko)).length+1;
+ cx.fillStyle='rgba(15,23,42,.8)';rr(88,126,W-176,30,15);cx.fill();cx.fillStyle='#fff';cx.font='900 15px Nunito,sans-serif';
+ cx.fillText(`${R.rivals.length?'🏁 '+ord(pos)+'/'+N+'  ':''}⏱${R.t.toFixed(1)}  🔫${p.ammo}  🔥${R.st.streak}${p.shield>0?'  🛡️':''}`,W/2,147);
+ // goals
+ cx.textAlign='left';cx.font='800 12px Nunito,sans-serif';let gy=180;m.goals.forEach(gl=>{const s=goalState(gl),t=GOALTXT[gl.k](gl,m)[0];const txt=`${s.ok?'✅':'🎯'} ${t}: ${s.live}`;const w=cx.measureText(txt).width+14;cx.fillStyle='rgba(15,23,42,.65)';rr(8,gy-13,w,19,9);cx.fill();cx.fillStyle=s.ok?'#86efac':'#fff';cx.fillText(txt,15,gy+1);gy+=22});
+ // progress bar
+ const bx=W-10,top=180,bot=H-150;cx.fillStyle='rgba(15,23,42,.55)';rr(bx-4,top-6,8,bot-top+12,4);cx.fill();const py=d=>bot-(bot-top)*Math.min(1,Math.max(0,d/m.L));
+ cx.font='12px sans-serif';cx.textAlign='center';cx.fillText('🏁',bx-2,top-8);
+ R.rivals.forEach(r=>{if(r.ko)return;cx.fillStyle=r.col;cx.beginPath();cx.arc(bx,py(r.d),r.boss?6:4,0,7);cx.fill()});cx.fillStyle='#facc15';cx.strokeStyle='#000';cx.lineWidth=2;cx.beginPath();cx.arc(bx,py(p.d),6,0,7);cx.fill();cx.stroke();
+ // hint / message box
+ cx.textAlign='center';
+ if(R.hint>0&&g&&!R.finished){const lines=[g.p.h[0]];if(R.hint>=2)lines.push(g.p.h[1]);if(R.hint>=3)lines.push(`✗ It is NOT ${g.p.opts[R.elim]}.`);
+  cx.font='800 15px Nunito,sans-serif';const all=lines.flatMap((l,i)=>wrapText(`${i+1}. ${l}`,W-60));const hh=all.length*19+14;cx.fillStyle='rgba(254,240,138,.95)';rr(20,222,W-40,hh,10);cx.fill();cx.fillStyle='#422006';all.forEach((l,i)=>cx.fillText(l,W/2,240+i*19))}
+ else if(R.msg){const mm=R.msg;cx.globalAlpha=Math.min(1,mm.t*3);cx.font='900 24px Nunito,sans-serif';const sub=mm.sub?(cx.font='800 16px Nunito,sans-serif',wrapText(mm.sub,W-70)):[];const hh=40+sub.length*20;
+  cx.fillStyle='rgba(255,255,255,.95)';rr(24,226,W-48,hh,12);cx.fill();cx.strokeStyle=mm.col;cx.lineWidth=4;cx.stroke();cx.fillStyle=mm.col;cx.font='900 24px Nunito,sans-serif';cx.fillText(mm.text,W/2,256);cx.fillStyle='#1e293b';cx.font='800 16px Nunito,sans-serif';sub.forEach((l,i)=>cx.fillText(l,W/2,278+i*20));cx.globalAlpha=1}
+ if(R.cd>0){const n=Math.ceil(R.cd);cx.font='900 120px Nunito,sans-serif';cx.lineWidth=10;cx.strokeStyle='#0f172a';cx.fillStyle=n===1?'#22c55e':'#fde047';cx.strokeText(n,W/2,H*.58);cx.fillText(n,W/2,H*.58);
+  cx.font='900 20px Nunito,sans-serif';cx.fillStyle='#fff';cx.strokeStyle='#000';cx.lineWidth=4;const t='Read the puzzle at the top!';cx.strokeText(t,W/2,H*.58+50);cx.fillText(t,W/2,H*.58+50)}
+}
+function draw(){if(!R){cx.fillStyle='#0f172a';cx.fillRect(0,0,W,H);return}drawRoad();drawGates();drawEnts();drawHUD()}
+
+/* ---------------- UI ---------------- */
+function showOv(id){document.querySelectorAll('.ov').forEach(o=>o.classList.toggle('on',o.id===id));if(id){$('hintB').classList.remove('on');$('pauseB').classList.remove('on');$('tc').classList.remove('on')}}
+function goMap(){scr='map';R=null;const tot=SV.stars.reduce((a,b)=>a+b,0);$('totStars').textContent=`⭐ ${tot} / ${MIS.length*3}`;
+ $('mGrid').innerHTML=MIS.map((m,i)=>{const u=unlocked(i),s=SV.stars[i];return `<button class="mis ${u?'':'lock'} ${m.boss?'boss':''} ${s?'done':''}" data-i="${i}"><div class="n">${u?'':'🔒 '}${i+1}. ${m.name}</div><div class="g">${m.vi}</div><div class="s">${'⭐'.repeat(s)}${'☆'.repeat(3-s)}</div></button>`}).join('');
+ $('mGrid').querySelectorAll('.mis').forEach(b=>b.onclick=()=>{ac();const i=+b.dataset.i;if(!unlocked(i)){tone(200,.1);return}brief(i)});showOv('oMap')}
+function goalsHTML(m){return '<ul class="goals">'+m.goals.map(g=>{const [e,v]=GOALTXT[g.k](g,m);return `<li>🎯 ${e}<small>${v}</small></li>`}).join('')+'</ul>'}
+const POOLNAME={add:'adding',sub:'taking away',miss:'missing numbers',cmp:'biggest / smallest',tens:'tens + ones',pat2:'number patterns',pat3:'tricky patterns',t2510:'× 2, 5, 10',dbl:'double & half',heavy:'heavier / lighter logic',t39:'times tables',mt:'missing factor',story:'story problems',odd:'odd numbers',tall:'taller / shorter logic'};
+function brief(i){scr='brief';MI=i;const m=MIS[i];
+ $('oBrief').innerHTML=`<div class="big" style="margin-top:.4em">${m.boss?m.boss.face:['🏁','🔥','🛸','🏆','❄️','⏱️','🔢','🤖','⛈️','👑'][i]}</div><h2>Mission ${i+1}: ${m.name}</h2><div class="vi">${m.vi}</div>
+ <div class="card">${m.story}</div><div class="card"><b>Goal</b>${goalsHTML(m)}</div>
+ <div class="card"><b>Puzzles:</b> ${[...new Set(m.pool)].map(k=>POOLNAME[k]).join(', ')}<br><b>Enemies:</b> ${[m.riv.length?m.riv.length+' rival racers':'',m.drones?'drones'+(m.drones.hp>1?' (2 hits)':''):'',m.rf?'rivals shoot back':'',m.boss?'BOSS '+m.boss.name:''].filter(Boolean).join(', ')||'none – just you!'}</div>
+ <div class="card" style="font-size:.9em">⭐ complete · ⭐⭐ 75%+ gates right · ⭐⭐⭐ 90%+ right and hit ≤ 2 times<br>Best: ${'⭐'.repeat(SV.stars[i])||'–'}</div>
+ <button class="btn gold" id="bGo">🏁 Start race!</button><br><button class="btn gray" id="bBk">← Missions</button>`;
+ $('bGo').onclick=()=>{ac();startMission(i)};$('bBk').onclick=goMap;showOv('oBrief')}
+function showResult(){scr='result';const s=R.st,acc=s.tot?Math.round(100*s.ok/s.tot):100,m=R.m,win=R.win;
+ const goals=m.goals.map(g=>{const st=goalState(g),[e]=GOALTXT[g.k](g,m);return `<li>${st.ok?'✅':'❌'} ${e}</li>`}).join('');
+ const next=MI+1<MIS.length;
+ $('oRes').innerHTML=win?`<div class="big" style="margin-top:.3em">🏆</div><h1>MISSION COMPLETE!</h1><div class="vi">Hoàn thành nhiệm vụ!</div>
+   <div class="stars">${[0,1,2].map(i=>`<span style="animation-delay:${.3+i*.35}s">${i<R.stars?'⭐':'☆'}</span>`).join('')}</div>`
+  :`<div class="big" style="margin-top:.3em">💪</div><h1>Not yet!</h1><div class="vi">Chưa được – thử lại nhé!</div><div class="card" style="text-align:center;font-weight:800">${R.reason}</div>`;
+ $('oRes').innerHTML+=`<div class="card"><ul class="goals">${goals}</ul></div>
+  <div class="card stat"><div>🧩 Gates right</div><div>${s.ok}/${s.tot} (${acc}%)</div><div>🔥 Best streak</div><div>${s.best}</div>${R.rivals.length?`<div>🏁 Place</div><div>${R.finished?ord(place()):'–'}</div>`:''}<div>⏱ Time</div><div>${(R.finished?R.endT:R.t).toFixed(1)} s</div>${m.drones?`<div>🛸 Drones</div><div>${s.kills}</div>`:''}<div>💥 Hits taken</div><div>${R.p.hits}</div><div>🧱 Wall hits</div><div>${R.p.walls}</div></div>
+  ${win&&next?`<button class="btn gold" id="bNext">Next mission →</button><br>`:''}${win&&!next?`<div class="card" style="text-align:center"><b>🎉 You beat every mission! You are a Puzzle Rally Champion!</b><div class="vi">Con đã hoàn thành tất cả nhiệm vụ!</div></div>`:''}
+  <button class="btn ${win?'blue':'gold'}" id="bRetry">↺ ${win?'Play again for more ⭐':'Try again'}</button><br><button class="btn gray" id="bMapR">🗺️ Missions</button>`;
+ if(win&&next)$('bNext').onclick=()=>brief(MI+1);$('bRetry').onclick=()=>startMission(MI);$('bMapR').onclick=goMap;showOv('oRes')}
+function hint(){if(!R||scr!=='race'||R.cd>0||R.finished)return;const g=R.gates[R.gi];if(!g)return;if(R.hint<3){R.hint++;R.st.hints++;SND.hint();R.msg=null;
+ if(R.hint===3){const w=[...g.p.opts.keys()].filter(i=>i!==g.p.a);R.elim=pick(w)}}}
+function pause(on){if(!R||scr!=='race')return;R.paused=on;if(on){showOv('oPause')}else{showOv(null);$('hintB').classList.add('on');$('pauseB').classList.add('on');$('tc').classList.add('on')}}
+$('bPlay').onclick=()=>{ac();goMap()};$('bHow').onclick=()=>showOv('oHow');$('bHowOk').onclick=()=>{ac();goMap()};$('bBackT').onclick=()=>{scr='title';showOv('oTitle')};
+$('hintB').onclick=hint;$('pauseB').onclick=()=>pause(true);$('bRes').onclick=()=>pause(false);$('bRetryP').onclick=()=>startMission(MI);$('bMapP').onclick=goMap;
+const muteLbl=()=>$('bMute').textContent=muted?'🔇 Sound off':'🔊 Sound on';muteLbl();$('bMute').onclick=()=>{muted=!muted;muteLbl();save()};
+const KM={ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right',ArrowUp:'up',w:'up',W:'up',ArrowDown:'down',s:'down',S:'down',' ':'fire'};
+addEventListener('keydown',e=>{if(KM[e.key]){keys[KM[e.key]]=1;e.preventDefault()}else if(e.key==='h'||e.key==='H')hint();else if(e.key==='p'||e.key==='P'||e.key==='Escape'){if(scr==='race')pause(!R.paused)}});
+if(matchMedia('(pointer:coarse)').matches)document.body.classList.add('touch');addEventListener('touchstart',()=>document.body.classList.add('touch'),{passive:true});
+addEventListener('keyup',e=>{if(KM[e.key])keys[KM[e.key]]=0});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
+document.querySelectorAll('.tb').forEach(b=>{const k=b.dataset.k;const on=e=>{e.preventDefault();ac();keys[k]=1;b.classList.add('dn');try{b.setPointerCapture(e.pointerId)}catch(_){}};const off=e=>{keys[k]=0;b.classList.remove('dn')};
+ b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('lostpointercapture',off);b.addEventListener('contextmenu',e=>e.preventDefault())});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&R&&scr==='race'&&!R.over)pause(true)});
+let last=performance.now();
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+
+/* ---------------- test hook ---------------- */
+window.__g={MIS,SV,keys,get R(){return R},start:startMission,map:goMap,brief,showResult,hint,
+ unlockAll(){SV.stars=SV.stars.map(s=>s||1)},
+ // autopilot simulation: acc = chance to pick the right lane
+ sim(sec,acc=1,opt={}){const dt=1/60;for(let i=0;i<sec*60&&R&&!R.over;i++){const p=R.p,g=R.gates[R.gi];
+   if(g&&g.__c==null)g.__c=Math.random()<acc?g.p.a:(g.p.a+1)%g.p.opts.length;
+   let tx=g&&g.d-p.d<900?laneCenter(g.__c,g.p.opts.length):0;
+   const ahead=(R.m.hw-17)*.7;tx=Math.max(-ahead,Math.min(ahead,tx));
+   const look=roadC(p.d+120)-roadC(p.d);const want=tx+look*(opt.steerK??1);
+   keys.left=p.ox>want+6?1:0;keys.right=p.ox<want-6?1:0;keys.up=opt.noUp?0:1;keys.down=0;
+   keys.fire=(R.drones.some(d=>Math.abs(d.x-px())<40)||R.rivals.some(r=>!r.ko&&r.d>p.d&&r.d-p.d<500&&Math.abs(roadC(r.d)+r.ox-px())<26&&(r.boss||opt.shootRivals)))?1:0;
+   update(dt)}for(const k in keys)keys[k]=0;return __g.sum()},
+ sum(){if(!R)return null;return{t:+R.t.toFixed(1),d:Math.round(R.p.d),L:R.L,over:R.over,win:R.win,stars:R.stars,reason:R.reason,place:place(),ok:R.st.ok,tot:R.st.tot,best:R.st.best,kills:R.st.kills,hits:R.p.hits,walls:R.p.walls,ammo:R.p.ammo,boss:R.rivals.filter(r=>r.boss).map(r=>({hp:r.hp,ko:!!r.ko,d:Math.round(r.d)}))}}
+};
+</script>
+</body>
+</html>
