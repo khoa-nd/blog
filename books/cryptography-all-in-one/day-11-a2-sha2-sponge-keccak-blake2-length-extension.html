@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 11 &middot; SHA-2, Keccak&rsquo;s Sponge, BLAKE2 &amp; The Length-Extension Exploit</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 120%; }
+    .cryptex-root { background: radial-gradient(ellipse at 82% 8%, rgba(251,191,36,.08), transparent 44%), radial-gradient(ellipse at 14% 46%, rgba(52,211,153,.07), transparent 44%), radial-gradient(ellipse at 78% 84%, rgba(192,132,252,.08), transparent 42%), #06090f; color: #e2e8f0; min-height: 100vh; }
+    .cryptex-stage { background: #0b1220; color: #e2e8f0; border: 1.5px solid #1e293b; border-radius: 16px; box-shadow: 0 18px 42px rgba(0,0,0,.45); }
+    .cryptex-table { width: 100%; border-collapse: collapse; font-size: .84rem; color: #e2e8f0; background: #090e1a; }
+    .cryptex-table th, .cryptex-table td { border: 1.5px solid #283548; padding: 10px 12px; text-align: left; vertical-align: top; }
+    .cryptex-table th { text-align: center; font-weight: 700; background: #0f172a; color: #f8fafc; }
+    .cryptex-table th span { display: block; font-weight: 400; font-style: italic; color: #94a3b8; font-size: .74rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: #94a3b8; font-size: .82rem; text-decoration: none; transition: color .15s, border-color .15s; }
+    .toc-link:hover, .toc-link.active { color: #34d399; border-left-color: #34d399; font-weight: 600; }
+    .cryptex-btn { transition: transform .12s ease, border-color .15s ease, background-color .15s ease; }
+    .cryptex-btn:hover { transform: translateY(-1px); }
+    details summary { cursor: pointer; list-style: none; }
+    details summary::-webkit-details-marker { display: none; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #06090f;
+    --content: #090e1a;
+    --card: #0c1322;
+    --sidebar: #090e1a;
+    --border: #1e293b;
+    --card-border: #1e293b;
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --placeholder: #64748b;
+    --code-foreground: #34d399;
+    --primary: #10b981;
+    --primary-foreground: #022c22;
+    --secondary: #052e1c;
+    --secondary-foreground: #6ee7b7;
+    --accent: #2b1905;
+    --link: #34d399;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #f87171;
+    --chart-1: #34d399;
+    --chart-2: #fbbf24;
+    --chart-3: #c084fc;
+    --chart-4: #60a5fa;
+    --chart-5: #f87171;
+    --chart-6: #2dd4bf;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #06090f;
+    color: #e2e8f0;
+  }
+  .pub-nav-bar {
+    background: #090e1a;
+    border-bottom: 1px solid #1e293b;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #34d399;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    color: #fbbf24;
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: #052e1c;
+    border: 1px solid #10b981;
+    color: #6ee7b7 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="cryptex-root antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../cryptography-all-in-one.html">&larr; Codex Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-11-a2-sha2-sponge-keccak-blake2-length-extension.py" target="_blank" rel="noopener">Hacker Lab (.py)</a></div><div class="pub-nav-pills"><a href="day-10-a2-hash-functions-birthday-merkle-damgard.html">&larr; Day 10</a> &middot; <span style="font-weight:700;color:#fbbf24;">DAY 11 / 56 &middot; SC Ch.6 · KL §7.3 · PC §6.3–6.6</span></div></div></nav>
+
+
+  <!-- TOP OBSIDIAN TELEMETRY HEADER -->
+  <header class="sticky top-0 z-20 bg-[#06090f]/95 backdrop-blur border-b border-slate-800 px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-mono font-bold text-slate-950 bg-emerald-400">&#9670;</span>
+        <span class="font-bold text-sm tracking-tight text-slate-100">Cryptography - All-in-one &middot; Day 11 / 56</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/70">Arc II &middot; Symmetric Forge</span>
+        <span class="px-2.5 py-1 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">~60m Study</span>
+        <span class="hidden md:inline text-slate-400">SC Ch.6 &middot; KL &sect;7.3 &middot; PC &sect;6.3&ndash;6.6</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING GRIMOIRE -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER READING COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- SECTION 0: MYTH & THREAT HOOK (10 MIN)                    -->
+      <!-- ========================================================= -->
+      <section id="myth-hook" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-mono text-amber-300/90">ARC II: SYMMETRIC FORGE &amp; FIRST APPLICATIONS &rsaquo; SC Ch.6 &middot; KL &sect;7.3 &middot; PC &sect;6.3&ndash;6.6</div>
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-white leading-tight">
+          SHA-2, Keccak&rsquo;s Sponge, BLAKE2 &amp; The Length-Extension Exploit
+        </h1>
+        <p class="text-base text-slate-300 leading-relaxed">
+          Suppose an API server seals every request token with <code class="font-mono text-xs text-rose-300">tag = SHA-256(secret || msg)</code>&mdash;using a 256-bit digest with zero known collisions. Yet an attacker who intercepts <code class="font-mono text-xs text-sky-300">msg = "user=alice&amp;role=viewer"</code> and its <code class="font-mono text-xs text-amber-300">tag</code> can forge a valid signature for <code class="font-mono text-xs text-rose-300">msg || glue_pad || "&amp;role=admin"</code> <strong class="text-white">without ever learning a single bit of <code class="font-mono text-xs text-rose-300">secret</code></strong>! Because Merkle&ndash;Damg&aring;rd hashes publish their entire internal chaining state verbatim, every digest doubles as a resumable checkpoint.
+          <strong class="text-white">How does SHA-2&rsquo;s Davies&ndash;Meyer engine work, why does length extension break naive MACs and cloud proofs, and how did Keccak&rsquo;s sponge and BLAKE2 banish that curse?</strong>
+        </p>
+
+        <!-- 1-Hour Cognitive Pacing Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-amber-300 font-bold">10m</span> Checkpoint Trap</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-emerald-300 font-bold">25m</span> SHA-2, Sponge, BLAKE2</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-purple-300 font-bold">10m</span> Cryptex Forgery Lab</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-sky-300 font-bold">15m</span> Python Exploit &amp; Seals</div>
+        </div>
+
+        <!-- Arcane Threat Admonition Box -->
+        <div class="rounded-xl border border-amber-500/40 bg-[#0c1322] p-4 flex gap-3.5 items-start shadow-lg">
+          <div class="w-1 self-stretch rounded-full bg-gradient-to-b from-amber-400 via-emerald-400 to-purple-400 shrink-0"></div>
+          <div class="space-y-1.5 text-sm">
+            <div class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold">Irreducible Security Seal &middot; Never Expose the Raw Chaining State</div>
+            <p class="text-slate-300 leading-relaxed">
+              Collision resistance alone does <em>not</em> make a hash behave like an ideal random oracle. Whenever a hash outputs its entire internal chaining state <code class="font-mono text-xs text-rose-300">H<sub>t</sub></code> without a final barrier (as in MD5, SHA-1, SHA-256, and SHA-512), any observer can resume hashing from <code class="font-mono text-xs text-rose-300">H<sub>t</sub></code> (PC &sect;6.3.1; SC p. 125). Modern designs seal that leak with <strong class="text-purple-300">hidden capacity</strong> (Keccak/SHA-3), a <strong class="text-emerald-300">finalization flag</strong> (BLAKE2), <strong class="text-amber-300">double-hashing</strong> (<code class="font-mono text-xs text-amber-200">SHA<sub>d</sub>-256</code>), or <strong class="text-sky-300">HMAC</strong>.
+            </p>
+          </div>
+        </div>
+
+        <!-- 3-Card Architecture Verdict Strip -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-rose-300 font-bold">SHA-2 &middot; STATE EXPOSED</div>
+            <div class="text-slate-300 leading-relaxed">Davies&ndash;Meyer + Merkle&ndash;Damg&aring;rd. Collision-safe, yet <code class="text-rose-200">H(k||m)</code> leaks the full state &rarr; <strong class="text-white">extendable!</strong></div>
+          </div>
+          <div class="rounded-xl border border-purple-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-purple-300 font-bold">SHA-3 &middot; HIDDEN CAPACITY</div>
+            <div class="text-slate-300 leading-relaxed">1600b Keccak sponge hides <code class="text-purple-200">c = 2n</code> capacity bits never output &rarr; <strong class="text-emerald-300">immune</strong> + native XOFs.</div>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-emerald-300 font-bold">BLAKE2 &middot; FINALIZATION BIT</div>
+            <div class="text-slate-300 leading-relaxed">ChaCha ARX core + counter &amp; last-block flag <code class="text-emerald-200">f&#8320;</code> &rarr; <strong class="text-emerald-300">immune</strong>, keyed mode, &gt;2 Gbps.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: SHA-2 & DAVIES-MEYER (7 MIN)                   -->
+      <!-- ========================================================= -->
+      <section id="sha2-engine" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">01</span>
+          Inside SHA-2: Davies&ndash;Meyer Compression &amp; Message Expansion
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          After 128-bit <strong class="text-rose-300">MD5</strong> fell to fast collisions in 2004 and 160-bit <strong class="text-rose-300">SHA-1</strong> shattered in 2017 (<code class="font-mono text-xs text-rose-300">shattered.io</code>: ~2<sup>63</sup> work, 6,500 CPU-years + 100 GPU-years, KL &sect;7.3.2), the <strong class="text-white">SHA-2 family</strong> became the internet&rsquo;s workhorse. Both SHA-256 and SHA-512 wrap a custom block cipher inside the <strong class="text-amber-300">Davies&ndash;Meyer</strong> compression function <code class="font-mono text-xs text-amber-300">h(H<sub>i&minus;1</sub>, M<sub>i</sub>) = E<sub>M<sub>i</sub></sub>(H<sub>i&minus;1</sub>) &oplus; H<sub>i&minus;1</sub></code> (using <code class="font-mono text-xs text-slate-200">+</code> mod 2<sup>32</sup>/2<sup>64</sup> wordwise feed-forward) and iterate it with Merkle&ndash;Damg&aring;rd padding.
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs uppercase tracking-wider text-sky-300 font-bold">SHA-256 vs SHA-512 Mechanics (SC pp. 119&ndash;120)</div>
+            <ul class="space-y-1.5 text-slate-300 text-xs leading-relaxed">
+              <li><strong class="text-white">SHA-256:</strong> Eight 32-bit state words (<code class="font-mono text-emerald-300">256b</code>), <code class="font-mono text-sky-300">512b</code> blocks, <strong class="text-white">64 rounds</strong>, 26 ops/round (vs SHA-1&rsquo;s 11).</li>
+              <li><strong class="text-white">SHA-512:</strong> Eight 64-bit state words (<code class="font-mono text-emerald-300">512b</code>), <code class="font-mono text-sky-300">1024b</code> blocks, <strong class="text-white">80 rounds</strong>&mdash;often <em>faster</em> than SHA-256 on 64-bit CPUs!</li>
+              <li><strong class="text-white">Truncated siblings:</strong> <code class="font-mono text-amber-300">SHA-224</code> and <code class="font-mono text-amber-300">SHA-384</code> use distinct IVs and chop off trailing state bits (SHA-384 hides 128 bits of SHA-512&rsquo;s state, blocking naive extension).</li>
+            </ul>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold">Message Schedule <code class="normal-case">expand256(M)</code> (SC Listing 6-8)</div>
+            <pre class="font-mono text-xs text-slate-200 bg-[#090e1a] border border-slate-700/80 rounded-lg p-3 overflow-x-auto leading-relaxed">for i in 16..63:
+  s0 = ROTR(W[i-15], 7) ^ ROTR(W[i-15], 18) ^ (W[i-15] &gt;&gt; 3)
+  s1 = ROTR(W[i-2], 17) ^ ROTR(W[i-2], 19)  ^ (W[i-2]  &gt;&gt; 10)
+  W[i] = (W[i-16] + s0 + W[i-7] + s1) mod 2^32</pre>
+            <p class="text-xs text-slate-400">Notice the logical right-shift <code class="text-amber-300">&gt;&gt;</code> (not rotate!) plus nonlinear <code class="text-emerald-300">Ch(e,f,g)</code> &amp; <code class="text-emerald-300">Maj(a,b,c)</code> inside each round to kill differential trails.</p>
+          </div>
+        </div>
+
+        <div class="rounded-xl border border-purple-800/50 bg-[#0c1322] p-4 text-sm text-slate-300 leading-relaxed">
+          <strong class="text-purple-300 font-mono text-xs uppercase tracking-wider block mb-1">Ideal-Cipher Theorem &amp; Warning (KL Theorem 7.5, &sect;7.3.1)</strong>
+          If the block cipher <code class="font-mono text-xs text-slate-200">F</code> is modeled as an <strong class="text-white">ideal cipher</strong> (independent random permutations for every key <code class="font-mono text-xs text-sky-300">k</code>, with oracle access to <code class="font-mono text-xs text-slate-200">F</code> and <code class="font-mono text-xs text-slate-200">F<sup>&minus;1</sup></code>), any <code class="font-mono text-xs text-amber-300">q</code>-query attacker finds a Davies&ndash;Meyer collision with probability at most <code class="font-mono text-xs text-emerald-300">q&sup2; / 2<sup>&ell;</sup></code>. <strong class="text-rose-300">Caveat:</strong> being a strong PRP is <em>not</em> enough&mdash;ciphers with weak or related-key symmetries (like DES!) break Davies&ndash;Meyer immediately.
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: LENGTH EXTENSION, SAFESTORE & FIXES (8 MIN)    -->
+      <!-- ========================================================= -->
+      <section id="length-extension" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">02</span>
+          The Length-Extension Exploit, Cloud PoS Cheats &amp; Double-Hash Fixes
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          Ferguson &amp; Schneier call length extension their <em>&ldquo;greatest peeve about all these hash functions&rdquo;</em> (PC &sect;6.3.1). When a server authenticates a message with <code class="font-mono text-xs text-rose-300">t = SHA-256(k || m)</code>, SHA-256 pads <code class="font-mono text-xs text-slate-200">k || m</code> to a 512-bit boundary using deterministic glue <code class="font-mono text-xs text-amber-300">pad = 0x80 || 0x00* || bitlen(k||m)</code>, runs the compression loop, and returns the raw chaining register <code class="font-mono text-xs text-rose-300">H<sub>t</sub></code>. An attacker who knows <code class="font-mono text-xs text-sky-300">m</code>, <code class="font-mono text-xs text-rose-300">t</code>, and <code class="font-mono text-xs text-slate-200">|k|</code> (or guesses <code class="font-mono text-xs text-slate-200">|k|</code> in ~32 tries) loads <code class="font-mono text-xs text-rose-300">t</code> straight into the 8 SHA-256 registers and compresses any suffix <code class="font-mono text-xs text-rose-300">evil</code>!
+        </p>
+
+        <!-- Obsidian SVG: Length-Extension Forgery Flow -->
+        <div class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <div class="flex items-center justify-between mb-3 text-xs font-mono">
+            <span class="text-rose-300 font-bold">EXPLOIT CHAIN &middot; RESUMING MERKLE&ndash;DAMG&Aring;RD WITHOUT THE SECRET KEY</span>
+            <span class="text-slate-400">PC &sect;6.3.1 &middot; SC Fig. 6-9</span>
+          </div>
+          <svg viewBox="0 0 760 225" class="w-full min-w-[620px] h-auto" role="img" aria-label="Length-extension exploit showing attacker loading public SHA-256 tag as chaining state to forge a valid digest for an appended suffix">
+            <defs>
+              <marker id="arr-az" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa"/>
+              </marker>
+              <marker id="arr-cr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
+              </marker>
+            </defs>
+
+            <!-- Server Zone -->
+            <rect x="12" y="12" width="430" height="198" rx="12" fill="#090e1a" stroke="#334155" stroke-width="1.25" stroke-dasharray="5,4"/>
+            <text x="26" y="32" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" font-weight="700">SERVER COMPUTATION (SECRET k HIDDEN)</text>
+
+            <!-- Attacker Zone -->
+            <rect x="456" y="12" width="292" height="198" rx="12" fill="#1e090d" stroke="#f87171" stroke-width="1.5" stroke-dasharray="5,4"/>
+            <text x="470" y="32" fill="#f87171" font-size="12" font-family="ui-monospace, monospace" font-weight="700">ATTACKER FORGERY (NO SECRET!)</text>
+
+            <!-- Inputs on top -->
+            <rect x="96" y="48" width="136" height="32" rx="7" fill="#052e1c" stroke="#34d399" stroke-width="1.5"/>
+            <text x="164" y="69" text-anchor="middle" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700">k || msg (M&#8321;)</text>
+
+            <rect x="268" y="48" width="150" height="32" rx="7" fill="#2b1905" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="343" y="69" text-anchor="middle" fill="#fbbf24" font-size="12" font-family="ui-monospace, monospace" font-weight="700">glue_pad (0x80..len)</text>
+
+            <rect x="524" y="48" width="188" height="32" rx="7" fill="#2f090c" stroke="#f87171" stroke-width="1.75"/>
+            <text x="618" y="69" text-anchor="middle" fill="#fca5a5" font-size="12" font-family="ui-monospace, monospace" font-weight="700">evil || new_pad (M&#8323;)</text>
+
+            <!-- Vertical input arrows -->
+            <line x1="164" y1="80" x2="164" y2="112" stroke="#60a5fa" stroke-width="1.75" marker-end="url(#arr-az)"/>
+            <line x1="343" y1="80" x2="343" y2="112" stroke="#60a5fa" stroke-width="1.75" marker-end="url(#arr-az)"/>
+            <line x1="618" y1="80" x2="618" y2="112" stroke="#f87171" stroke-width="2" marker-end="url(#arr-cr)"/>
+
+            <!-- IV box -->
+            <rect x="24" y="118" width="54" height="44" rx="8" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="51" y="145" text-anchor="middle" fill="#60a5fa" font-size="13" font-family="ui-monospace, monospace" font-weight="700">IV</text>
+            <line x1="78" y1="140" x2="108" y2="140" stroke="#60a5fa" stroke-width="1.75" marker-end="url(#arr-az)"/>
+
+            <!-- Compress 1 -->
+            <rect x="112" y="116" width="104" height="48" rx="9" fill="#0f172a" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="164" y="145" text-anchor="middle" fill="#f1f5f9" font-size="13" font-family="ui-monospace, monospace" font-weight="700">Compress</text>
+            <line x1="216" y1="140" x2="284" y2="140" stroke="#60a5fa" stroke-width="1.75" marker-end="url(#arr-az)"/>
+            <text x="250" y="131" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace">H&#8321;</text>
+
+            <!-- Compress 2 -->
+            <rect x="288" y="116" width="110" height="48" rx="9" fill="#0f172a" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="343" y="145" text-anchor="middle" fill="#f1f5f9" font-size="13" font-family="ui-monospace, monospace" font-weight="700">Compress</text>
+
+            <!-- Leaked tag bridge -->
+            <line x1="398" y1="140" x2="554" y2="140" stroke="#f87171" stroke-width="2.5" marker-end="url(#arr-cr)"/>
+            <rect x="406" y="170" width="144" height="28" rx="6" fill="#2b1905" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="478" y="189" text-anchor="middle" fill="#fbbf24" font-size="12" font-family="ui-monospace, monospace" font-weight="700">Public tag = H&#8322;!</text>
+            <line x1="478" y1="170" x2="478" y2="144" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="3,2"/>
+
+            <!-- Attacker Compress 3 -->
+            <rect x="558" y="116" width="120" height="48" rx="9" fill="#2f090c" stroke="#f87171" stroke-width="2"/>
+            <text x="618" y="145" text-anchor="middle" fill="#fecaca" font-size="13" font-family="ui-monospace, monospace" font-weight="700">Compress</text>
+
+            <!-- Forged output -->
+            <line x1="678" y1="140" x2="736" y2="140" stroke="#f87171" stroke-width="2.2" marker-end="url(#arr-cr)"/>
+            <text x="648" y="192" text-anchor="middle" fill="#fca5a5" font-size="12" font-family="ui-monospace, monospace" font-weight="700">Forged H(k||msg||glue||evil)</text>
+          </svg>
+        </div>
+
+        <!-- Two Cousin Exploits + Fixes -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs leading-relaxed">
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono uppercase tracking-wider text-rose-300 font-bold">Two Subtle Cousin Attacks</div>
+            <p class="text-slate-300">
+              <strong class="text-white">1. Suffix-MAC Partial Collision (PC &sect;6.3.2):</strong> Switching to <code class="font-mono text-amber-300">H(m || k)</code> stops length extension, <em>but</em> lets an attacker find an offline birthday collision <code class="font-mono text-rose-300">H(m) = H(m&prime;)</code> in 2<sup>n/2</sup> steps. Because hashing is iterative, once the server signs <code class="font-mono text-slate-200">m</code>, <code class="font-mono text-rose-300">H(m || k) == H(m&prime; || k)</code> for <em>every</em> secret <code class="font-mono text-slate-200">k</code>!
+            </p>
+            <p class="text-slate-300">
+              <strong class="text-white">2. Cheating SafeStore Proof-of-Storage (SC pp. 125&ndash;126):</strong> A cloud server proves it still holds file <code class="font-mono text-sky-300">M</code> by returning <code class="font-mono text-rose-300">Hash(M || C)</code> for random challenge <code class="font-mono text-sky-300">C</code>. A dishonest server hashes <code class="font-mono text-sky-300">M</code> once, saves the tiny intermediate state, and <strong class="text-rose-300">deletes M</strong>&mdash;then answers every future challenge! <strong class="text-amber-300">Twist:</strong> this cheats SHA-2, SHA-3, <em>and</em> BLAKE2. <strong class="text-emerald-300">Fix:</strong> ask for <code class="font-mono text-emerald-300">Hash(C || M)</code>!
+            </p>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono uppercase tracking-wider text-emerald-300 font-bold">Ferguson &amp; Schneier&rsquo;s Fixes (PC &sect;6.4)</div>
+            <p class="text-slate-300">
+              <strong class="text-white">1. Thorough Fix <code class="font-mono text-amber-300">h<sub>DBL</sub>(m) := h(h(m) || m)</code> (Def. 6):</strong> Prefixing <code class="font-mono text-slate-200">h(m)</code> makes every block depend on the whole message, killing both length extension and partial-message collisions&mdash;but costs 2&times; speed and buffers the whole stream in RAM.
+            </p>
+            <p class="text-slate-300">
+              <strong class="text-white">2. Streaming Fix <code class="font-mono text-emerald-300">SHA<sub>d</sub>-256(m) := SHA-256(SHA-256(m))</code> (Def. 7):</strong> Streams at full speed, hides the inner state behind a second hash, and claims <code class="font-mono text-emerald-300">min(k, n/2) = 128</code>-bit security (famously adopted by Bitcoin!). For keyed authentication, prefer <strong class="text-sky-300">HMAC</strong> (Day 12) or native keyed <strong class="text-emerald-300">BLAKE2 / KMAC</strong>.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: KECCAK SPONGE & BLAKE2 (10 MIN)                -->
+      <!-- ========================================================= -->
+      <section id="sponge-blake2" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">03</span>
+          Keccak&rsquo;s Sponge (SHA-3) &amp; BLAKE2&rsquo;s Finalization Shield
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          Worried that SHA-1 cryptanalysis might eventually reach SHA-2, NIST ran an open 5-year competition (2007&ndash;2012, 64 submissions &rarr; 5 finalists: <code class="font-mono text-xs text-slate-200">BLAKE, Gr&oslash;stl, JH, Keccak, Skein</code>) and crowned <strong class="text-purple-300">Keccak</strong> as <strong class="text-white">SHA-3 (FIPS 202)</strong>. Instead of Davies&ndash;Meyer + Merkle&ndash;Damg&aring;rd, Keccak uses a single unkeyed 1600-bit permutation <code class="font-mono text-xs text-amber-300">P = Keccak-f[1600]</code> inside the <strong class="text-emerald-300">sponge construction</strong>: a 1600-bit state partitioned into a public <strong class="text-emerald-300">rate <code class="font-mono text-xs">r</code></strong> (where message blocks are XORed in and digest bits squeezed out) and a hidden <strong class="text-purple-300">capacity <code class="font-mono text-xs">c</code></strong> (<code class="font-mono text-xs text-slate-200">r + c = 1600</code>) that is <em>never</em> directly touched by inputs or outputs!
+        </p>
+
+        <!-- FOCAL ZOOMED OBSIDIAN SVG: SPONGE ARCHITECTURE -> KECCAK-f[1600] SUB-CIRCUIT -->
+        <div class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <div class="flex items-center justify-between mb-3 text-xs font-mono">
+            <span class="text-amber-300 font-bold">ARCANE ARCHITECTURE &middot; KECCAK SPONGE &rarr; KECCAK-f[1600] PERMUTATION CORE</span>
+            <span class="text-slate-400">KL Fig. 7.12 &amp; Const. 7.6 &middot; SC Listing 6-9</span>
+          </div>
+          <svg viewBox="0 0 760 448" class="w-full min-w-[640px] h-auto" role="img" aria-label="Keccak sponge construction diagram with absorbing and squeezing phases, zooming into the 24-round Keccak-f[1600] permutation core">
+            <defs>
+              <marker id="sp-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+              </marker>
+              <marker id="sp-am" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc"/>
+              </marker>
+              <marker id="sp-az" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa"/>
+              </marker>
+            </defs>
+
+            <!-- Phase Divider & Labels -->
+            <text x="210" y="22" text-anchor="middle" fill="#34d399" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">ABSORBING PHASE (XOR m&#7522; into rate r)</text>
+            <line x1="452" y1="12" x2="452" y2="178" stroke="#475569" stroke-width="1.5" stroke-dasharray="5,4"/>
+            <text x="606" y="22" text-anchor="middle" fill="#60a5fa" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">SQUEEZING PHASE (SHA-3 / SHAKE XOF)</text>
+
+            <!-- Initial 0^r and 0^c -->
+            <rect x="14" y="64" width="44" height="34" rx="7" fill="#052e1c" stroke="#34d399" stroke-width="1.5"/>
+            <text x="36" y="86" text-anchor="middle" fill="#34d399" font-size="13" font-family="ui-monospace, monospace" font-weight="700">0&#x02B3;</text>
+            <rect x="14" y="114" width="44" height="34" rx="7" fill="#240b3b" stroke="#c084fc" stroke-width="1.5"/>
+            <text x="36" y="136" text-anchor="middle" fill="#c084fc" font-size="13" font-family="ui-monospace, monospace" font-weight="700">0&#x1D9C;</text>
+
+            <!-- Rate lane (top) and Capacity lane (bottom) -->
+            <!-- XOR 1 -->
+            <line x1="58" y1="81" x2="90" y2="81" stroke="#34d399" stroke-width="1.8"/>
+            <circle cx="102" cy="81" r="11" fill="#090e1a" stroke="#34d399" stroke-width="1.75"/>
+            <text x="102" y="86" text-anchor="middle" fill="#34d399" font-size="14" font-family="ui-monospace, monospace" font-weight="700">&oplus;</text>
+            <text x="102" y="45" text-anchor="middle" fill="#a7f3d0" font-size="12" font-family="ui-monospace, monospace" font-weight="700">m&#8321;</text>
+            <line x1="102" y1="50" x2="102" y2="68" stroke="#34d399" stroke-width="1.6" marker-end="url(#sp-em)"/>
+
+            <!-- P1 -->
+            <line x1="113" y1="81" x2="148" y2="81" stroke="#34d399" stroke-width="1.8" marker-end="url(#sp-em)"/>
+            <line x1="58" y1="131" x2="148" y2="131" stroke="#c084fc" stroke-width="1.8" marker-end="url(#sp-am)"/>
+            <rect x="152" y="58" width="54" height="96" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="179" y="111" text-anchor="middle" fill="#f1f5f9" font-size="15" font-family="ui-monospace, monospace" font-weight="700">P</text>
+
+            <!-- XOR 2 -->
+            <line x1="206" y1="81" x2="254" y2="81" stroke="#34d399" stroke-width="1.8"/>
+            <circle cx="266" cy="81" r="11" fill="#090e1a" stroke="#34d399" stroke-width="1.75"/>
+            <text x="266" y="86" text-anchor="middle" fill="#34d399" font-size="14" font-family="ui-monospace, monospace" font-weight="700">&oplus;</text>
+            <text x="266" y="45" text-anchor="middle" fill="#a7f3d0" font-size="12" font-family="ui-monospace, monospace" font-weight="700">m&#8322;</text>
+            <line x1="266" y1="50" x2="266" y2="68" stroke="#34d399" stroke-width="1.6" marker-end="url(#sp-em)"/>
+
+            <!-- FOCAL HIGHLIGHTED MODULE: P2 (Keccak-f[1600]) in Arcane Gold -->
+            <line x1="277" y1="81" x2="324" y2="81" stroke="#34d399" stroke-width="1.8" marker-end="url(#sp-em)"/>
+            <line x1="206" y1="131" x2="324" y2="131" stroke="#c084fc" stroke-width="1.8" marker-end="url(#sp-am)"/>
+            <rect x="328" y="54" width="94" height="104" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="2.4" stroke-dasharray="6,3"/>
+            <text x="375" y="96" text-anchor="middle" fill="#fbbf24" font-size="14" font-family="ui-monospace, monospace" font-weight="700">Keccak-f</text>
+            <text x="375" y="116" text-anchor="middle" fill="#fde68a" font-size="12" font-family="ui-monospace, monospace">[1600]</text>
+            <text x="375" y="137" text-anchor="middle" fill="#fbbf24" font-size="12" font-family="ui-monospace, monospace">24 rounds</text>
+
+            <!-- Capacity Secret Barrier Annotation -->
+            <text x="266" y="154" text-anchor="middle" fill="#d8b4fe" font-size="12" font-family="ui-monospace, monospace">hidden c bits</text>
+
+            <!-- Into Squeezing Phase -->
+            <line x1="422" y1="81" x2="554" y2="81" stroke="#60a5fa" stroke-width="2" marker-end="url(#sp-az)"/>
+            <line x1="422" y1="131" x2="554" y2="131" stroke="#c084fc" stroke-width="1.8" marker-end="url(#sp-am)"/>
+
+            <!-- Squeeze Output h1 -->
+            <line x1="494" y1="81" x2="494" y2="52" stroke="#60a5fa" stroke-width="2" marker-end="url(#sp-az)"/>
+            <rect x="466" y="28" width="56" height="24" rx="6" fill="#0c2342" stroke="#60a5fa" stroke-width="1.4"/>
+            <text x="494" y="44" text-anchor="middle" fill="#bfdbfe" font-size="12" font-family="ui-monospace, monospace" font-weight="700">h&#8321; (v)</text>
+
+            <!-- Squeeze P3 -->
+            <rect x="558" y="58" width="54" height="96" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="585" y="111" text-anchor="middle" fill="#f1f5f9" font-size="15" font-family="ui-monospace, monospace" font-weight="700">P</text>
+
+            <!-- Squeeze Output h2 -->
+            <line x1="612" y1="81" x2="722" y2="81" stroke="#60a5fa" stroke-width="1.8" stroke-dasharray="4,3"/>
+            <line x1="612" y1="131" x2="722" y2="131" stroke="#c084fc" stroke-width="1.8" stroke-dasharray="4,3"/>
+            <line x1="670" y1="81" x2="670" y2="52" stroke="#60a5fa" stroke-width="2" marker-end="url(#sp-az)"/>
+            <rect x="634" y="28" width="76" height="24" rx="6" fill="#0c2342" stroke="#60a5fa" stroke-width="1.4"/>
+            <text x="672" y="44" text-anchor="middle" fill="#bfdbfe" font-size="12" font-family="ui-monospace, monospace" font-weight="700">h&#8322; (XOF)</text>
+            <text x="682" y="154" text-anchor="middle" fill="#d8b4fe" font-size="12" font-family="ui-monospace, monospace">c NEVER output!</text>
+
+            <!-- DIVERGING AZURE RAYS TO ZOOMED SUB-CIRCUIT -->
+            <polygon points="328,158 422,158 738,224 22,224" fill="#3b82f6" opacity="0.16"/>
+            <line x1="328" y1="158" x2="22" y2="224" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5,4"/>
+            <line x1="422" y1="158" x2="738" y2="224" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5,4"/>
+
+            <!-- ZOOMED SUB-CIRCUIT PANEL -->
+            <rect x="18" y="224" width="724" height="210" rx="14" fill="#090e1a" stroke="#fbbf24" stroke-width="1.75"/>
+            <text x="36" y="248" fill="#fbbf24" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">INSIDE ONE ROUND OF Keccak-f[1600] &middot; 5&times;5 LANES &times; 64 BITS (25 WORDS = 1600b)</text>
+
+            <!-- 5x5 State Grid Visual (Left of sub-panel) -->
+            <g transform="translate(36, 266)">
+              <text x="58" y="-4" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace">State A[x,y] (64b lanes)</text>
+              <!-- 5x5 cells: first 17 emerald (rate 1088 for SHA3-256), last 8 amethyst (capacity 512) -->
+              <rect x="0" y="6" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/><rect x="24" y="6" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/><rect x="48" y="6" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/><rect x="72" y="6" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/><rect x="96" y="6" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/>
+              <rect x="0" y="30" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/><rect x="24" y="30" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/><rect x="48" y="30" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/><rect x="72" y="30" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/><rect x="96" y="30" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/>
+              <rect x="0" y="54" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/><rect x="24" y="54" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/><rect x="48" y="54" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/><rect x="72" y="54" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/><rect x="96" y="54" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/>
+              <rect x="0" y="78" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/><rect x="24" y="78" width="21" height="21" rx="3" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/><rect x="48" y="78" width="21" height="21" rx="3" fill="#240b3b" stroke="#c084fc" stroke-width="1.3"/><rect x="72" y="78" width="21" height="21" rx="3" fill="#240b3b" stroke="#c084fc" stroke-width="1.3"/><rect x="96" y="78" width="21" height="21" rx="3" fill="#240b3b" stroke="#c084fc" stroke-width="1.3"/>
+              <rect x="0" y="102" width="21" height="21" rx="3" fill="#240b3b" stroke="#c084fc" stroke-width="1.3"/><rect x="24" y="102" width="21" height="21" rx="3" fill="#240b3b" stroke="#c084fc" stroke-width="1.3"/><rect x="48" y="102" width="21" height="21" rx="3" fill="#240b3b" stroke="#c084fc" stroke-width="1.3"/><rect x="72" y="102" width="21" height="21" rx="3" fill="#240b3b" stroke="#c084fc" stroke-width="1.3"/><rect x="96" y="102" width="21" height="21" rx="3" fill="#240b3b" stroke="#c084fc" stroke-width="1.3"/>
+              <text x="58" y="144" text-anchor="middle" fill="#34d399" font-size="12" font-family="ui-monospace, monospace">17r (1088b) + 8c (512b)</text>
+            </g>
+
+            <!-- 4 Round Steps Pipeline -->
+            <!-- Step 1: Theta -->
+            <rect x="184" y="274" width="122" height="92" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.6"/>
+            <text x="245" y="297" text-anchor="middle" fill="#60a5fa" font-size="13" font-family="ui-monospace, monospace" font-weight="700">1. &theta; (Theta)</text>
+            <text x="245" y="317" text-anchor="middle" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace">Column parity</text>
+            <text x="245" y="335" text-anchor="middle" fill="#bfdbfe" font-size="12" font-family="ui-monospace, monospace">C[x-1]^ROTL1</text>
+            <text x="245" y="354" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace">Diffusion</text>
+            <line x1="306" y1="320" x2="322" y2="320" stroke="#60a5fa" stroke-width="1.8" marker-end="url(#sp-az)"/>
+
+            <!-- Step 2: Rho + Pi -->
+            <rect x="326" y="274" width="122" height="92" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.6"/>
+            <text x="387" y="297" text-anchor="middle" fill="#34d399" font-size="13" font-family="ui-monospace, monospace" font-weight="700">2. &rho; + &pi;</text>
+            <text x="387" y="317" text-anchor="middle" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace">Rotate lanes</text>
+            <text x="387" y="335" text-anchor="middle" fill="#a7f3d0" font-size="12" font-family="ui-monospace, monospace">&amp; permute</text>
+            <text x="387" y="354" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace">24 offsets</text>
+            <line x1="448" y1="320" x2="464" y2="320" stroke="#60a5fa" stroke-width="1.8" marker-end="url(#sp-az)"/>
+
+            <!-- Step 3: Chi (Nonlinear!) -->
+            <rect x="468" y="274" width="136" height="92" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="2"/>
+            <text x="536" y="297" text-anchor="middle" fill="#fbbf24" font-size="13" font-family="ui-monospace, monospace" font-weight="700">3. &chi; (Chi)</text>
+            <text x="536" y="317" text-anchor="middle" fill="#f1f5f9" font-size="12" font-family="ui-monospace, monospace">a &oplus; (~b &amp; c)</text>
+            <text x="536" y="335" text-anchor="middle" fill="#fde68a" font-size="12" font-family="ui-monospace, monospace">ONLY nonlinear</text>
+            <text x="536" y="354" text-anchor="middle" fill="#fbbf24" font-size="12" font-family="ui-monospace, monospace">row S-box!</text>
+            <line x1="604" y1="320" x2="620" y2="320" stroke="#60a5fa" stroke-width="1.8" marker-end="url(#sp-az)"/>
+
+            <!-- Step 4: Iota -->
+            <rect x="624" y="274" width="104" height="92" rx="10" fill="#240b3b" stroke="#c084fc" stroke-width="1.6"/>
+            <text x="676" y="297" text-anchor="middle" fill="#c084fc" font-size="13" font-family="ui-monospace, monospace" font-weight="700">4. &iota; (Iota)</text>
+            <text x="676" y="317" text-anchor="middle" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace">st[0] &oplus;= RC&#7523;</text>
+            <text x="676" y="335" text-anchor="middle" fill="#d8b4fe" font-size="12" font-family="ui-monospace, monospace">Breaks</text>
+            <text x="676" y="354" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace">symmetry</text>
+
+            <!-- Bottom Proof Bound Strip -->
+            <rect x="184" y="382" width="544" height="36" rx="8" fill="#0b1220" stroke="#334155" stroke-width="1.2"/>
+            <text x="456" y="405" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">
+              <tspan fill="#34d399" font-weight="700">KL Thm 7.7 (Random-Perm Model):</tspan> Pr[Collision] &le; q&sup2;/2&#x1D5B; + q(q+1)/2&#x1D9C;
+            </text>
+          </svg>
+        </div>
+
+        <!-- BLAKE2 Architecture Box -->
+        <div class="rounded-xl border border-emerald-700/50 bg-[#0c1322] p-4 space-y-2.5 text-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-mono text-xs uppercase tracking-wider text-emerald-300 font-bold">BLAKE2: ChaCha-ARX Speed + Finalization Flag (SC pp. 123&ndash;124)</span>
+            <span class="font-mono text-xs text-slate-400">BLAKE2b (64-bit) &middot; BLAKE2s (32-bit) &middot; &gt;2 Gbps</span>
+          </div>
+          <p class="text-slate-300 leading-relaxed">
+            Because SHA-3 in pure software isn&rsquo;t faster than SHA-2, the <strong class="text-white">BLAKE2</strong> team refined SHA-3 finalist BLAKE using a ChaCha-derived ARX quarter-round (<code class="font-mono text-xs text-emerald-300">a += b + m<sub>i</sub>; d = (d&oplus;a)&gt;&gt;&gt;32; c += d; b = (b&oplus;c)&gt;&gt;&gt;24; ...</code>). How does BLAKE2 keep Merkle&ndash;Damg&aring;rd&rsquo;s speed while <strong class="text-emerald-300">completely blocking length extension</strong>? Every compression call absorbs a <strong class="text-amber-300">byte counter <code class="font-mono text-xs">t</code></strong> and a <strong class="text-amber-300">finalization flag <code class="font-mono text-xs">f&#8320;</code></strong> (<code class="font-mono text-xs text-slate-200">0x00..00</code> on intermediate blocks, inverted to <code class="font-mono text-xs text-emerald-300">0xFF..FF</code> on the final block)&mdash;so the final digest can never be reused as an intermediate chaining state!
+          </p>
+        </div>
+
+        <!-- Cross-Source Comparison Matrix -->
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="cryptex-table">
+            <thead>
+              <tr>
+                <th>Algorithm <span>Standard / Source</span></th>
+                <th>Construction <span>Core Primitive</span></th>
+                <th>State / Block / Cap <span>Bits</span></th>
+                <th>Length Ext.? <span>Why?</span></th>
+                <th>Proof &amp; Role <span>Modern Verdict</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-mono text-sky-300 font-bold">SHA-256<br/><span class="text-slate-400 font-normal">FIPS 180-4 &middot; SC/KL</span></td>
+                <td>Merkle&ndash;Damg&aring;rd<br/><span class="text-slate-400">Davies&ndash;Meyer (64 rds)</span></td>
+                <td class="font-mono text-xs">256 state / 512 blk<br/><span class="text-rose-300">0 hidden bits</span></td>
+                <td class="text-rose-300 font-bold">VULNERABLE<br/><span class="text-slate-400 font-normal">Outputs full state</span></td>
+                <td>Ideal-Cipher (KL 7.5). Safe for hashing &amp; HMAC; never <code class="font-mono text-xs">H(k||m)</code>.</td>
+              </tr>
+              <tr>
+                <td class="font-mono text-amber-300 font-bold">SHA<sub>d</sub>-256<br/><span class="text-slate-400 font-normal">PC Def. 7 &middot; Bitcoin</span></td>
+                <td>Double SHA-256<br/><span class="text-slate-400"><code class="font-mono text-xs">H(H(m))</code></span></td>
+                <td class="font-mono text-xs">256 state / 512 blk<br/><span class="text-amber-300">Outer hash barrier</span></td>
+                <td class="text-emerald-300 font-bold">IMMUNE<br/><span class="text-slate-400 font-normal">Inner state hidden</span></td>
+                <td>Streaming 128-bit security; drops length extension with 1 extra block.</td>
+              </tr>
+              <tr>
+                <td class="font-mono text-purple-300 font-bold">SHA3-256<br/><span class="text-slate-400 font-normal">FIPS 202 &middot; Keccak</span></td>
+                <td>Sponge<br/><span class="text-slate-400">Keccak-f[1600] (24 rds)</span></td>
+                <td class="font-mono text-xs">1600 state / r=1088<br/><span class="text-purple-300">c = 512 hidden</span></td>
+                <td class="text-emerald-300 font-bold">IMMUNE<br/><span class="text-slate-400 font-normal">512b cap concealed</span></td>
+                <td>Random-Perm (KL 7.7). Hardware-fast, diverse backup to SHA-2.</td>
+              </tr>
+              <tr>
+                <td class="font-mono text-sky-300 font-bold">SHAKE256<br/><span class="text-slate-400 font-normal">FIPS 202 XOF</span></td>
+                <td>Sponge XOF<br/><span class="text-slate-400">Multi-squeeze &lambda;&ge;1</span></td>
+                <td class="font-mono text-xs">1600 state / r=1088<br/><span class="text-purple-300">c = 512 hidden</span></td>
+                <td class="text-emerald-300 font-bold">IMMUNE<br/><span class="text-slate-400 font-normal">Domain sep + cap</span></td>
+                <td>Arbitrary-length output stream (KDFs, PQ ML-KEM/ML-DSA).</td>
+              </tr>
+              <tr>
+                <td class="font-mono text-emerald-300 font-bold">BLAKE2b<br/><span class="text-slate-400 font-normal">RFC 7693 &middot; SC</span></td>
+                <td>HAIFA-style DM<br/><span class="text-slate-400">ChaCha ARX (12 rds)</span></td>
+                <td class="font-mono text-xs">512 state / 1024 blk<br/><span class="text-emerald-300">Counter + f&#8320; flag</span></td>
+                <td class="text-emerald-300 font-bold">IMMUNE<br/><span class="text-slate-400 font-normal">Final block flag</span></td>
+                <td>Fastest secure software hash (&gt;2 Gbps), native keyed MAC &amp; tree mode.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: INTERACTIVE CRYPTEX PLAYGROUND (10 MIN)        -->
+      <!-- ========================================================= -->
+      <section id="cryptex-playground" class="space-y-6 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-purple-400 font-mono text-sm">04</span>
+          Interactive Cryptex Playground
+        </h2>
+
+        <!-- WIDGET 1: LIVE SHA-256 LENGTH-EXTENSION FORGERY CONSOLE -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <div class="text-xs font-mono text-rose-300 font-bold">CRYPTEX CONSOLE 1 &middot; LIVE SHA-256 LENGTH-EXTENSION FORGER</div>
+              <div class="text-xs text-slate-400">Real in-browser SHA-256! Forge a valid token tag without ever using the server secret.</div>
+            </div>
+            <span id="le-badge" class="px-2.5 py-1 rounded-full text-xs font-mono font-bold border bg-rose-950/90 text-rose-300 border-rose-700/70">FORGERY VERIFIED</span>
+          </div>
+
+          <!-- Mode Selector -->
+          <div class="flex flex-wrap gap-2 text-xs font-mono" id="le-modes">
+            <button data-mode="sha256" class="cryptex-btn px-3 py-1.5 rounded-lg border border-rose-500 bg-rose-950/60 text-rose-200 font-bold">Vulnerable: SHA-256(k||m)</button>
+            <button data-mode="shad" class="cryptex-btn px-3 py-1.5 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300">Defense: SHA_d-256(k||m)</button>
+            <button data-mode="sponge" class="cryptex-btn px-3 py-1.5 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300">Defense: SHA-3 / BLAKE2</button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs font-mono">
+            <label class="block space-y-1">
+              <span class="text-slate-400">Hidden Server Secret <code id="le-klen" class="text-amber-300">(18B)</code></span>
+              <input id="le-secret" type="text" value="obsidian_vault_key" class="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-amber-200 focus:outline-none focus:border-amber-400"/>
+            </label>
+            <label class="block space-y-1">
+              <span class="text-slate-400">Original Message <code class="text-sky-300">msg</code></span>
+              <input id="le-msg" type="text" value="user=alice&amp;role=viewer" class="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-sky-200 focus:outline-none focus:border-sky-400"/>
+            </label>
+            <label class="block space-y-1">
+              <span class="text-slate-400">Attacker Payload <code class="text-rose-300">evil</code></span>
+              <input id="le-evil" type="text" value="&amp;role=admin" class="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-rose-200 focus:outline-none focus:border-rose-400"/>
+            </label>
+          </div>
+
+          <!-- Extracted 8x32-bit State Registers -->
+          <div class="space-y-1.5">
+            <div class="text-xs font-mono text-slate-400">Step 1 &middot; Intercepted Tag &rarr; Parsed Directly as SHA-256 Chaining State <code class="text-amber-300">(H0..H7)</code>:</div>
+            <div id="le-regs" class="grid grid-cols-4 sm:grid-cols-8 gap-1.5 font-mono text-xs"></div>
+          </div>
+
+          <!-- Comparison Output -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+            <div class="rounded-lg bg-[#090e1a] border border-slate-700/80 p-3 space-y-1">
+              <div class="text-amber-300 font-bold">Step 2 &middot; Glue Padding (Hex) &amp; Forged Tag (NO SECRET!)</div>
+              <div class="text-slate-400 break-all">Glue: <span id="le-glue" class="text-amber-200"></span></div>
+              <div class="text-slate-400 break-all">Forged: <span id="le-forged" class="text-rose-300 font-bold"></span></div>
+            </div>
+            <div class="rounded-lg bg-[#090e1a] border border-slate-700/80 p-3 space-y-1">
+              <div class="text-emerald-300 font-bold">Step 3 &middot; Server Verification Check</div>
+              <div class="text-slate-400 break-all">Server: <span id="le-server" class="text-emerald-300 font-bold"></span></div>
+              <div id="le-explain" class="text-slate-300 pt-1"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- WIDGET 2: KECCAK SPONGE RATE VS CAPACITY TUNER -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <div class="text-xs font-mono text-purple-300 font-bold">CRYPTEX CONSOLE 2 &middot; KECCAK SPONGE RATE (r) vs CAPACITY (c) TUNER</div>
+              <div class="text-xs text-slate-400">Inspect the 1600-bit trade-off: wider <code class="text-emerald-300">r</code> boosts speed; wider <code class="text-purple-300">c</code> boosts KL Thm 7.7 security.</div>
+            </div>
+            <span id="sp-badge" class="px-2.5 py-1 rounded-full text-xs font-mono font-bold border bg-emerald-950/90 text-emerald-300 border-emerald-700/70">FIPS 202 STANDARD</span>
+          </div>
+
+          <div class="flex flex-wrap gap-2 text-xs font-mono" id="sp-presets">
+            <button data-r="1152" data-v="224" data-name="SHA3-224" class="cryptex-btn px-2.5 py-1.5 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300">SHA3-224</button>
+            <button data-r="1088" data-v="256" data-name="SHA3-256" class="cryptex-btn px-2.5 py-1.5 rounded-lg border border-purple-500 bg-purple-950/60 text-purple-200 font-bold">SHA3-256</button>
+            <button data-r="832" data-v="384" data-name="SHA3-384" class="cryptex-btn px-2.5 py-1.5 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300">SHA3-384</button>
+            <button data-r="576" data-v="512" data-name="SHA3-512" class="cryptex-btn px-2.5 py-1.5 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300">SHA3-512</button>
+            <button data-r="1344" data-v="256" data-name="SHAKE128 (XOF)" class="cryptex-btn px-2.5 py-1.5 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300">SHAKE128</button>
+            <button data-r="1088" data-v="512" data-name="SHAKE256 (XOF)" class="cryptex-btn px-2.5 py-1.5 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300">SHAKE256</button>
+          </div>
+
+          <div class="space-y-2 text-xs font-mono">
+            <div class="flex justify-between text-slate-300">
+              <span>Custom Capacity <strong id="sp-c-val" class="text-purple-300">c = 512 bits</strong></span>
+              <span>Rate <strong id="sp-r-val" class="text-emerald-300">r = 1088 bits (136 B/perm)</strong></span>
+            </div>
+            <input id="sp-slider" type="range" min="128" max="1280" step="64" value="512" class="w-full accent-purple-400"/>
+          </div>
+
+          <!-- Live 1600-bit State Partition Bar SVG -->
+          <svg viewBox="0 0 720 82" class="w-full h-auto" role="img" aria-label="Interactive bar showing Keccak 1600-bit state split between rate r and hidden capacity c">
+            <rect x="8" y="10" width="704" height="44" rx="10" fill="#090e1a" stroke="#334155" stroke-width="1.5"/>
+            <rect id="sp-bar-r" x="10" y="12" width="476" height="40" rx="8" fill="#052e1c" stroke="#34d399" stroke-width="1.75"/>
+            <rect id="sp-bar-c" x="486" y="12" width="224" height="40" rx="8" fill="#240b3b" stroke="#c084fc" stroke-width="1.75"/>
+            <text id="sp-lbl-r" x="248" y="37" text-anchor="middle" fill="#34d399" font-size="13" font-family="ui-monospace, monospace" font-weight="700">RATE r = 1088b (68%)</text>
+            <text id="sp-lbl-c" x="598" y="37" text-anchor="middle" fill="#c084fc" font-size="13" font-family="ui-monospace, monospace" font-weight="700">CAP c = 512b</text>
+            <text x="360" y="74" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace">Total Permutation Width b = r + c = 1600 bits (25 &times; 64-bit lanes)</text>
+          </svg>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+            <div class="rounded-lg bg-[#090e1a] border border-slate-700/80 p-3">
+              <div class="text-slate-400">Collision Security (KL 7.7)</div>
+              <div id="sp-coll" class="text-emerald-300 font-bold text-sm mt-0.5">128 bits (2^128)</div>
+            </div>
+            <div class="rounded-lg bg-[#090e1a] border border-slate-700/80 p-3">
+              <div class="text-slate-400">Length-Ext. Barrier</div>
+              <div id="sp-le" class="text-purple-300 font-bold text-sm mt-0.5">512 hidden bits</div>
+            </div>
+            <div class="rounded-lg bg-[#090e1a] border border-slate-700/80 p-3">
+              <div class="text-slate-400">Relative Throughput</div>
+              <div id="sp-speed" class="text-amber-300 font-bold text-sm mt-0.5">136 B / Keccak-f (1.89&times; SHA3-512)</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 5: RED/BLUE PYTHON HACKER LAB (15 MIN)            -->
+      <!-- ========================================================= -->
+      <section id="hacker-lab" class="space-y-4 scroll-mt-20">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+            <span class="text-sky-400 font-mono text-sm">05</span>
+            Red/Blue Python Hacker Lab
+          </h2>
+          <a href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-11-a2-sha2-sponge-keccak-blake2-length-extension.py" target="_blank" rel="noopener noreferrer" class="cryptex-btn inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-950/90 border border-emerald-600/80 text-emerald-200 text-xs font-mono font-bold hover:bg-emerald-900/80">
+            <span>View Full Lab on GitHub</span>
+            <span>&rarr;</span>
+          </a>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Run the zero-dependency Python 3 lab to execute a <strong class="text-rose-300">full SHA-256 length-extension attack</strong> (including probing an unknown secret length), reproduce the <strong class="text-amber-300">SafeStore Proof-of-Storage cheat</strong> on <code class="font-mono text-xs text-slate-200">H(M || C)</code> from a 32-byte saved state, and verify <code class="font-mono text-xs text-emerald-300">SHA_d-256</code>, <code class="font-mono text-xs text-purple-300">SHA3-256 / SHAKE256</code>, keyed <code class="font-mono text-xs text-emerald-300">BLAKE2b</code>, and <code class="font-mono text-xs text-sky-300">HMAC-SHA256</code>.
+        </p>
+
+        <div class="rounded-xl border border-slate-700/80 bg-[#090e1a] overflow-hidden shadow-lg">
+          <div class="flex items-center justify-between px-4 py-2 bg-[#0f172a] border-b border-slate-800 text-xs font-mono">
+            <span class="text-slate-300">day-11-a2-sha2-sponge-keccak-blake2-length-extension.py &middot; Core Forger</span>
+            <button id="copy-lab" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-600">Copy</button>
+          </div>
+          <pre id="lab-code" class="p-4 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed">import hashlib, struct
+
+def md_pad(total_bytes: int) -&gt; bytes:
+    rem = (total_bytes + 1) % 64
+    return b"\x80" + b"\x00" * ((56 - rem) % 64) + struct.pack("&gt;Q", total_bytes * 8)
+
+def forge_length_extension(orig_msg: bytes, orig_tag_hex: str, secret_len: int, evil: bytes):
+    # 1. Load the public 256-bit digest straight into SHA-256's 8 state registers
+    resumed_state = struct.unpack("&gt;8I", bytes.fromhex(orig_tag_hex))
+    # 2. Construct the exact glue padding that SHA-256 appended to (secret || orig_msg)
+    glue = md_pad(secret_len + len(orig_msg))
+    absorbed = secret_len + len(orig_msg) + len(glue)  # multiple of 64 bytes
+    # 3. Continue compressing `evil` from resumed_state without ever knowing `secret`!
+    forged_tag = sha256_custom(evil, init_state=resumed_state, prefix_len=absorbed)
+    return orig_msg + glue + evil, forged_tag
+
+# Blue-team defenses (all stdlib):
+#   SHA_d-256:  hashlib.sha256(hashlib.sha256(k + m).digest()).hexdigest()
+#   SHA3-256:   hashlib.sha3_256(k + m).hexdigest()             # 512-bit hidden capacity
+#   BLAKE2b:    hashlib.blake2b(m, key=k, digest_size=32).hexdigest()  # finalization flag</pre>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 6: BEYOND THE SEAL & KEEPER'S 3-SEAL CHECK        -->
+      <!-- ========================================================= -->
+      <section id="beyond-seal" class="space-y-5 scroll-mt-20 pb-8">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-amber-400 font-mono text-sm">06</span>
+          Beyond the Seal &amp; Keeper&rsquo;s 3-Seal Check
+        </h2>
+
+        <!-- 3-Card Connection Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-sky-300 font-bold">&larr; REMINDS (DAY 10)</div>
+            <div class="text-white font-bold text-sm">Merkle&ndash;Damg&aring;rd Hashes</div>
+            <p class="text-slate-400 leading-relaxed">Yesterday proved MD preserves collision resistance; today exposed why it still fails as a Random Oracle.</p>
+          </div>
+          <div class="rounded-xl border border-amber-700/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-amber-300 font-bold">&#9670; TODAY&rsquo;S SEAL (DAY 11)</div>
+            <div class="text-white font-bold text-sm">SHA-2, Sponge &amp; BLAKE2</div>
+            <p class="text-slate-400 leading-relaxed">Block raw state exposure via hidden sponge capacity (<code class="font-mono">c=2n</code>), BLAKE2&rsquo;s final flag, or <code class="font-mono">SHA<sub>d</sub>-256</code>.</p>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-emerald-300 font-bold">BRIDGES TO (DAY 12) &rarr;</div>
+            <div class="text-white font-bold text-sm">MACs, HMAC &amp; Poly1305</div>
+            <p class="text-slate-400 leading-relaxed">Next we turn hashes and universal algebra into provably unforgeable Message Authentication Codes.</p>
+          </div>
+        </div>
+
+        <!-- Keeper's 3-Seal Check -->
+        <div class="space-y-2.5">
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-4">
+            <summary class="font-mono text-xs md:text-sm font-bold text-emerald-300 flex justify-between items-center">
+              <span>Seal 1 &middot; Why is SHA-384 immune to naive length extension while SHA-256 and SHA-512 are vulnerable?</span>
+              <span class="text-slate-500 text-xs">[Reveal]</span>
+            </summary>
+            <p class="mt-2.5 text-xs md:text-sm text-slate-300 leading-relaxed">
+              SHA-384 runs the 512-bit SHA-512 engine (with a distinct IV) and <strong class="text-white">truncates away the final 128 bits</strong> of the chaining state. To resume hashing, an attacker would have to guess those missing 128 state bits (2<sup>128</sup> work)&mdash;whereas SHA-256 and SHA-512 output all 256/512 bits of internal state.
+            </p>
+          </details>
+
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-4">
+            <summary class="font-mono text-xs md:text-sm font-bold text-purple-300 flex justify-between items-center">
+              <span>Seal 2 &middot; Why does Keccak&rsquo;s sponge block length extension, and why does it STILL fail SafeStore&rsquo;s H(M || C)?</span>
+              <span class="text-slate-500 text-xs">[Reveal]</span>
+            </summary>
+            <p class="mt-2.5 text-xs md:text-sm text-slate-300 leading-relaxed">
+              During squeezing, Keccak never reveals the <code class="font-mono text-purple-300">c</code>-bit capacity (<code class="font-mono text-slate-200">512b</code> in SHA3-256), so an outsider seeing only <code class="font-mono text-slate-200">SHA3-256(k||m)</code> cannot reconstruct the 1600-bit state to continue absorbing. In SafeStore, however, the <em>cheating server itself</em> saw <code class="font-mono text-sky-300">M</code> first, so it can save the 1600-bit (200-byte) intermediate sponge state before deleting <code class="font-mono text-sky-300">M</code>! Putting the challenge first (<code class="font-mono text-emerald-300">H(C || M)</code>) fixes it for all hashes.
+            </p>
+          </details>
+
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-4">
+            <summary class="font-mono text-xs md:text-sm font-bold text-amber-300 flex justify-between items-center">
+              <span>Seal 3 &middot; In KL Theorem 7.7, what happens if someone shrinks SHA3-256&rsquo;s capacity from c=512 down to c=256?</span>
+              <span class="text-slate-500 text-xs">[Reveal]</span>
+            </summary>
+            <p class="mt-2.5 text-xs md:text-sm text-slate-300 leading-relaxed">
+              The sponge collision bound is <code class="font-mono text-emerald-300">q&sup2;/2<sup>v</sup> + q(q+1)/2<sup>c</sup></code>. At <code class="font-mono text-slate-200">c = 256</code>, inner-state capacity collisions occur at <code class="font-mono text-amber-300">q &approx; 2<sup>128</sup></code> (still matching 128-bit collision resistance, like SHAKE128), <em>but</em> second-preimage/generic security drops from 256 bits to <code class="font-mono text-rose-300">c/2 = 128</code> bits! That is why NIST set <code class="font-mono text-purple-300">c = 2n</code> (512 bits) for SHA3-256.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <!-- STICKY RIGHT "ON THIS SCROLL" TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-5">
+      <div class="rounded-xl border border-slate-800 bg-[#0c1322]/90 p-4 space-y-3">
+        <div class="font-mono text-xs uppercase tracking-wider text-slate-400 font-bold">On This Scroll</div>
+        <nav class="space-y-1">
+          <a href="#myth-hook" class="toc-link active">00 &middot; Checkpoint Trap (10m)</a>
+          <a href="#sha2-engine" class="toc-link">01 &middot; SHA-2 &amp; Davies&ndash;Meyer</a>
+          <a href="#length-extension" class="toc-link">02 &middot; Length-Extension &amp; Fixes</a>
+          <a href="#sponge-blake2" class="toc-link">03 &middot; Keccak Sponge &amp; BLAKE2</a>
+          <a href="#cryptex-playground" class="toc-link">04 &middot; Cryptex Playground (10m)</a>
+          <a href="#hacker-lab" class="toc-link">05 &middot; Python Hacker Lab (15m)</a>
+          <a href="#beyond-seal" class="toc-link">06 &middot; Beyond the Seal</a>
+        </nav>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-[#0c1322]/90 p-4 space-y-2 text-xs font-mono">
+        <div class="text-amber-300 font-bold">KEY NOTATION</div>
+        <div class="text-slate-300">b = r + c = 1600b</div>
+        <div class="text-slate-300">Pr[Coll] &le; q&sup2;/2<sup>v</sup> + q(q+1)/2<sup>c</sup></div>
+        <div class="text-slate-300">SHA<sub>d</sub>(m) = H(H(m))</div>
+        <div class="text-rose-300">H(k||m) &rarr; H(k||m||pad||e)</div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // 1. Scroll-Spy TOC
+    (() => {
+      const links = [...document.querySelectorAll('.toc-link')], secs = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+      const spy = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + e.target.id)); }), { rootMargin: '-20% 0px -65% 0px' });
+      secs.forEach(s => spy.observe(s));
+    })();
+
+    // 2. Cryptex Console 1: Pure Vanilla-JS Real SHA-256 & Length-Extension Forger
+    (() => {
+      const IV = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+      const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+      const rotr = (x, n) => (x >>> n) | (x << (32 - n)), enc = s => Array.from(new TextEncoder().encode(s));
+      const toHex = arr => arr.map(b => b.toString(16).padStart(2, '0')).join('');
+      const wordsToHex = ws => ws.map(w => (w >>> 0).toString(16).padStart(8, '0')).join('');
+      const wordsToBytes = ws => ws.flatMap(w => [(w >>> 24) & 255, (w >>> 16) & 255, (w >>> 8) & 255, w & 255]);
+      function mdPad(totalBytes) {
+        const zeros = (56 - ((totalBytes + 1) % 64) + 64) % 64, bitLen = totalBytes * 8;
+        const hi = Math.floor(bitLen / 0x100000000), lo = bitLen >>> 0;
+        return [0x80, ...new Array(zeros).fill(0), (hi>>>24)&255, (hi>>>16)&255, (hi>>>8)&255, hi&255, (lo>>>24)&255, (lo>>>16)&255, (lo>>>8)&255, lo&255];
+      }
+      function compress(st, blk, off) {
+        const w = new Array(64);
+        for (let i = 0; i < 16; i++) { const j = off + i * 4; w[i] = ((blk[j]<<24)|(blk[j+1]<<16)|(blk[j+2]<<8)|blk[j+3]) >>> 0; }
+        for (let i = 16; i < 64; i++) {
+          const s0 = rotr(w[i-15],7) ^ rotr(w[i-15],18) ^ (w[i-15]>>>3), s1 = rotr(w[i-2],17) ^ rotr(w[i-2],19) ^ (w[i-2]>>>10);
+          w[i] = (w[i-16] + s0 + w[i-7] + s1) >>> 0;
+        }
+        let [a,b,c,d,e,f,g,h] = st;
+        for (let i = 0; i < 64; i++) {
+          const t1 = (h + (rotr(e,6)^rotr(e,11)^rotr(e,25)) + ((e&f)^(~e&g)) + K[i] + w[i]) >>> 0;
+          const t2 = ((rotr(a,2)^rotr(a,13)^rotr(a,22)) + ((a&b)^(a&c)^(b&c))) >>> 0;
+          h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+        }
+        return [(st[0]+a)>>>0,(st[1]+b)>>>0,(st[2]+c)>>>0,(st[3]+d)>>>0,(st[4]+e)>>>0,(st[5]+f)>>>0,(st[6]+g)>>>0,(st[7]+h)>>>0];
+      }
+      function sha256Words(bytes, initSt = IV, prefixLen = 0) {
+        const padded = bytes.concat(mdPad(prefixLen + bytes.length)); let st = initSt.slice();
+        for (let off = 0; off < padded.length; off += 64) st = compress(st, padded, off);
+        return st;
+      }
+
+      const $ = id => document.getElementById(id), modeBtns = [...document.querySelectorAll('#le-modes button')];
+      let mode = 'sha256';
+      function update() {
+        const kBytes = enc($('le-secret').value), mBytes = enc($('le-msg').value), eBytes = enc($('le-evil').value);
+        $('le-klen').textContent = `(${kBytes.length}B)`;
+        const glue = mdPad(kBytes.length + mBytes.length), origWords = sha256Words(kBytes.concat(mBytes));
+        const absorbed = kBytes.length + mBytes.length + glue.length, forgedHex = wordsToHex(sha256Words(eBytes, origWords, absorbed));
+        $('le-regs').innerHTML = origWords.map((w, i) =>
+          `<div class="rounded bg-[#090e1a] border border-amber-700/60 px-1.5 py-1 text-center"><div class="text-slate-400 text-xs">H${i}</div><div class="text-amber-300 font-bold text-xs">${(w>>>0).toString(16).padStart(8,'0')}</div></div>`
+        ).join('');
+        $('le-glue').textContent = toHex(glue).slice(0, 40) + (glue.length > 20 ? '...' : '') + ` (${glue.length}B)`;
+        if (mode === 'sha256') {
+          const srvHex = wordsToHex(sha256Words(kBytes.concat(mBytes, glue, eBytes)));
+          $('le-forged').textContent = forgedHex; $('le-server').textContent = srvHex;
+          $('le-badge').textContent = forgedHex === srvHex ? 'EXACT 256-BIT MATCH · BYPASSED!' : 'MISMATCH';
+          $('le-badge').className = 'px-2.5 py-1 rounded-full text-xs font-mono font-bold border bg-rose-950/90 text-rose-300 border-rose-700/70';
+          $('le-explain').innerHTML = '<span class="text-rose-300 font-bold">CRITICAL:</span> Attacker computed the exact server tag without touching <code class="text-amber-300">secret</code>!';
+        } else if (mode === 'shad') {
+          const outerOrig = sha256Words(wordsToBytes(origWords));
+          $('le-forged').textContent = wordsToHex(sha256Words(eBytes, outerOrig, absorbed));
+          $('le-server').textContent = wordsToHex(sha256Words(wordsToBytes(sha256Words(kBytes.concat(mBytes, glue, eBytes)))));
+          $('le-badge').textContent = 'EXTENSION BLOCKED · SHA_d-256';
+          $('le-badge').className = 'px-2.5 py-1 rounded-full text-xs font-mono font-bold border bg-emerald-950/90 text-emerald-300 border-emerald-700/70';
+          $('le-explain').innerHTML = '<span class="text-emerald-300 font-bold">SAFE (PC Def. 7):</span> Outer SHA-256 seals the inner chaining state; forged &ne; server digest!';
+        } else {
+          $('le-forged').textContent = 'INFEASIBLE (512 hidden capacity bits / finalization flag f0)';
+          $('le-server').textContent = 'REQUIRES SECRET k TO COMPUTE NEXT ABSORB/COMPRESS STEP';
+          $('le-badge').textContent = 'EXTENSION BLOCKED · SPONGE / BLAKE2';
+          $('le-badge').className = 'px-2.5 py-1 rounded-full text-xs font-mono font-bold border bg-purple-950/90 text-purple-300 border-purple-700/70';
+          $('le-explain').innerHTML = '<span class="text-purple-300 font-bold">SAFE:</span> SHA-3 hides <code class="text-purple-200">c=512</code> bits never emitted; BLAKE2 flips finalization flag <code class="text-emerald-200">f0=0xFF..FF</code>.';
+        }
+      }
+      modeBtns.forEach(btn => btn.addEventListener('click', () => {
+        mode = btn.dataset.mode;
+        modeBtns.forEach(b => b.className = b.dataset.mode === mode
+          ? (mode === 'sha256' ? 'cryptex-btn px-3 py-1.5 rounded-lg border border-rose-500 bg-rose-950/60 text-rose-200 font-bold' : 'cryptex-btn px-3 py-1.5 rounded-lg border border-emerald-500 bg-emerald-950/60 text-emerald-200 font-bold')
+          : 'cryptex-btn px-3 py-1.5 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300');
+        update();
+      }));
+      ['le-secret', 'le-msg', 'le-evil'].forEach(id => $(id).addEventListener('input', update));
+      update();
+    })();
+
+    // 3. Cryptex Console 2: Keccak Sponge Rate vs Capacity Tuner
+    (() => {
+      const $ = id => document.getElementById(id), slider = $('sp-slider'), btns = [...document.querySelectorAll('#sp-presets button')];
+      let outBits = 256, labelName = 'SHA3-256';
+      function render(c) {
+        const r = 1600 - c, bpp = r / 8, collBits = Math.min(outBits / 2, c / 2), wR = Math.round((r / 1600) * 700), wC = 700 - wR;
+        $('sp-c-val').textContent = `c = ${c} bits`; $('sp-r-val').textContent = `r = ${r} bits (${bpp} B/perm)`;
+        $('sp-bar-r').setAttribute('width', wR); $('sp-bar-c').setAttribute('x', 10 + wR); $('sp-bar-c').setAttribute('width', wC);
+        $('sp-lbl-r').setAttribute('x', 10 + wR / 2); $('sp-lbl-r').textContent = wR > 165 ? `RATE r = ${r}b (${Math.round(r/16)}%)` : `r=${r}b`;
+        $('sp-lbl-c').setAttribute('x', 10 + wR + wC / 2); $('sp-lbl-c').textContent = wC > 130 ? `CAP c = ${c}b` : `c=${c}`;
+        $('sp-coll').textContent = `${collBits} bits (2^${collBits})`; $('sp-le').textContent = `${c} hidden bits`;
+        $('sp-speed').textContent = `${bpp} B / perm (${(bpp / 72).toFixed(2)}× SHA3-512)`;
+        const ok = c >= 256;
+        $('sp-badge').textContent = labelName + (ok ? ' · SECURE' : ' · LOW CAPACITY!');
+        $('sp-badge').className = ok ? 'px-2.5 py-1 rounded-full text-xs font-mono font-bold border bg-emerald-950/90 text-emerald-300 border-emerald-700/70' : 'px-2.5 py-1 rounded-full text-xs font-mono font-bold border bg-rose-950/90 text-rose-300 border-rose-700/70';
+      }
+      btns.forEach(b => b.addEventListener('click', () => {
+        const c = 1600 - (+b.dataset.r); outBits = +b.dataset.v; labelName = b.dataset.name; slider.value = c;
+        btns.forEach(x => x.className = x === b ? 'cryptex-btn px-2.5 py-1.5 rounded-lg border border-purple-500 bg-purple-950/60 text-purple-200 font-bold' : 'cryptex-btn px-2.5 py-1.5 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300');
+        render(c);
+      }));
+      slider.addEventListener('input', () => {
+        labelName = 'CUSTOM SPONGE'; outBits = Math.min(512, +slider.value);
+        btns.forEach(x => x.className = 'cryptex-btn px-2.5 py-1.5 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300');
+        render(+slider.value);
+      });
+      render(512);
+    })();
+
+    // 4. Copy lab snippet
+    document.getElementById('copy-lab').addEventListener('click', function () {
+      navigator.clipboard.writeText(document.getElementById('lab-code').innerText).then(() => { this.textContent = 'Copied!'; setTimeout(() => { this.textContent = 'Copy'; }, 1600); });
+    });
+  </script>
+</body>
+</html>
