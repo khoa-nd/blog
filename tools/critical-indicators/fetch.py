@@ -46,6 +46,10 @@ YAHOO_SYMBOLS = [
     ("SMH", "Semis ETF"),
     ("EWT", "Taiwan ETF"),
     ("VNM", "Vietnam ETF"),
+    ("ILS=X", "USD/ILS (Israel)"),
+    ("EIS", "Israel ETF"),
+    ("EPOL", "Poland/NATO ETF"),
+    ("TWD=X", "USD/TWD (Taiwan)"),
 ]
 
 RSS_FEEDS = {
@@ -76,6 +80,14 @@ RSS_FEEDS = {
     "language-elite-flow": (
         "RSS Sanctions/Flow",
         "https://news.google.com/rss/search?q=Taiwan+sanctions+OR+decoupling+OR+%22capital+flight%22+China&hl=en-US&gl=US&ceid=US:en",
+    ),
+    "global-stasis-me-eu": (
+        "RSS Global Stasis (ME/EU/US)",
+        "https://news.google.com/rss/search?q=(%22general+strike%22+OR+%22anti-government+protests%22+OR+%22political+crisis%22)+(Israel+OR+Europe+OR+Iran+OR+France+OR+US)&hl=en-US&gl=US&ceid=US:en",
+    ),
+    "global-flashpoints": (
+        "RSS Global Flashpoints",
+        "https://news.google.com/rss/search?q=(NATO+Russia+OR+Israel+Iran+OR+Middle+East+escalation+OR+Red+Sea)&hl=en-US&gl=US&ceid=US:en",
     ),
 }
 
@@ -131,10 +143,10 @@ INDICATOR_META = [
     {
         "id": "language-elite-flow",
         "num": 7,
-        "name": "Ngôn ngữ, Biến động & Dòng vốn",
-        "en_name": "Rhetoric, Volatility & Capital Flow",
+        "name": "Ngôn ngữ, Bất ổn Toàn cầu & Dòng vốn",
+        "en_name": "Global Domestic Stasis, Rhetoric & Capital Flow",
         "weight": 0.13,
-        "book_anchor": "Thucydides 3.82 · Frankl (#93)",
+        "book_anchor": "Thucydides 3.82 (Stasis) · Le Bon · Frankl (#93)",
     },
 ]
 
@@ -889,19 +901,46 @@ def build_indicators(
         }
     )
 
-    # 7. Language, Volatility & Capital Flow
+    # 7. Global Domestic Stasis, Language, Volatility & Capital Flow
     vix_last = yval("^VIX", "last", 18.0)
     vix_1d = ymap.get("^VIX", {}).get("chg_1d")
     vix_20d = yval("^VIX", "chg_20d", 0.0)
     vnd_last = yval("VND=X", "last", 25400.0)
     vnd_20d = yval("VND=X", "chg_20d", 0.0)
-    hl7, rec7 = headlines("language-elite-flow")
+    twd_last = yval("TWD=X", "last", 32.0)
+    twd_20d = yval("TWD=X", "chg_20d", 0.0)
+    ils_last = yval("ILS=X", "last", 3.6)
+    ils_20d = yval("ILS=X", "chg_20d", 0.0)
+    eis_last = yval("EIS", "last", 70.0)
+    eis_20d = yval("EIS", "chg_20d", 0.0)
+    epol_last = yval("EPOL", "last", 25.0)
+    epol_20d = yval("EPOL", "chg_20d", 0.0)
+
+    hl7_ea, rec7_ea = headlines("language-elite-flow")
+    hl7_st, rec7_st = headlines("global-stasis-me-eu")
+    hl7_fp, rec7_fp = headlines("global-flashpoints")
+    rec7_total = rec7_ea + rec7_st + rec7_fp
+
+    # Merge & deduplicate top 4 headlines across global stasis, flashpoints & East Asia
+    merged_hl7: list[dict[str, str]] = []
+    seen_titles: set[str] = set()
+    for bucket in (hl7_st[:2], hl7_fp[:1], hl7_ea[:1], hl7_st[2:], hl7_fp[1:], hl7_ea[1:]):
+        for item in bucket:
+            key = item.get("title", "").strip().lower()
+            if key and key not in seen_titles:
+                seen_titles.add(key)
+                merged_hl7.append(item)
+            if len(merged_hl7) >= 4:
+                break
+        if len(merged_hl7) >= 4:
+            break
 
     s7 = (
-        12.0
-        + clamp((vix_last - 12.0) * 2.1, 0, 36)
-        + clamp(max(0.0, vnd_20d) * 5.0 + max(0.0, cny_20d) * 4.5, 0, 22)
-        + clamp(rec7 * 1.1, 0, 16)
+        10.0
+        + clamp((vix_last - 12.0) * 1.9, 0, 30)
+        + clamp(max(0.0, vnd_20d) * 4.0 + max(0.0, cny_20d) * 3.5 + max(0.0, twd_20d) * 3.5, 0, 18)
+        + clamp(max(0.0, ils_20d) * 2.5 + max(0.0, -eis_20d) * 1.1 + max(0.0, -epol_20d) * 1.0, 0, 22)
+        + clamp(rec7_st * 0.9 + rec7_fp * 0.7 + rec7_ea * 0.8, 0, 20)
     )
     score7 = int(round(clamp(s7)))
     results.append(
@@ -913,16 +952,24 @@ def build_indicators(
             "metrics": [
                 {"label": "^VIX", "value": fmt_num(vix_last, 1), "change": f"{fmt_pct(vix_1d)} 1D"},
                 {"label": "USD/VND", "value": fmt_num(vnd_last, 0), "change": f"{fmt_pct(vnd_20d)} 20D"},
-                {"label": "USD/CNY", "value": fmt_num(cny_last, 3), "change": f"{fmt_pct(cny_20d)} 20D"},
-                {"label": "Tin 7 ngày", "value": f"{rec7}", "change": "Trừng phạt/Vốn"},
+                {"label": "USD/ILS · EIS", "value": f"{fmt_num(ils_last, 2)} · ${fmt_num(eis_last, 1)}", "change": f"EIS {fmt_pct(eis_20d)} 20D"},
+                {"label": "EPOL (NATO)", "value": f"${fmt_num(epol_last, 1)}", "change": f"{fmt_pct(epol_20d)} 20D"},
+                {"label": "Stasis/Điểm nóng", "value": f"{rec7_total}", "change": "Tin 7 ngày (ĐA/TĐ/EU)"},
             ],
             "sparkline": {"label": "^VIX (30 ngày)", "unit": "", "points": ypts("^VIX", "language-elite-flow")},
             "signal_summary": (
-                f"Chỉ số sợ hãi VIX ở {fmt_num(vix_last, 1)} ({fmt_pct(vix_20d)} 20D). "
-                f"Áp lực tỷ giá châu Á: USD/VND {fmt_num(vnd_last, 0)} ({fmt_pct(vnd_20d)} 20D), USD/CNY {fmt_num(cny_last, 3)} ({fmt_pct(cny_20d)} 20D), cùng {rec7} tin mới về trừng phạt/tách rời kinh tế."
+                f"VIX ở {fmt_num(vix_last, 1)} ({fmt_pct(vix_20d)} 20D). "
+                f"Áp lực tỷ giá & điểm nóng toàn cầu: USD/VND {fmt_num(vnd_last, 0)} ({fmt_pct(vnd_20d)} 20D), "
+                f"USD/TWD {fmt_num(twd_last, 2)} ({fmt_pct(twd_20d)} 20D), "
+                f"Israel USD/ILS {fmt_num(ils_last, 2)} ({fmt_pct(ils_20d)} 20D) / EIS {fmt_pct(eis_20d)} 20D, "
+                f"sườn NATO EPOL {fmt_pct(epol_20d)} 20D. "
+                f"Mật độ 7 ngày: {rec7_st} tin bất ổn nội bộ (ME/EU/US), {rec7_fp} tin leo thang điểm nóng, {rec7_ea} tin trừng phạt/dòng vốn Đông Á."
             ),
-            "noise_note": "Tách biệt phát ngôn ngoại giao cứng rắn để lấy lòng công chúng nội địa với sự thay đổi thực sự của tỷ giá chợ, chênh lệch lãi suất và VIX.",
-            "headlines": hl7,
+            "noise_note": (
+                "Bộ lọc Thucydides (Stasis): biểu tình chuyển giao quyền lực 1–2 ngày tại nền dân chủ đa đảng là nhiễu nếu chuỗi chỉ huy an ninh, "
+                "cảng biển và tỷ giá (USD/ILS, EIS, EPOL, USD/VND) không rạn nứt đồng thời."
+            ),
+            "headlines": merged_hl7,
         }
     )
 

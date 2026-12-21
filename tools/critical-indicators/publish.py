@@ -83,7 +83,9 @@ def is_tracked_and_modified(rel_path: str) -> bool:
 
 def collect_paths_to_stage() -> list[str]:
     candidates = [
-        "tools/critical-indicators",
+        "tools/critical-indicators/fetch.py",
+        "tools/critical-indicators/render.js",
+        "tools/critical-indicators/publish.py",
         "tracking",
     ]
     paths: list[str] = []
