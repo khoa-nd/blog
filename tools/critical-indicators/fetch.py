@@ -24,6 +24,7 @@ REPO_ROOT = pathlib.Path("/Users/khoanguyen/Documents/blog")
 DATA_DIR = REPO_ROOT / "tracking" / "data"
 LATEST_PATH = DATA_DIR / "latest.json"
 HISTORY_PATH = DATA_DIR / "history.json"
+CALIBRATION_PATH = DATA_DIR / "calibration.json"
 
 LOCAL_TZ = datetime.timezone(datetime.timedelta(hours=7))
 HTTP_TIMEOUT = 10
@@ -602,6 +603,35 @@ def score_taiwan_odds(odds_pct: float) -> float:
     return 95.0
 
 
+def build_signal_quality(score: int, media_pts: float, rec_7d: int) -> dict[str, Any]:
+    media_pct = int(round(clamp((media_pts / max(score, 1)) * 100.0, 0.0, 100.0)))
+    hard_pct = 100 - media_pct
+    if media_pct >= 28 and score < 65:
+        tag_key = "media_noise"
+        tag_label = "Cảnh báo dương tính giả"
+        tag_note = "Mật độ tin tức đóng góp lớn nhưng thị trường tài sản/tỷ giá chưa xác nhận đồng pha (bộ lọc Ioannidis)."
+    elif score >= 60 and rec_7d <= 2:
+        tag_key = "quiet_stress"
+        tag_label = "Áp lực ngầm · Ít tin báo chí"
+        tag_note = "Tín hiệu cứng (giá/hạ tầng/tiền thật) đang cao trong khi mật độ báo chí thấp — vùng dễ bị bỏ sót ngoài mẫu."
+    elif hard_pct >= 80:
+        tag_key = "confirmed"
+        tag_label = "Tín hiệu cứng xác nhận"
+        tag_note = "Điểm số được neo chủ yếu bởi dữ liệu thị trường, xác suất tiền thật hoặc hạ tầng kiểm chứng."
+    else:
+        tag_key = "mixed"
+        tag_label = "Hỗn hợp · Đang xác thực"
+        tag_note = "Cả dữ liệu cứng và mật độ OSINT cùng đóng góp; tiếp tục theo dõi xác nhận đa nguồn."
+    return {
+        "hard_pct": hard_pct,
+        "media_pct": media_pct,
+        "rec_7d": int(rec_7d),
+        "tag_key": tag_key,
+        "tag_label": tag_label,
+        "tag_note": tag_note,
+    }
+
+
 def build_indicators(
     ymap: dict[str, dict[str, Any]],
     pm_tw: dict[str, Any] | None,
@@ -647,13 +677,14 @@ def build_indicators(
 
     # Structural floor ~52 driven by PBOC 2,455.3t / 25-mo streak / ~8% FX share,
     # adjusted by gold momentum, level, and USD/CNY stress.
+    media_pts1 = clamp(rec1 * 0.4, 0, 4)
     s1 = (
         50.0
         + clamp((PBOC_STREAK_MONTHS - 12) * 0.6, 0, 10)
         + clamp((gc_last - 2800.0) / 140.0, 0, 10)
         + clamp(gc_20d * 1.1, -8, 12)
         + clamp(max(0.0, dxy_20d) * 1.2 + max(0.0, cny_20d) * 2.0, 0, 10)
-        + clamp(rec1 * 0.4, 0, 4)
+        + media_pts1
     )
     score1 = int(round(clamp(s1)))
     results.append(
@@ -662,6 +693,7 @@ def build_indicators(
             "score": score1,
             "delta": None,
             "level": level_from_score(score1),
+            "signal_quality": build_signal_quality(score1, media_pts1, rec1),
             "metrics": [
                 {"label": "GC=F", "value": fmt_usd(gc_last, 1), "change": f"{fmt_pct(gc_1d)} 1D"},
                 {"label": "DXY", "value": fmt_num(dxy_last, 2), "change": f"{fmt_pct(dxy_20d)} 20D"},
@@ -698,13 +730,14 @@ def build_indicators(
         + yval("ZIM", "avg_abs_ret", 0.0)
     ) / 3.0
     hz_component = (hz_disrupt / 100.0) * 26.0 if hz_disrupt is not None else 10.0
+    media_pts2 = clamp(rec2 * 0.3, 0, 4)
     s2 = (
         18.0
         + clamp((bz_last - 62.0) * 0.65, 0, 22)
         + clamp(max(0.0, bz_20d) * 0.9, 0, 14)
         + clamp(ship_surge + ship_vol * 2.0, 0, 18)
         + clamp(hz_component, 0, 26)
-        + clamp(rec2 * 0.3, 0, 4)
+        + media_pts2
     )
     score2 = int(round(clamp(s2)))
     m2_metrics = [
@@ -729,6 +762,7 @@ def build_indicators(
             "score": score2,
             "delta": None,
             "level": level_from_score(score2),
+            "signal_quality": build_signal_quality(score2, media_pts2, rec2),
             "metrics": m2_metrics,
             "sparkline": {"label": "BZ=F (30 ngày)", "unit": "$", "points": ypts("BZ=F", "maritime-risk")},
             "signal_summary": (
@@ -750,12 +784,13 @@ def build_indicators(
     tnx_last = yval("^TNX", "last", 4.0)
     hl3, rec3 = headlines("strategic-stockpile")
 
+    media_pts3 = clamp(rec3 * 1.1, 0, 14)
     s3 = (
         28.0
         + clamp(abs(remx_20d) * 1.1 + remx_vol * 3.0, 0, 24)
         + clamp(max(0.0, xle_20d) * 0.9, 0, 14)
         + clamp((bz_last - 65.0) * 0.45, 0, 16)
-        + clamp(rec3 * 1.1, 0, 14)
+        + media_pts3
     )
     score3 = int(round(clamp(s3)))
     results.append(
@@ -764,6 +799,7 @@ def build_indicators(
             "score": score3,
             "delta": None,
             "level": level_from_score(score3),
+            "signal_quality": build_signal_quality(score3, media_pts3, rec3),
             "metrics": [
                 {"label": "REMX", "value": fmt_usd(remx_last, 2), "change": f"{fmt_pct(remx_1d)} 1D"},
                 {"label": "XLE", "value": fmt_usd(xle_last, 2), "change": f"{fmt_pct(xle_20d)} 20D"},
@@ -789,11 +825,12 @@ def build_indicators(
     tw_vol_m = (pm_tw["volume_usd"] / 1e6) if pm_tw else 0.0
     hl4, rec4 = headlines("dual-use-logistics")
 
+    media_pts4 = clamp(rec4 * 0.5, 0, 6)
     s4 = (
         score_taiwan_odds(tw_odds)
         + clamp(abs(min(0.0, ewt_dd)) * 1.4, 0, 14)
         + clamp(abs(min(0.0, ewt_20d)) * 0.7, 0, 8)
-        + clamp(rec4 * 0.5, 0, 6)
+        + media_pts4
     )
     score4 = int(round(clamp(s4)))
     results.append(
@@ -802,6 +839,7 @@ def build_indicators(
             "score": score4,
             "delta": None,
             "level": level_from_score(score4),
+            "signal_quality": build_signal_quality(score4, media_pts4, rec4),
             "metrics": [
                 {"label": "Polymarket TW'27", "value": f"{tw_odds:.1f}%", "change": f"${tw_vol_m:.1f}M vol" if tw_vol_m else "Fallback"},
                 {"label": "EWT", "value": fmt_usd(ewt_last, 2), "change": f"{fmt_pct(ewt_1d)} 1D"},
@@ -832,13 +870,14 @@ def build_indicators(
 
     semi_dd = abs(min(0.0, tsm_dd)) * 0.6 + abs(min(0.0, yval("SMH", "drawdown_pct", 0.0))) * 0.4
     divergence = abs(tsm_20d - vnm_20d)
+    media_pts5 = clamp(rec5 * 0.3, 0, 4)
     s5 = (
         22.0
         + clamp(semi_dd * 1.4, 0, 22)
         + clamp(tsm_vol * 4.5, 0, 18)
         + clamp(divergence * 0.7, 0, 14)
         + clamp(max(0.0, zim_20d) * 0.45, 0, 12)
-        + clamp(rec5 * 0.3, 0, 4)
+        + media_pts5
     )
     score5 = int(round(clamp(s5)))
     results.append(
@@ -847,6 +886,7 @@ def build_indicators(
             "score": score5,
             "delta": None,
             "level": level_from_score(score5),
+            "signal_quality": build_signal_quality(score5, media_pts5, rec5),
             "metrics": [
                 {"label": "TSM", "value": fmt_usd(tsm_last, 2), "change": f"{fmt_pct(tsm_1d)} 1D"},
                 {"label": "SMH", "value": fmt_usd(smh_last, 2), "change": f"{fmt_pct(smh_20d)} 20D"},
@@ -872,11 +912,12 @@ def build_indicators(
     hl6, rec6 = headlines("cyber-subsea")
 
     top_cve = kev["top3"][0]["cve"] if (kev and kev.get("top3")) else "N/A"
+    media_pts6 = clamp(rec6 * 1.4, 0, 18)
     s6 = (
         20.0
         + clamp(kev_7d * 3.2, 0, 26)
         + clamp(kev_30d * 0.75, 0, 24)
-        + clamp(rec6 * 1.4, 0, 18)
+        + media_pts6
     )
     score6 = int(round(clamp(s6)))
     results.append(
@@ -885,6 +926,7 @@ def build_indicators(
             "score": score6,
             "delta": None,
             "level": level_from_score(score6),
+            "signal_quality": build_signal_quality(score6, media_pts6, rec6),
             "metrics": [
                 {"label": "KEV 7D", "value": f"{kev_7d}", "change": f"{kev_30d} lỗ hổng/30D"},
                 {"label": "KEV Tổng", "value": f"{kev_total:,}", "change": f"v{kev_ver}"},
@@ -935,12 +977,13 @@ def build_indicators(
         if len(merged_hl7) >= 4:
             break
 
+    media_pts7 = clamp(rec7_st * 0.9 + rec7_fp * 0.7 + rec7_ea * 0.8, 0, 20)
     s7 = (
         10.0
         + clamp((vix_last - 12.0) * 1.9, 0, 30)
         + clamp(max(0.0, vnd_20d) * 4.0 + max(0.0, cny_20d) * 3.5 + max(0.0, twd_20d) * 3.5, 0, 18)
         + clamp(max(0.0, ils_20d) * 2.5 + max(0.0, -eis_20d) * 1.1 + max(0.0, -epol_20d) * 1.0, 0, 22)
-        + clamp(rec7_st * 0.9 + rec7_fp * 0.7 + rec7_ea * 0.8, 0, 20)
+        + media_pts7
     )
     score7 = int(round(clamp(s7)))
     results.append(
@@ -949,6 +992,7 @@ def build_indicators(
             "score": score7,
             "delta": None,
             "level": level_from_score(score7),
+            "signal_quality": build_signal_quality(score7, media_pts7, rec7_total),
             "metrics": [
                 {"label": "^VIX", "value": fmt_num(vix_last, 1), "change": f"{fmt_pct(vix_1d)} 1D"},
                 {"label": "USD/VND", "value": fmt_num(vnd_last, 0), "change": f"{fmt_pct(vnd_20d)} 20D"},
@@ -976,7 +1020,434 @@ def build_indicators(
     return results
 
 
-def update_history(date_str: str, composite_score: int, indicators: list[dict[str, Any]]) -> tuple[int | None, dict[str, int | None]]:
+def get_prev_history_entry(date_str: str) -> dict[str, Any] | None:
+    raw_history = load_json_safe(HISTORY_PATH, [])
+    if not isinstance(raw_history, list):
+        return None
+    prev_entry = None
+    for entry in sorted(
+        (e for e in raw_history if isinstance(e, dict) and e.get("date")),
+        key=lambda x: str(x["date"]),
+    ):
+        if str(entry["date"]) < date_str:
+            prev_entry = entry
+        else:
+            break
+    return prev_entry
+
+
+def compute_silver_framework(
+    indicators: list[dict[str, Any]],
+    composite_score: int,
+    ymap: dict[str, dict[str, Any]],
+    pm_tw: dict[str, Any] | None,
+    pm_hz: dict[str, Any] | None,
+    kev: dict[str, Any] | None,
+    rss_map: dict[str, tuple[list[dict[str, str]], int]],
+    sources_status: list[dict[str, Any]],
+    prev_entry: dict[str, Any] | None,
+) -> dict[str, Any]:
+    def yval(sym: str, key: str = "last", default: float = 0.0) -> float:
+        d = ymap.get(sym)
+        if not d:
+            return default
+        v = d.get(key)
+        return float(v) if v is not None and math.isfinite(float(v)) else default
+
+    ind_by_id = {ind["id"]: ind for ind in indicators}
+    score1 = int(ind_by_id["sanction-gold"]["score"])
+    score2 = int(ind_by_id["maritime-risk"]["score"])
+    score3 = int(ind_by_id["strategic-stockpile"]["score"])
+    score4 = int(ind_by_id["dual-use-logistics"]["score"])
+    score5 = int(ind_by_id["semi-supply-chain"]["score"])
+    score6 = int(ind_by_id["cyber-subsea"]["score"])
+    score7 = int(ind_by_id["language-elite-flow"]["score"])
+
+    # 1. Ensemble Uncertainty & Dispersion
+    weighted_mean = sum(ind["score"] * ind["weight"] for ind in indicators)
+    weighted_var = sum(ind["weight"] * ((ind["score"] - weighted_mean) ** 2) for ind in indicators)
+    weighted_std = round(math.sqrt(weighted_var), 1)
+    ok_count = sum(1 for s in sources_status if s.get("ok"))
+    total_sources = max(1, len(sources_status))
+    missing_ratio = 1.0 - (ok_count / total_sources)
+    margin = int(round(clamp(0.75 * weighted_std + missing_ratio * 18.0 + 2.5, 4.0, 22.0)))
+    ci_low = int(clamp(composite_score - margin, 0, 100))
+    ci_high = int(clamp(composite_score + margin, 0, 100))
+    if weighted_std <= 7.0:
+        dispersion_label = "Đồng thuận cao"
+    elif weighted_std <= 13.0:
+        dispersion_label = "Phân tán trung bình"
+    else:
+        dispersion_label = "Phân kỳ mạnh"
+
+    uncertainty = {
+        "ci_low": ci_low,
+        "ci_high": ci_high,
+        "margin": margin,
+        "weighted_std": weighted_std,
+        "dispersion_label": dispersion_label,
+        "score_min": min(ind["score"] for ind in indicators),
+        "score_max": max(ind["score"] for ind in indicators),
+        "missing_sources": total_sources - ok_count,
+    }
+
+    # 2. Bayesian Update (Prior -> Evidence -> Posterior)
+    if prev_entry is not None:
+        raw_prior = prev_entry.get("posterior_score")
+        if raw_prior is None:
+            raw_prior = prev_entry.get("composite_score", 50)
+        prior_score = int(round(clamp(float(raw_prior), 0, 100)))
+        prior_source = f"Posterior phiên {prev_entry['date']}"
+    else:
+        prior_score = 50
+        prior_source = "Mỏ neo cơ sở ban đầu (trung tính 50/100)"
+
+    hard_feeds = [s for s in sources_status if not str(s.get("name") or "").startswith("RSS")]
+    total_hard = max(1, len(hard_feeds))
+    ok_hard = sum(1 for s in hard_feeds if s.get("ok"))
+    hard_ok_ratio = ok_hard / total_hard
+    evidence_weight = round(0.35 + 0.30 * hard_ok_ratio, 2)
+    posterior_score = int(round(clamp(prior_score * (1.0 - evidence_weight) + composite_score * evidence_weight, 0, 100)))
+    posterior_shift = posterior_score - prior_score
+
+    # 4 Independent Evidence Channels
+    tw_odds = float(pm_tw["yes_pct"]) if pm_tw else 8.0
+    hz_disrupt = float(pm_hz["disruption_pct"]) if (pm_hz and pm_hz.get("disruption_pct") is not None) else None
+    hz_dir_text = f"Hormuz {hz_disrupt:.1f}% chưa ổn" if hz_disrupt is not None else "Hormuz fallback"
+    pm_dir = "up" if ((hz_disrupt is not None and hz_disrupt >= 70.0) or tw_odds >= 12.0) else ("down" if tw_odds < 5.0 and (hz_disrupt or 0.0) < 30.0 else "flat")
+
+    gc_20d = yval("GC=F", "chg_20d", 0.0)
+    bz_last = yval("BZ=F", "last", 0.0)
+    bdry_20d = yval("BDRY", "chg_20d", 0.0)
+    zim_20d = yval("ZIM", "chg_20d", 0.0)
+    ewt_dd = yval("EWT", "drawdown_pct", 0.0)
+    vix_last = yval("^VIX", "last", 18.0)
+    mkt_avg = (score1 + score2 + score3 + score4 + score5) / 5.0
+    mkt_dir = "up" if mkt_avg >= 65.0 else ("flat" if mkt_avg >= 45.0 else "down")
+
+    kev_7d = int(kev["added_7d"]) if kev else 0
+    kev_30d = int(kev["added_30d"]) if kev else 0
+    kev_dir = "up" if kev_7d >= 15 else ("flat" if kev_7d >= 5 else "down")
+
+    total_rss_7d = sum(int(v[1]) for v in rss_map.values())
+    rec7_st = int(rss_map.get("global-stasis-me-eu", ([], 0))[1])
+    noise_inds = [f"#{i['num']}" for i in indicators if (i.get("signal_quality") or {}).get("tag_key") == "media_noise"]
+    quiet_inds = [f"#{i['num']}" for i in indicators if (i.get("signal_quality") or {}).get("tag_key") == "quiet_stress"]
+    if noise_inds:
+        rss_reading = f"{total_rss_7d} tin/7D · Nghi nhiễu ở {', '.join(noise_inds)}"
+        if rec7_st >= 15 and vix_last < 20.0:
+            rss_reading = f"{total_rss_7d} tin/7D ({rec7_st} stasis) · VIX {vix_last:.1f} chưa xác nhận"
+        rss_dir = "flat"
+    else:
+        rss_reading = f"{total_rss_7d} tin/7D" + (f" · Ít tin ở {', '.join(quiet_inds)}" if quiet_inds else "")
+        rss_dir = "up" if (mkt_dir == "up" and total_rss_7d >= 60) else "flat"
+
+    channels = [
+        {
+            "name": "Thị trường tiền thật (Polymarket)",
+            "reliability": "Tin cậy cao · Tiền thật",
+            "reading": f"TW '27 {tw_odds:.1f}% · {hz_dir_text}",
+            "direction": pm_dir,
+        },
+        {
+            "name": "Thị trường tài sản & Cước (Yahoo)",
+            "reliability": "Tin cậy cao · Định giá thực",
+            "reading": f"Vàng {fmt_pct(gc_20d)} · Brent {fmt_usd(bz_last, 1)} · BDRY {fmt_pct(bdry_20d)} · EWT DD {fmt_pct(ewt_dd)}",
+            "direction": mkt_dir,
+        },
+        {
+            "name": "Hạ tầng vật lý & Mạng (CISA KEV)",
+            "reliability": "Kiểm chứng thực địa",
+            "reading": f"+{kev_7d} CVE/7D · +{kev_30d} CVE/30D",
+            "direction": kev_dir,
+        },
+        {
+            "name": "Mật độ báo chí & OSINT (9 RSS)",
+            "reliability": "Khấu trừ nhiễu (Ioannidis)",
+            "reading": rss_reading,
+            "direction": rss_dir,
+        },
+    ]
+
+    # Scenario Taiwan '27 log-odds structural Bayesian adjustment
+    p_mkt = clamp(tw_odds / 100.0, 0.005, 0.995)
+    lo = math.log(p_mkt / (1.0 - p_mkt))
+    delta_lo = clamp(
+        (ewt_dd * -0.015)
+        + ((score1 - 60) * 0.006)
+        + ((score6 - 60) * 0.005)
+        + ((vix_last - 20.0) * 0.01),
+        -0.35,
+        0.45,
+    )
+    lr = round(math.exp(delta_lo), 2)
+    post_p = 1.0 / (1.0 + math.exp(-(lo + delta_lo)))
+    post_pct = round(post_p * 100.0, 1)
+    band_low_pct = round(max(1.0, post_pct * 0.7), 1)
+    band_high_pct = round(min(95.0, post_pct * 1.4), 1)
+
+    scenario_taiwan_27 = {
+        "market_prior_pct": round(tw_odds, 1),
+        "likelihood_ratio": lr,
+        "posterior_pct": post_pct,
+        "band_low_pct": band_low_pct,
+        "band_high_pct": band_high_pct,
+        "note": "Polymarket là mỏ neo đồng thuận đám đông; điều chỉnh Bayesian cấu trúc (EWT DD, Vàng, KEV, VIX) giữ biên thận trọng thay vì tuyên bố điểm đơn lẻ.",
+    }
+
+    bayesian = {
+        "prior_score": prior_score,
+        "prior_source": prior_source,
+        "evidence_score": composite_score,
+        "evidence_weight": evidence_weight,
+        "posterior_score": posterior_score,
+        "posterior_shift": posterior_shift,
+        "hard_feeds_ok": ok_hard,
+        "hard_feeds_total": len(hard_feeds),
+        "channels": channels,
+        "scenario_taiwan_27": scenario_taiwan_27,
+    }
+
+    # 3. Systemic Coupling / Dry-Forest Check
+    high_count = sum(1 for i in indicators if i["score"] >= 65)
+    watch_count = sum(1 for i in indicators if 40 <= i["score"] < 65)
+    calm_count = sum(1 for i in indicators if i["score"] < 40)
+
+    domains = {
+        "finance": score1 >= 65,
+        "physical": any(s >= 65 for s in (score2, score3, score5)),
+        "security": any(s >= 65 for s in (score4, score7)),
+        "cyber": score6 >= 65,
+    }
+    domains_elevated = sum(1 for active in domains.values() if active)
+
+    if high_count >= 5 or (high_count >= 4 and domains_elevated == 4):
+        c_key, c_label = "high", "CỘNG HƯỞNG CAO"
+    elif high_count >= 3:
+        c_key, c_label = "watch", "RỪNG ĐANG KHÔ"
+    elif high_count >= 1:
+        c_key, c_label = "calm", "CỤC BỘ"
+    else:
+        c_key, c_label = "calm", "ỔN ĐỊNH"
+
+    coupling_summary = (
+        f"{high_count}/7 chỉ báo ở mức CAO trên {domains_elevated}/4 lĩnh vực độc lập "
+        "(Tài chính, Vật lý/Vận tải, An ninh, Hạ tầng mạng). "
+        "Trung bình tuyến tính dễ che khuất rủi ro tương quan: khi nhiều nhánh cùng đỏ, "
+        "hệ thống chuyển từ phản hồi âm ổn định sang vòng phản hồi dương (bài học 2008)."
+    )
+
+    coupling = {
+        "high_count": high_count,
+        "watch_count": watch_count,
+        "calm_count": calm_count,
+        "domains": domains,
+        "domains_elevated": domains_elevated,
+        "level_key": c_key,
+        "level_label": c_label,
+        "summary": coupling_summary,
+    }
+
+    return {
+        "uncertainty": uncertainty,
+        "bayesian": bayesian,
+        "coupling": coupling,
+    }
+
+
+def _default_hypotheses(date_str: str) -> list[dict[str, Any]]:
+    base_d = datetime.date.fromisoformat(date_str)
+    d30 = (base_d + datetime.timedelta(days=30)).isoformat()
+    d_q1 = "2027-03-31"
+    return [
+        {
+            "id": "H1",
+            "indicator_ref": "#2 Hàng hải",
+            "question": "Dầu Brent (BZ=F) chạm hoặc vượt $100/thùng trước hạn?",
+            "resolution_rule": "Đóng cửa / giá giao dịch BZ=F ≥ $100.0",
+            "created_date": date_str,
+            "deadline": d30,
+            "initial_prior_pct": 22.0,
+            "posterior_pct": 22.0,
+            "current_metric": "",
+            "status": "open",
+            "outcome": None,
+            "brier_score": None,
+            "history": [],
+        },
+        {
+            "id": "H2",
+            "indicator_ref": "#4 Đài Loan",
+            "question": "Polymarket Đài Loan '27 vượt mốc 15% xác suất trước hết Q1/2027?",
+            "resolution_rule": "Polymarket YES ≥ 15.0% bất kỳ phiên nào trước hạn",
+            "created_date": date_str,
+            "deadline": d_q1,
+            "initial_prior_pct": 12.0,
+            "posterior_pct": 12.0,
+            "current_metric": "",
+            "status": "open",
+            "outcome": None,
+            "brier_score": None,
+            "history": [],
+        },
+        {
+            "id": "H3",
+            "indicator_ref": "#6 Mạng/KEV",
+            "question": "CISA KEV ghi nhận ≥ 50 lỗ hổng khai thác mới trong cửa sổ 30 ngày?",
+            "resolution_rule": "Tại ngày chốt hạn, chỉ số KEV 30D ≥ 50",
+            "created_date": date_str,
+            "deadline": d30,
+            "initial_prior_pct": 55.0,
+            "posterior_pct": 55.0,
+            "current_metric": "",
+            "status": "open",
+            "outcome": None,
+            "brier_score": None,
+            "history": [],
+        },
+        {
+            "id": "H4",
+            "indicator_ref": "#7 Stasis",
+            "question": "Bất ổn nội bộ lan sang tài sản: VIX ≥ 25 hoặc USD/ILS ≥ 3.60?",
+            "resolution_rule": "^VIX ≥ 25.0 hoặc USD/ILS ≥ 3.60 bất kỳ phiên nào trước hạn",
+            "created_date": date_str,
+            "deadline": d30,
+            "initial_prior_pct": 30.0,
+            "posterior_pct": 30.0,
+            "current_metric": "",
+            "status": "open",
+            "outcome": None,
+            "brier_score": None,
+            "history": [],
+        },
+    ]
+
+
+def _logodds_shift(prior_pct: float, delta_lo: float) -> float:
+    p = clamp(prior_pct / 100.0, 0.01, 0.99)
+    lo = math.log(p / (1.0 - p))
+    post = 1.0 / (1.0 + math.exp(-(lo + clamp(delta_lo, -1.6, 1.6))))
+    return round(clamp(post * 100.0, 1.0, 99.0), 1)
+
+
+def update_calibration(
+    date_str: str,
+    ymap: dict[str, dict[str, Any]],
+    pm_tw: dict[str, Any] | None,
+    pm_hz: dict[str, Any] | None,
+    kev: dict[str, Any] | None,
+    indicators: list[dict[str, Any]],
+) -> dict[str, Any]:
+    def yval(sym: str, key: str = "last", default: float = 0.0) -> float:
+        d = ymap.get(sym)
+        if not d:
+            return default
+        v = d.get(key)
+        return float(v) if v is not None and math.isfinite(float(v)) else default
+
+    raw_cal = load_json_safe(CALIBRATION_PATH, None)
+    if not isinstance(raw_cal, dict) or not isinstance(raw_cal.get("hypotheses"), list) or not raw_cal["hypotheses"]:
+        hypotheses = _default_hypotheses(date_str)
+    else:
+        hypotheses = raw_cal["hypotheses"]
+
+    bz_last = yval("BZ=F", "last", 0.0)
+    hz_disrupt = float(pm_hz["disruption_pct"]) if (pm_hz and pm_hz.get("disruption_pct") is not None) else 50.0
+    tw_odds = float(pm_tw["yes_pct"]) if pm_tw else 8.0
+    ewt_dd = yval("EWT", "drawdown_pct", 0.0)
+    kev_30d = int(kev["added_30d"]) if kev else 0
+    kev_7d = int(kev["added_7d"]) if kev else 0
+    vix_last = yval("^VIX", "last", 18.0)
+    ils_last = yval("ILS=X", "last", 3.3)
+    ind_by_id = {i["id"]: i for i in indicators}
+    rec7_total = int((ind_by_id.get("language-elite-flow", {}).get("signal_quality") or {}).get("rec_7d", 0))
+
+    live_specs = {
+        "H1": (
+            _logodds_shift(22.0, ((bz_last - 85.0) * 0.06) + ((hz_disrupt - 70.0) * 0.012)),
+            f"Brent {fmt_usd(bz_last, 1)} · Hormuz {hz_disrupt:.1f}%",
+            bz_last >= 100.0,
+            False,
+        ),
+        "H2": (
+            _logodds_shift(12.0, ((tw_odds - 8.0) * 0.22) + (abs(min(0.0, ewt_dd)) * 0.02)),
+            f"Polymarket {tw_odds:.1f}% · EWT DD {fmt_pct(ewt_dd)}",
+            tw_odds >= 15.0,
+            False,
+        ),
+        "H3": (
+            _logodds_shift(55.0, ((kev_30d - 45.0) * 0.04) + ((kev_7d - 10.0) * 0.03)),
+            f"KEV 30D: {kev_30d} · 7D: {kev_7d}",
+            False,
+            kev_30d >= 50,
+        ),
+        "H4": (
+            _logodds_shift(30.0, ((vix_last - 19.0) * 0.14) + ((ils_last - 3.35) * 2.2) + (min(rec7_total, 40) * 0.005)),
+            f"VIX {vix_last:.1f} · USD/ILS {ils_last:.2f} · {rec7_total} tin",
+            (vix_last >= 25.0 or ils_last >= 3.60),
+            False,
+        ),
+    }
+
+    for h in hypotheses:
+        hid = str(h.get("id") or "")
+        spec = live_specs.get(hid)
+        if not spec:
+            continue
+        post_pct, metric_str, hit_anytime, hit_at_deadline = spec
+        h["current_metric"] = metric_str
+
+        if h.get("status") == "open":
+            prior_hist = [pt for pt in (h.get("history") or []) if isinstance(pt, dict) and str(pt.get("d", "")) < date_str]
+            forecast_for_brier = float(prior_hist[-1]["p"]) if prior_hist else float(h.get("initial_prior_pct", post_pct))
+
+            h["posterior_pct"] = post_pct
+            # Upsert today's entry without compounding on same-day re-runs
+            hist_map: dict[str, float] = {
+                str(pt["d"]): float(pt["p"])
+                for pt in (h.get("history") or [])
+                if isinstance(pt, dict) and pt.get("d")
+            }
+            hist_map[date_str] = post_pct
+            h["history"] = [{"d": d, "p": hist_map[d]} for d in sorted(hist_map.keys())][-60:]
+
+            deadline = str(h.get("deadline") or "")
+            resolved_outcome: int | None = None
+            if hit_anytime:
+                resolved_outcome = 1
+            elif deadline and date_str >= deadline:
+                resolved_outcome = 1 if hit_at_deadline else 0
+
+            if resolved_outcome is not None:
+                h["status"] = "resolved"
+                h["outcome"] = resolved_outcome
+                h["resolved_date"] = date_str
+                h["brier_score"] = round(((forecast_for_brier / 100.0) - resolved_outcome) ** 2, 4)
+
+    open_count = sum(1 for h in hypotheses if h.get("status") == "open")
+    resolved_briers = [float(h["brier_score"]) for h in hypotheses if h.get("status") == "resolved" and h.get("brier_score") is not None]
+    avg_brier = round(sum(resolved_briers) / len(resolved_briers), 4) if resolved_briers else None
+
+    cal_obj = {
+        "updated_date": date_str,
+        "hypotheses": hypotheses,
+        "brier_summary": {
+            "open_count": open_count,
+            "resolved_count": len(resolved_briers),
+            "avg_brier_score": avg_brier,
+            "reference_random": 0.25,
+        },
+    }
+    CALIBRATION_PATH.write_text(json.dumps(cal_obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return cal_obj
+
+
+def update_history(
+    date_str: str,
+    composite_score: int,
+    indicators: list[dict[str, Any]],
+    silver_framework: dict[str, Any] | None = None,
+) -> tuple[int | None, dict[str, int | None]]:
     raw_history = load_json_safe(HISTORY_PATH, [])
     if not isinstance(raw_history, list):
         raw_history = []
@@ -987,11 +1458,21 @@ def update_history(date_str: str, composite_score: int, indicators: list[dict[st
             by_date[str(entry["date"])] = entry
 
     scores_map = {ind["id"]: int(ind["score"]) for ind in indicators}
-    by_date[date_str] = {
+    entry_obj: dict[str, Any] = {
         "date": date_str,
         "composite_score": int(composite_score),
         "scores": scores_map,
     }
+    if silver_framework:
+        unc = silver_framework.get("uncertainty") or {}
+        bay = silver_framework.get("bayesian") or {}
+        cpl = silver_framework.get("coupling") or {}
+        entry_obj["ci_low"] = unc.get("ci_low")
+        entry_obj["ci_high"] = unc.get("ci_high")
+        entry_obj["posterior_score"] = bay.get("posterior_score")
+        entry_obj["high_count"] = cpl.get("high_count")
+
+    by_date[date_str] = entry_obj
 
     sorted_history = [by_date[d] for d in sorted(by_date.keys())]
     HISTORY_PATH.write_text(json.dumps(sorted_history, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -1052,6 +1533,10 @@ def main() -> int:
         "VNM": "semi-supply-chain",
         "^VIX": "language-elite-flow",
         "VND=X": "language-elite-flow",
+        "ILS=X": "language-elite-flow",
+        "EIS": "language-elite-flow",
+        "EPOL": "language-elite-flow",
+        "TWD=X": "language-elite-flow",
     }
 
     ymap: dict[str, dict[str, Any]] = {}
@@ -1131,8 +1616,23 @@ def main() -> int:
     composite_score = int(round(clamp(weighted_sum)))
     composite_level = level_from_score(composite_score)
 
+    # 5b. Nate Silver Signal & Noise framework (uncertainty, Bayesian update, coupling, calibration)
+    prev_hist_entry = get_prev_history_entry(date_str)
+    silver_framework = compute_silver_framework(
+        indicators,
+        composite_score,
+        ymap,
+        pm_tw,
+        pm_hz,
+        kev,
+        rss_map,
+        sources_status,
+        prev_hist_entry,
+    )
+    calibration = update_calibration(date_str, ymap, pm_tw, pm_hz, kev, indicators)
+
     # 6. History & day-over-day deltas
-    composite_delta, ind_deltas = update_history(date_str, composite_score, indicators)
+    composite_delta, ind_deltas = update_history(date_str, composite_score, indicators, silver_framework)
     for ind in indicators:
         ind["delta"] = ind_deltas.get(ind["id"])
 
@@ -1187,12 +1687,31 @@ def main() -> int:
         else ""
     )
 
+    unc = silver_framework["uncertainty"]
+    bay = silver_framework["bayesian"]
+    cpl = silver_framework["coupling"]
+    noise_flags = [f"#{i['num']}" for i in indicators if (i.get("signal_quality") or {}).get("tag_key") == "media_noise"]
+    quiet_flags = [f"#{i['num']}" for i in indicators if (i.get("signal_quality") or {}).get("tag_key") == "quiet_stress"]
+    sq_parts: list[str] = []
+    if noise_flags:
+        sq_parts.append(f"cảnh báo dương tính giả ở {', '.join(noise_flags)}")
+    if quiet_flags:
+        sq_parts.append(f"áp lực ngầm ít tin ở {', '.join(quiet_flags)}")
+    sq_note = ("; bộ lọc Signal/Noise: " + ", ".join(sq_parts)) if sq_parts else ""
+
     daily_brief = {
-        "headline": f"Chỉ số tổng hợp {composite_score}/100 ({composite_level}) — điểm nóng lớn nhất: {top_ind['name']} ({top_ind['score']}/100).",
+        "headline": (
+            f"Tổng hợp {composite_score}/100 (khoảng 80%: {unc['ci_low']}–{unc['ci_high']}, "
+            f"Posterior {bay['posterior_score']}) — điểm nóng lớn nhất: {top_ind['name']} ({top_ind['score']}/100)."
+        ),
         "bullets": [
-            f"Vàng neo cao ở {gc_str} ({fmt_pct(gc['chg_20d']) if gc else 'N/A'} 20D) trên nền PBOC {PBOC_GOLD_TONNES:,.1f}t; dầu Brent {bz_str}{hz_note}.",
-            f"Xác suất xung đột Đài Loan hết 2027 trên Polymarket ở {tw_str}; chỉ số VIX {vix_str} và tỷ giá USD/VND {vnd_str}.",
-            f"Hạ tầng mạng: CISA KEV bổ sung {kev_7d_str} lỗ hổng khai thác thực tế trong 7 ngày qua ({kev['total']:,} tổng cộng)." if kev else "Hạ tầng mạng đang dùng dữ liệu dự phòng KEV.",
+            f"Tín hiệu cứng & Cộng hưởng ({cpl['high_count']}/7 CAO · {cpl['level_label']}): vàng {gc_str} ({fmt_pct(gc['chg_20d']) if gc else 'N/A'} 20D) nền PBOC {PBOC_GOLD_TONNES:,.1f}t; Brent {bz_str}{hz_note}.",
+            f"Mỏ neo tiền thật & Vĩ mô: Polymarket Đài Loan '27 ở {tw_str} (Bayesian cấu trúc {bay['scenario_taiwan_27']['posterior_pct']:.1f}%); VIX {vix_str}, USD/VND {vnd_str}.",
+            (
+                f"Hạ tầng mạng: CISA KEV +{kev_7d_str} lỗ hổng/7D ({kev['total']:,} tổng){sq_note}."
+                if kev
+                else f"Hạ tầng mạng đang dùng dữ liệu dự phòng KEV{sq_note}."
+            ),
         ],
     }
 
@@ -1204,6 +1723,8 @@ def main() -> int:
         "composite_delta": composite_delta,
         "daily_brief": daily_brief,
         "macro_tape": macro_tape,
+        "silver_framework": silver_framework,
+        "calibration": calibration,
         "indicators": indicators,
         "sources_status": sources_status,
     }

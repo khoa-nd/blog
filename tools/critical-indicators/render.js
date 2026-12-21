@@ -23,12 +23,12 @@ const FORBIDDEN_PATTERNS = [
 
 const DEFAULT_WEIGHTS = [
   { num: 1, id: 'sanction-gold', name: 'Miễn dịch trừng phạt & Dòng vàng', weight: 0.15, anchor: 'Chiến Tranh Tiền Tệ · Thucydides 2.13' },
-  { num: 2, id: 'maritime-risk', name: 'Rủi ro hàng hải & Eo biển', weight: 0.15, anchor: 'Mahan (Sức Mạnh Trên Biển)' },
-  { num: 3, id: 'strategic-stockpile', name: 'Dự trữ chiến lược & Đất hiếm', weight: 0.14, anchor: 'The Rare Metals War · Yergin' },
-  { num: 4, id: 'dual-use-logistics', name: 'Hậu cần lưỡng dụng & Đài Loan', weight: 0.16, anchor: 'Kissinger · Tuchman (1914)' },
-  { num: 5, id: 'semi-supply-chain', name: 'Chuỗi cung ứng bán dẫn', weight: 0.14, anchor: 'Tôn Tử Ch. 13 (Hiện trường)' },
-  { num: 6, id: 'cyber-subsea', name: 'Hạ tầng mạng & Cáp biển', weight: 0.13, anchor: 'Countdown to Zero Day' },
-  { num: 7, id: 'language-elite-flow', name: 'Ngôn từ & Dòng vốn tinh hoa', weight: 0.13, anchor: 'Thucydides 3.82 · Frankl (#93)' }
+  { num: 2, id: 'maritime-risk', name: 'Rủi ro Hàng hải & Bảo hiểm', weight: 0.15, anchor: 'Mahan (Sức Mạnh Trên Biển)' },
+  { num: 3, id: 'strategic-stockpile', name: 'Kho dự trữ Chiến lược & Đất hiếm', weight: 0.14, anchor: 'The Rare Metals War · Yergin' },
+  { num: 4, id: 'dual-use-logistics', name: 'Hậu cần Lưỡng dụng & Răn đe Eo biển', weight: 0.16, anchor: 'Kissinger · Tuchman (1914)' },
+  { num: 5, id: 'semi-supply-chain', name: 'Chuỗi cung ứng Bán dẫn & Đệm Việt Nam', weight: 0.14, anchor: 'Tôn Tử Ch. 13 (Hiện trường)' },
+  { num: 6, id: 'cyber-subsea', name: 'Hạ tầng Ngầm & Không gian Mạng', weight: 0.13, anchor: 'Countdown to Zero Day' },
+  { num: 7, id: 'language-elite-flow', name: 'Ngôn ngữ, Bất ổn Toàn cầu & Dòng vốn', weight: 0.13, anchor: 'Thucydides 3.82 (Stasis) · Le Bon · Frankl (#93)' }
 ];
 
 function parseArgs(argv) {
@@ -167,7 +167,7 @@ function getArchiveDates(currentDate) {
   return Array.from(set).sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
 }
 
-function renderGaugeSvg(score, levelMeta) {
+function renderGaugeSvg(score, levelMeta, uncertainty) {
   const s = formatScore(score);
   // Semi-circle centered at (150, 148) with radius 112
   const cx = 150;
@@ -192,15 +192,28 @@ function renderGaugeSvg(score, levelMeta) {
   }).join('');
 
   // Zone guide arc segments (thin outer whisper ring)
-  function arcSegment(startPct, endPct, color) {
-    const a1 = Math.PI - (startPct / 100) * Math.PI;
-    const a2 = Math.PI - (endPct / 100) * Math.PI;
-    const ro = r + 15;
+  function arcSegment(startPct, endPct, color, radiusOverride, widthOverride, opacityOverride) {
+    const a1 = Math.PI - (clamp(startPct, 0, 100) / 100) * Math.PI;
+    const a2 = Math.PI - (clamp(endPct, 0, 100) / 100) * Math.PI;
+    const ro = radiusOverride !== undefined ? radiusOverride : r + 15;
+    const sw = widthOverride !== undefined ? widthOverride : 3;
+    const op = opacityOverride !== undefined ? opacityOverride : '0.45';
     const x1 = (cx + Math.cos(a1) * ro).toFixed(2);
     const y1 = (cy - Math.sin(a1) * ro).toFixed(2);
     const x2 = (cx + Math.cos(a2) * ro).toFixed(2);
     const y2 = (cy - Math.sin(a2) * ro).toFixed(2);
-    return `<path d="M ${x1} ${y1} A ${ro} ${ro} 0 0 1 ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="butt" opacity="0.45" />`;
+    return `<path d="M ${x1} ${y1} A ${ro} ${ro} 0 0 1 ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="butt" opacity="${op}" />`;
+  }
+
+  let ciArc = '';
+  let ariaCi = '';
+  if (uncertainty && Number.isFinite(Number(uncertainty.ci_low)) && Number.isFinite(Number(uncertainty.ci_high))) {
+    const ciLo = clamp(Number(uncertainty.ci_low), 0, 100);
+    const ciHi = clamp(Number(uncertainty.ci_high), 0, 100);
+    if (ciHi > ciLo) {
+      ciArc = arcSegment(ciLo, ciHi, levelMeta.colorVar, r, 26, '0.22');
+      ariaCi = `, khoảng tin cậy 80% từ ${Math.round(ciLo)} đến ${Math.round(ciHi)}`;
+    }
   }
 
   // Indicator needle dot on the arc
@@ -209,7 +222,7 @@ function renderGaugeSvg(score, levelMeta) {
   const ny = (cy - Math.sin(needleAngle) * r).toFixed(2);
 
   return `
-  <svg class="gauge-svg" viewBox="0 0 300 176" role="img" aria-label="Điểm rủi ro tổng hợp ${s} trên 100, mức ${escHtml(levelMeta.label)}">
+  <svg class="gauge-svg" viewBox="0 0 300 176" role="img" aria-label="Điểm rủi ro tổng hợp ${s} trên 100, mức ${escHtml(levelMeta.label)}${ariaCi}">
     <defs>
       <linearGradient id="ci-gauge-grad" x1="0%" y1="100%" x2="100%" y2="0%">
         <stop offset="0%" stop-color="var(--ok)" />
@@ -221,6 +234,7 @@ function renderGaugeSvg(score, levelMeta) {
     ${arcSegment(40.4, 64.2, 'var(--gold)')}
     ${arcSegment(65.4, 100, 'var(--signal)')}
     <path d="M 38 148 A 112 112 0 0 1 262 148" fill="none" stroke="var(--surface-2)" stroke-width="18" stroke-linecap="round" />
+    ${ciArc}
     <path
       class="gauge-arc"
       d="M 38 148 A 112 112 0 0 1 262 148"
@@ -342,6 +356,231 @@ function renderSparkline(sparkline, cardId, levelMeta) {
   </div>`;
 }
 
+function renderSilverFrameworkSection(data, indicators) {
+  const sf = data && data.silver_framework && typeof data.silver_framework === 'object' ? data.silver_framework : null;
+  if (!sf) return '';
+  const bay = sf.bayesian || {};
+  const unc = sf.uncertainty || {};
+  const cpl = sf.coupling || {};
+  const tw = bay.scenario_taiwan_27 || null;
+  const channels = Array.isArray(bay.channels) ? bay.channels : [];
+
+  const shiftVal = Number(bay.posterior_shift);
+  const shiftCls = Number.isFinite(shiftVal) && shiftVal > 0 ? 'delta-up' : (Number.isFinite(shiftVal) && shiftVal < 0 ? 'delta-down' : 'delta-flat');
+  const shiftTxt = Number.isFinite(shiftVal) ? (shiftVal > 0 ? `+${shiftVal}` : `${shiftVal}`) : '0';
+  const weightPct = Number.isFinite(Number(bay.evidence_weight)) ? `${Math.round(Number(bay.evidence_weight) * 100)}%` : '—';
+
+  const channelsHtml = channels.map((ch) => {
+    const dir = ch.direction === 'up' ? 'up' : (ch.direction === 'down' ? 'down' : 'flat');
+    const arrow = dir === 'up' ? '▲' : (dir === 'down' ? '▼' : '●');
+    return `
+      <div class="bay-channel dir-${dir}">
+        <div class="bc-head">
+          <span class="bc-name"><i class="bc-arrow" aria-hidden="true">${arrow}</i> ${escHtml(ch.name || '')}</span>
+          <span class="bc-rel">${escHtml(ch.reliability || '')}</span>
+        </div>
+        <div class="bc-reading">${escHtml(ch.reading || '')}</div>
+      </div>`;
+  }).join('');
+
+  const twHtml = tw ? `
+    <div class="tw-bay-bar">
+      <div class="tw-bay-top">
+        <span class="tw-bay-kicker">KIỂM TRA KỊCH BẢN ĐÀI LOAN '27 (LOG-ODDS BAYESIAN)</span>
+        <span class="tw-bay-lr mono">LR ${escHtml(tw.likelihood_ratio)}×</span>
+      </div>
+      <div class="tw-bay-vals mono">
+        <span>Polymarket (Tiền thật): <strong>${escHtml(tw.market_prior_pct)}%</strong></span>
+        <span class="tw-bay-sep" aria-hidden="true">→</span>
+        <span>Bayesian cấu trúc: <strong>${escHtml(tw.posterior_pct)}%</strong></span>
+        <span class="tw-bay-band">(khoảng ${escHtml(tw.band_low_pct)}%–${escHtml(tw.band_high_pct)}%)</span>
+      </div>
+      ${tw.note ? `<p class="tw-bay-note">${escHtml(tw.note)}</p>` : ''}
+    </div>` : '';
+
+  const cplKey = cpl.level_key === 'high' ? 'high' : (cpl.level_key === 'watch' ? 'watch' : 'calm');
+  const sortedDots = (Array.isArray(indicators) ? indicators : []).map((ind) => {
+    const sc = formatScore(ind.score);
+    const lvl = normalizeLevel(ind.level, sc);
+    return `<span class="breadth-dot bd-${lvl.key}" title="#${escHtml(ind.num)} ${escHtml(ind.name)}: ${sc}/100">${String(ind.num || '').padStart(2, '0')}</span>`;
+  }).join('');
+
+  const domains = cpl.domains && typeof cpl.domains === 'object' ? cpl.domains : {};
+  const domainLabels = [
+    { key: 'finance', label: 'Tài chính' },
+    { key: 'physical', label: 'Vật lý/Vận tải' },
+    { key: 'security', label: 'An ninh/Răn đe' },
+    { key: 'cyber', label: 'Hạ tầng mạng' }
+  ];
+  const domainChips = domainLabels.map((d) => {
+    const active = Boolean(domains[d.key]);
+    return `<span class="dom-chip ${active ? 'dom-active' : ''}">${active ? '● ' : '○ '}${escHtml(d.label)}</span>`;
+  }).join('');
+
+  return `
+  <section class="panel-section silver-section" id="silver-framework" aria-labelledby="silver-heading">
+    <div class="section-head">
+      <div>
+        <span class="section-kicker">PHƯƠNG PHÁP LUẬN NATE SILVER · SIGNAL &amp; NOISE</span>
+        <h2 id="silver-heading">Cập nhật Bayesian &amp; Cộng hưởng Rủi ro</h2>
+      </div>
+      <p class="section-note">Không dự báo điểm đơn lẻ — lượng hóa độ bất định, kiểm chứng chéo nguồn và rủi ro tương quan.</p>
+    </div>
+
+    <div class="silver-grid">
+      <div class="silver-card bay-card">
+        <div class="silver-card-head">
+          <span class="card-subhead">Cập nhật Bayesian (Prior → Bằng chứng → Posterior)</span>
+          <span class="mono silver-meta-chip">${escHtml(bay.hard_feeds_ok || 0)}/${escHtml(bay.hard_feeds_total || 0)} nguồn cứng OK</span>
+        </div>
+
+        <div class="bay-flow" aria-label="Luồng cập nhật Bayesian">
+          <div class="bay-step">
+            <span class="bs-label">PRIOR (NIỀM TIN ĐẦU)</span>
+            <span class="bs-val mono">${escHtml(bay.prior_score !== undefined ? bay.prior_score : '—')}</span>
+            <span class="bs-sub">${escHtml(bay.prior_source || '')}</span>
+          </div>
+          <div class="bay-op" aria-hidden="true">+</div>
+          <div class="bay-step">
+            <span class="bs-label">BẰNG CHỨNG MỚI</span>
+            <span class="bs-val mono">${escHtml(bay.evidence_score !== undefined ? bay.evidence_score : '—')}</span>
+            <span class="bs-sub">Trọng số bằng chứng ${escHtml(weightPct)}</span>
+          </div>
+          <div class="bay-op" aria-hidden="true">→</div>
+          <div class="bay-step bs-post">
+            <span class="bs-label">POSTERIOR (CẬP NHẬT)</span>
+            <span class="bs-val mono">${escHtml(bay.posterior_score !== undefined ? bay.posterior_score : '—')}</span>
+            <span class="delta-pill ${shiftCls}">${escHtml(shiftTxt)} điểm</span>
+          </div>
+        </div>
+
+        <div class="bay-channels">
+          ${channelsHtml}
+        </div>
+        ${twHtml}
+      </div>
+
+      <div class="silver-card cpl-card">
+        <div class="silver-card-head">
+          <span class="card-subhead">Cộng hưởng Hệ thống (Dry-Forest Check)</span>
+          <span class="level-badge badge-${cplKey}">${escHtml(cpl.level_label || 'CỤC BỘ')}</span>
+        </div>
+
+        <div class="cpl-breadth">
+          <div class="breadth-dots" aria-label="Phân bổ mức rủi ro 7 chỉ báo">${sortedDots}</div>
+          <div class="breadth-stats mono">
+            <span class="bst-high"><strong>${escHtml(cpl.high_count || 0)}</strong> CAO</span>
+            <span class="bst-watch"><strong>${escHtml(cpl.watch_count || 0)}</strong> THEO DÕI</span>
+            <span class="bst-calm"><strong>${escHtml(cpl.calm_count || 0)}</strong> ỔN ĐỊNH</span>
+          </div>
+        </div>
+
+        <div class="dom-row">
+          <span class="dom-count mono">${escHtml(cpl.domains_elevated || 0)}/4 nhánh độc lập đang CAO:</span>
+          <div class="dom-chips">${domainChips}</div>
+        </div>
+
+        <p class="cpl-summary">${escHtml(cpl.summary || '')}</p>
+
+        <div class="unc-box">
+          <div class="unc-head">
+            <span class="card-subhead">Độ phân tán Ensemble &amp; Khoảng bất định 80%</span>
+            <span class="mono unc-disp">${escHtml(unc.dispersion_label || '')}</span>
+          </div>
+          <div class="unc-metrics">
+            <div class="unc-metric">
+              <span class="mp-label">Độ lệch σ</span>
+              <span class="mp-val">${escHtml(unc.weighted_std !== undefined ? unc.weighted_std : '—')} đ</span>
+            </div>
+            <div class="unc-metric">
+              <span class="mp-label">Biên 80%</span>
+              <span class="mp-val">${escHtml(unc.ci_low)}–${escHtml(unc.ci_high)} (±${escHtml(unc.margin)})</span>
+            </div>
+            <div class="unc-metric">
+              <span class="mp-label">Dải Min–Max</span>
+              <span class="mp-val">${escHtml(unc.score_min)}–${escHtml(unc.score_max)}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>`;
+}
+
+function renderCalibrationSection(data) {
+  const cal = data && data.calibration && typeof data.calibration === 'object' ? data.calibration : null;
+  if (!cal || !Array.isArray(cal.hypotheses) || !cal.hypotheses.length) return '';
+  const summary = cal.brier_summary || {};
+  const openCount = Number(summary.open_count || 0);
+  const resolvedCount = Number(summary.resolved_count || 0);
+  const avgBrier = summary.avg_brier_score;
+  const refRand = summary.reference_random !== undefined ? summary.reference_random : 0.25;
+
+  const summaryPill = avgBrier !== null && avgBrier !== undefined && Number.isFinite(Number(avgBrier))
+    ? `<span class="health-pill ${Number(avgBrier) < Number(refRand) ? 'hp-ok' : 'hp-warn'}">Brier TB: ${Number(avgBrier).toFixed(3)} · ${resolvedCount} đã chốt (mốc ${refRand})</span>`
+    : `<span class="health-pill hp-neutral">Đang tích lũy mẫu · ${openCount} giả thuyết mở · Mốc đoán mò = ${refRand}</span>`;
+
+  const cardsHtml = cal.hypotheses.map((h) => {
+    const isResolved = h.status === 'resolved';
+    const outcome = h.outcome;
+    let statusBadge = '<span class="cal-status cal-open">ĐANG MỞ</span>';
+    if (isResolved) {
+      statusBadge = outcome === 1
+        ? `<span class="cal-status cal-yes">ĐÃ XẢY RA · Brier ${Number(h.brier_score).toFixed(3)}</span>`
+        : `<span class="cal-status cal-no">KHÔNG XẢY RA · Brier ${Number(h.brier_score).toFixed(3)}</span>`;
+    }
+    const prior = toFiniteNumber(h.initial_prior_pct, 0);
+    const post = toFiniteNumber(h.posterior_pct, prior);
+    const diff = Math.round((post - prior) * 10) / 10;
+    const diffTxt = diff > 0 ? `+${diff.toFixed(1)}%` : (diff < 0 ? `${diff.toFixed(1)}%` : '0.0%');
+    const diffCls = diff > 0 ? 'cal-d-up' : (diff < 0 ? 'cal-d-down' : 'cal-d-flat');
+
+    return `
+      <article class="cal-card ${isResolved ? 'is-resolved' : ''}">
+        <header class="cal-top">
+          <div class="cal-id-group">
+            <span class="ind-num">${escHtml(h.id || 'H')}</span>
+            <span class="cal-ref">${escHtml(h.indicator_ref || '')}</span>
+          </div>
+          ${statusBadge}
+        </header>
+        <h3 class="cal-q">${escHtml(h.question || '')}</h3>
+        <div class="cal-prob-row">
+          <div class="cal-probs mono">
+            <span class="cal-prior">Prior ${prior.toFixed(1)}%</span>
+            <span class="tw-bay-sep" aria-hidden="true">→</span>
+            <strong class="cal-post">Posterior ${post.toFixed(1)}%</strong>
+            <span class="cal-diff ${diffCls}">${diffTxt}</span>
+          </div>
+          <div class="cal-bar" role="progressbar" aria-valuenow="${Math.round(post)}" aria-valuemin="0" aria-valuemax="100" aria-label="Xác suất hiện tại ${post.toFixed(1)}%">
+            <span class="cal-bar-fill" style="width:${clamp(post, 0, 100)}%"></span>
+            <span class="cal-bar-prior" style="left:${clamp(prior, 0, 100)}%" title="Prior ban đầu: ${prior.toFixed(1)}%"></span>
+          </div>
+        </div>
+        <div class="cal-meta mono">
+          <span>Hiện tại: <strong>${escHtml(h.current_metric || '—')}</strong></span>
+          <span>Hạn: ${escHtml(h.deadline || '—')}</span>
+        </div>
+        <div class="cal-rule">Ngưỡng kiểm chứng: ${escHtml(h.resolution_rule || '')}</div>
+      </article>`;
+  }).join('');
+
+  return `
+  <section class="panel-section" id="calibration" aria-labelledby="calibration-heading">
+    <div class="section-head">
+      <div>
+        <span class="section-kicker">KIỂM CHỨNG DỰ BÁO · LESS &amp; LESS WRONG</span>
+        <h2 id="calibration-heading">Sổ Theo dõi Xác suất (Calibration &amp; Brier Log)</h2>
+      </div>
+      ${summaryPill}
+    </div>
+    <div class="cal-grid">
+      ${cardsHtml}
+    </div>
+    <p class="cal-foot">Điểm Brier đo sai số xác suất từ <strong>0.00</strong> (hoàn hảo) đến <strong>1.00</strong> (sai hoàn toàn); đoán mò 50/50 cho mốc <strong>0.25</strong>. Mục tiêu của dự báo kiểu “Cáo” (Tetlock) là sai ngày càng ít hơn qua từng kỳ chốt hạn.</p>
+  </section>`;
+}
+
 function renderIndicatorCard(ind, index) {
   const num = ind.num !== undefined && ind.num !== null ? Number(ind.num) : index + 1;
   const numLabel = String(num).padStart(2, '0');
@@ -432,6 +671,19 @@ function renderIndicatorCard(ind, index) {
     ${metricsHtml}
     ${renderSparkline(ind.sparkline, id, levelMeta)}
 
+    ${ind.signal_quality ? `
+    <div class="sq-strip sq-${escHtml(ind.signal_quality.tag_key || 'mixed')}" title="${escHtml(ind.signal_quality.tag_note || '')}">
+      <div class="sq-top">
+        <span class="sq-tag sq-tag-${escHtml(ind.signal_quality.tag_key || 'mixed')}">${escHtml(ind.signal_quality.tag_label || '')}</span>
+        <span class="sq-ratio mono">Cứng ${escHtml(ind.signal_quality.hard_pct)}% · Báo chí ${escHtml(ind.signal_quality.media_pct)}%</span>
+      </div>
+      <div class="sq-bar" aria-hidden="true">
+        <span class="sq-bar-hard" style="width:${clamp(Number(ind.signal_quality.hard_pct), 0, 100)}%"></span>
+        <span class="sq-bar-media" style="width:${clamp(Number(ind.signal_quality.media_pct), 0, 100)}%"></span>
+      </div>
+      ${ind.signal_quality.tag_note ? `<div class="sq-note">${escHtml(ind.signal_quality.tag_note)}</div>` : ''}
+    </div>` : ''}
+
     ${ind.signal_summary ? `
     <div class="signal-box">
       <span class="signal-kicker">TÍN HIỆU THỰC ĐỊA</span>
@@ -455,6 +707,9 @@ function normalizeHistory(historyRaw, currentData) {
       byDate.set(String(entry.date), {
         date: String(entry.date),
         composite_score: toFiniteNumber(entry.composite_score, 0),
+        ci_low: entry.ci_low !== undefined && entry.ci_low !== null ? toFiniteNumber(entry.ci_low, null) : null,
+        ci_high: entry.ci_high !== undefined && entry.ci_high !== null ? toFiniteNumber(entry.ci_high, null) : null,
+        posterior_score: entry.posterior_score !== undefined && entry.posterior_score !== null ? toFiniteNumber(entry.posterior_score, null) : null,
         scores: entry.scores && typeof entry.scores === 'object' ? entry.scores : {}
       });
     }
@@ -466,12 +721,23 @@ function normalizeHistory(historyRaw, currentData) {
         if (ind && ind.id) scoresObj[ind.id] = formatScore(ind.score);
       }
     }
-    if (!byDate.has(String(currentData.date))) {
-      byDate.set(String(currentData.date), {
-        date: String(currentData.date),
+    const sfUnc = (currentData.silver_framework && currentData.silver_framework.uncertainty) || {};
+    const sfBay = (currentData.silver_framework && currentData.silver_framework.bayesian) || {};
+    const dKey = String(currentData.date);
+    if (!byDate.has(dKey)) {
+      byDate.set(dKey, {
+        date: dKey,
         composite_score: formatScore(currentData.composite_score),
+        ci_low: sfUnc.ci_low !== undefined ? toFiniteNumber(sfUnc.ci_low, null) : null,
+        ci_high: sfUnc.ci_high !== undefined ? toFiniteNumber(sfUnc.ci_high, null) : null,
+        posterior_score: sfBay.posterior_score !== undefined ? toFiniteNumber(sfBay.posterior_score, null) : null,
         scores: scoresObj
       });
+    } else {
+      const existing = byDate.get(dKey);
+      if (existing.ci_low === null && sfUnc.ci_low !== undefined) existing.ci_low = toFiniteNumber(sfUnc.ci_low, null);
+      if (existing.ci_high === null && sfUnc.ci_high !== undefined) existing.ci_high = toFiniteNumber(sfUnc.ci_high, null);
+      if (existing.posterior_score === null && sfBay.posterior_score !== undefined) existing.posterior_score = toFiniteNumber(sfBay.posterior_score, null);
     }
   }
   return Array.from(byDate.values()).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -513,14 +779,32 @@ function renderHistorySection(historyList, indicators) {
     const x = padL + plotW / 2;
     const y = yFor(p.composite_score);
     const lvl = normalizeLevel(null, p.composite_score);
+    let ciBandSvg = '';
+    if (p.ci_low !== null && p.ci_high !== null) {
+      const yHi = yFor(p.ci_high);
+      const yLo = yFor(p.ci_low);
+      ciBandSvg = `
+        <line x1="${x.toFixed(1)}" y1="${yHi.toFixed(1)}" x2="${x.toFixed(1)}" y2="${yLo.toFixed(1)}" stroke="${lvl.colorVar}" stroke-width="14" stroke-linecap="round" opacity="0.2" />
+        <line x1="${(x - 10).toFixed(1)}" y1="${yHi.toFixed(1)}" x2="${(x + 10).toFixed(1)}" y2="${yHi.toFixed(1)}" stroke="${lvl.colorVar}" stroke-width="1.6" opacity="0.7" />
+        <line x1="${(x - 10).toFixed(1)}" y1="${yLo.toFixed(1)}" x2="${(x + 10).toFixed(1)}" y2="${yLo.toFixed(1)}" stroke="${lvl.colorVar}" stroke-width="1.6" opacity="0.7" />
+        <text x="${(x + 16).toFixed(1)}" y="${(yHi + 4).toFixed(1)}" class="hist-axis">${Math.round(p.ci_high)}</text>
+        <text x="${(x + 16).toFixed(1)}" y="${(yLo + 4).toFixed(1)}" class="hist-axis">${Math.round(p.ci_low)}</text>
+      `;
+    }
+    const postPin = p.posterior_score !== null
+      ? `<circle cx="${(x - 24).toFixed(1)}" cy="${yFor(p.posterior_score).toFixed(1)}" r="3.8" fill="var(--gold)" stroke="var(--surface)" stroke-width="1.5"><title>Posterior Bayesian: ${Math.round(p.posterior_score)}</title></circle>
+         <text x="${(x - 32).toFixed(1)}" y="${(yFor(p.posterior_score) + 4).toFixed(1)}" text-anchor="end" class="hist-axis">Post ${Math.round(p.posterior_score)}</text>`
+      : '';
     seriesSvg = `
       <line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="${lvl.colorVar}" stroke-width="1.6" stroke-dasharray="6 5" opacity="0.55" />
+      ${ciBandSvg}
+      ${postPin}
       <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="12" fill="${lvl.colorVar}" opacity="0.18" />
       <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5.5" fill="var(--surface)" stroke="${lvl.colorVar}" stroke-width="2.8" />
-      <text x="${x.toFixed(1)}" y="${(y - 16).toFixed(1)}" text-anchor="middle" class="hist-pin">${formatScore(p.composite_score)} điểm (Mốc cơ sở)</text>
+      <text x="${x.toFixed(1)}" y="${(Math.max(16, (p.ci_high !== null ? yFor(p.ci_high) : y) - 12)).toFixed(1)}" text-anchor="middle" class="hist-pin">${formatScore(p.composite_score)} điểm (Mốc cơ sở${p.ci_low !== null && p.ci_high !== null ? ` · 80%: ${Math.round(p.ci_low)}–${Math.round(p.ci_high)}` : ''})</text>
       <text x="${x.toFixed(1)}" y="${h - 10}" text-anchor="middle" class="hist-axis">${escHtml(p.date)}</text>
     `;
-    statusNote = 'Đường lịch sử đang ở ngày cơ sở đầu tiên. Mỗi snapshot mới sẽ tự động nối thêm một điểm dữ liệu để theo dõi xu hướng dài hạn.';
+    statusNote = 'Đường lịch sử đang ở ngày cơ sở đầu tiên kèm thanh khoảng bất định 80% và mốc Posterior Bayesian. Mỗi snapshot mới sẽ nối thêm một điểm dữ liệu.';
   } else if (points.length > 1) {
     const coords = points.map((p, i) => ({
       x: padL + (i / (points.length - 1)) * plotW,
@@ -529,6 +813,20 @@ function renderHistorySection(historyList, indicators) {
     }));
     const linePath = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ');
     const areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${yFor(0).toFixed(1)} L ${coords[0].x.toFixed(1)} ${yFor(0).toFixed(1)} Z`;
+
+    const bandCoords = coords.filter((c) => c.p.ci_low !== null && c.p.ci_high !== null);
+    let corridorSvg = '';
+    if (bandCoords.length >= 2) {
+      const upper = bandCoords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${yFor(c.p.ci_high).toFixed(1)}`).join(' ');
+      const lower = bandCoords.slice().reverse().map((c) => `L ${c.x.toFixed(1)} ${yFor(c.p.ci_low).toFixed(1)}`).join(' ');
+      corridorSvg = `<path d="${upper} ${lower} Z" fill="var(--teal)" opacity="0.16" />`;
+    }
+
+    const postCoords = coords.filter((c) => c.p.posterior_score !== null);
+    const postLineSvg = postCoords.length >= 2
+      ? `<path d="${postCoords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${yFor(c.p.posterior_score).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--gold)" stroke-width="1.8" stroke-dasharray="5 4" stroke-linejoin="round" stroke-linecap="round" />`
+      : '';
+
     const step = Math.max(1, Math.ceil(coords.length / 6));
     const xLabels = coords
       .filter((_, i) => i === 0 || i === coords.length - 1 || i % step === 0)
@@ -537,21 +835,23 @@ function renderHistorySection(historyList, indicators) {
     const dots = coords.map((c, i) => {
       const lvl = normalizeLevel(null, c.p.composite_score);
       const isLast = i === coords.length - 1;
-      return `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${isLast ? 5 : 3}" fill="var(--surface)" stroke="${lvl.colorVar}" stroke-width="${isLast ? 2.5 : 1.8}"><title>${escHtml(c.p.date)}: ${formatScore(c.p.composite_score)}/100</title></circle>`;
+      return `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${isLast ? 5 : 3}" fill="var(--surface)" stroke="${lvl.colorVar}" stroke-width="${isLast ? 2.5 : 1.8}"><title>${escHtml(c.p.date)}: ${formatScore(c.p.composite_score)}/100${c.p.posterior_score !== null ? ` (Posterior ${Math.round(c.p.posterior_score)})` : ''}</title></circle>`;
     }).join('');
     seriesSvg = `
       <defs>
         <linearGradient id="ci-hist-grad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="var(--teal)" stop-opacity="0.28" />
+          <stop offset="0%" stop-color="var(--teal)" stop-opacity="0.24" />
           <stop offset="100%" stop-color="var(--teal)" stop-opacity="0.02" />
         </linearGradient>
       </defs>
       <path d="${areaPath}" fill="url(#ci-hist-grad)" />
+      ${corridorSvg}
+      ${postLineSvg}
       <path d="${linePath}" fill="none" stroke="var(--teal)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" />
       ${dots}
       ${xLabels}
     `;
-    statusNote = `Hiển thị ${points.length} snapshot đã ghi nhận (${points[0].date} → ${points[points.length - 1].date}).`;
+    statusNote = `Hiển thị ${points.length} snapshot đã ghi nhận (${points[0].date} → ${points[points.length - 1].date}). Vùng mờ: khoảng bất định 80%; đường đứt nét vàng: Posterior Bayesian.`;
   } else {
     statusNote = 'Chưa có dữ liệu lịch sử.';
   }
@@ -698,6 +998,29 @@ function renderMethodology(data, indicators) {
               ${weightRows}
             </tbody>
           </table>
+        </div>
+
+        <div class="meth-principles">
+          <div class="card-subhead">Nguyên tắc Dự báo Cáo vs. Nhím (The Signal and the Noise — Nate Silver)</div>
+          <div class="mp-grid">
+            <div class="mp-item">
+              <strong>1. Forecast xác suất thay vì Prediction định mệnh</strong>
+              <p>Điểm tổng hợp luôn đi kèm dải bất định 80% tính từ độ phân tán chéo 7 chỉ báo (σ) và tình trạng nguồn dữ liệu, tránh ảo giác chính xác tuyệt đối.</p>
+            </div>
+            <div class="mp-item">
+              <strong>2. Tư duy Bayesian liên tục</strong>
+              <p>Mọi phiên mới bắt đầu từ <em>Prior</em> (Posterior phiên trước hoặc mốc trung tính 50), rồi cập nhật có trọng số bằng 4 kênh bằng chứng độc lập.</p>
+            </div>
+            <div class="mp-item">
+              <strong>3. Cộng hưởng &amp; Vòng phản hồi dương</strong>
+              <p>Không giả định các rủi ro độc lập như khủng hoảng 2008. Mục <em>Dry-Forest Check</em> cảnh báo khi nhiều nhánh độc lập cùng vượt ngưỡng CAO.</p>
+            </div>
+            <div class="mp-item">
+              <strong>4. Chống Khớp quá mức &amp; Dương tính giả</strong>
+              <p>Giữ mô hình chấm điểm đơn giản, tách tỷ lệ dữ liệu cứng vs. báo chí (bộ lọc Ioannidis) và chấm điểm thực tế qua Brier Score để sai ngày càng ít.</p>
+            </div>
+          </div>
+          <blockquote class="meth-quote">“All models are wrong, but some are useful.” — George E. P. Box · “Mục tiêu của dự báo là sai ngày càng ít hơn.” — Nate Silver</blockquote>
         </div>
 
         <div class="meth-feeds">
@@ -2100,6 +2423,412 @@ a:hover { text-decoration: underline; }
 
 .hp-ok { background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok); }
 .hp-warn { background: var(--gold-soft); color: var(--gold); border: 1px solid var(--gold); }
+.hp-neutral { background: var(--surface-2); color: var(--ink-2); border: 1px solid var(--rule-strong); }
+
+/* Silver Framework (Bayesian & Coupling) */
+.silver-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
+  gap: 16px;
+}
+
+.silver-card {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.silver-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.silver-card-head .card-subhead { margin-bottom: 0; }
+
+.silver-meta-chip {
+  font-size: 11px;
+  color: var(--muted);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--rule-strong);
+  background: var(--surface-2);
+}
+
+.bay-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.bay-step {
+  background: var(--surface-2);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.bay-step.bs-post {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.bs-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.8px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.bs-val {
+  font-size: 1.55rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.bs-sub {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  line-height: 1.3;
+}
+
+.bay-op {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.bay-channels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.bay-channel {
+  background: var(--surface-2);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--rule-strong);
+  border-radius: 9px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.bay-channel.dir-up { border-left-color: var(--signal); }
+.bay-channel.dir-down { border-left-color: var(--ok); }
+.bay-channel.dir-flat { border-left-color: var(--gold); }
+
+.bc-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.bc-name {
+  font-size: 12.2px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.bc-arrow { font-style: normal; font-size: 10px; margin-right: 3px; }
+.dir-up .bc-arrow { color: var(--signal); }
+.dir-down .bc-arrow { color: var(--ok); }
+.dir-flat .bc-arrow { color: var(--gold); }
+
+.bc-rel {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.bc-reading {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  line-height: 1.4;
+}
+
+.tw-bay-bar {
+  background: var(--surface-2);
+  border: 1px solid var(--rule-strong);
+  border-radius: 10px;
+  padding: 11px 13px;
+}
+
+.tw-bay-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.tw-bay-kicker {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--teal);
+}
+
+.tw-bay-lr {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+
+.tw-bay-vals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 8px;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.tw-bay-sep { color: var(--muted); }
+.tw-bay-band { color: var(--muted); font-size: 11.5px; }
+.tw-bay-note { margin: 5px 0 0; font-size: 12.2px; color: var(--muted); line-height: 1.45; }
+
+/* Dry-Forest Coupling */
+.cpl-breadth {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.breadth-dots { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.breadth-dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.bd-high { background: var(--signal-soft); color: var(--signal); border-color: var(--signal); }
+.bd-watch { background: var(--gold-soft); color: var(--gold); border-color: var(--gold); }
+.bd-calm { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+
+.breadth-stats { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; color: var(--muted); }
+.bst-high strong { color: var(--signal); }
+.bst-watch strong { color: var(--gold); }
+.bst-calm strong { color: var(--ok); }
+
+.dom-row { display: flex; flex-direction: column; gap: 6px; }
+.dom-count { font-size: 11.5px; color: var(--ink-2); font-weight: 600; }
+.dom-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.dom-chip {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--rule-strong);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.dom-chip.dom-active {
+  background: var(--signal-soft);
+  color: var(--signal);
+  border-color: var(--signal);
+  font-weight: 600;
+}
+
+.cpl-summary { margin: 0; font-size: 13.5px; color: var(--ink-2); line-height: 1.58; }
+
+.unc-box {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+
+.unc-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 8px; }
+.unc-head .card-subhead { margin-bottom: 0; }
+.unc-disp { font-size: 11px; color: var(--teal); font-weight: 600; }
+
+.unc-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.unc-metric {
+  background: var(--surface-2);
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Signal Quality Strip on Indicator Cards */
+.sq-strip {
+  background: var(--surface-2);
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sq-strip.sq-media_noise { border-color: rgba(224, 175, 75, 0.55); background: var(--gold-soft); }
+.sq-strip.sq-quiet_stress { border-color: rgba(88, 180, 194, 0.55); background: var(--teal-soft); }
+
+.sq-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.sq-tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.sq-tag-confirmed { background: var(--ok-soft); color: var(--ok); }
+.sq-tag-media_noise { background: rgba(224, 175, 75, 0.24); color: var(--gold); }
+.sq-tag-quiet_stress { background: rgba(88, 180, 194, 0.24); color: var(--teal); }
+.sq-tag-mixed { background: var(--surface); color: var(--ink-2); border: 1px solid var(--rule-strong); }
+
+.sq-ratio { font-size: 10.8px; color: var(--muted); }
+
+.sq-bar {
+  display: flex;
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--rule);
+}
+
+.sq-bar-hard { background: var(--teal); display: block; }
+.sq-bar-media { background: var(--gold); display: block; }
+
+.sq-note { font-size: 12px; color: var(--ink-2); line-height: 1.45; }
+
+/* Calibration & Brier Section */
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.cal-card {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 13px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cal-card.is-resolved { border-color: var(--teal); }
+
+.cal-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.cal-id-group { display: flex; align-items: center; gap: 8px; }
+.cal-ref { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); }
+
+.cal-status {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.2px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.cal-open { background: var(--teal-soft); color: var(--teal); border-color: var(--teal); }
+.cal-yes { background: var(--signal-soft); color: var(--signal); border-color: var(--signal); }
+.cal-no { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+
+.cal-q { margin: 0; font-family: 'Newsreader', Georgia, serif; font-size: 1.12rem; font-weight: 600; line-height: 1.3; color: var(--ink); }
+
+.cal-prob-row { display: flex; flex-direction: column; gap: 6px; }
+.cal-probs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 8px; font-size: 12.2px; color: var(--ink-2); }
+.cal-post { color: var(--ink); }
+.cal-diff { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px; }
+.cal-d-up { color: var(--signal); background: var(--signal-soft); }
+.cal-d-down { color: var(--ok); background: var(--ok-soft); }
+.cal-d-flat { color: var(--muted); background: var(--surface-2); }
+
+.cal-bar { position: relative; height: 7px; border-radius: 999px; background: var(--surface-2); overflow: visible; }
+.cal-bar-fill { display: block; height: 100%; border-radius: 999px; background: var(--teal); }
+.cal-bar-prior { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--gold); border-radius: 1px; }
+
+.cal-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; font-size: 11.2px; color: var(--muted); }
+.cal-meta strong { color: var(--ink-2); }
+.cal-rule { font-size: 12px; color: var(--muted); line-height: 1.4; padding-top: 8px; border-top: 1px solid var(--rule); }
+.cal-foot { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+
+/* Methodology Principles Grid */
+.meth-principles { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--rule); }
+.mp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mp-item { background: var(--surface-2); border: 1px solid var(--rule); border-radius: 10px; padding: 11px 13px; }
+.mp-item strong { display: block; font-size: 13px; color: var(--ink); margin-bottom: 4px; }
+.mp-item p { margin: 0; font-size: 12.8px; color: var(--ink-2); line-height: 1.5; }
+.meth-quote {
+  margin: 12px 0 0;
+  padding: 9px 13px;
+  border-left: 3px solid var(--gold);
+  background: var(--surface-2);
+  border-radius: 0 8px 8px 0;
+  font-family: 'Newsreader', Georgia, serif;
+  font-style: italic;
+  font-size: 13.8px;
+  color: var(--ink-2);
+}
+
+.ci-range-pill {
+  display: inline-flex;
+  align-items: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11.2px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--teal-soft);
+  color: var(--teal);
+  border: 1px solid var(--teal);
+  white-space: nowrap;
+}
 
 .meth-chev {
   color: var(--muted);
@@ -2244,12 +2973,25 @@ a:hover { text-decoration: underline; }
     grid-template-columns: 1fr;
     padding: 22px 20px;
   }
+  .silver-grid,
+  .cal-grid,
+  .mp-grid,
   .ind-grid {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 640px) {
+  .bay-flow {
+    grid-template-columns: 1fr;
+  }
+  .bay-op {
+    text-align: center;
+  }
+  .bay-channels,
+  .unc-metrics {
+    grid-template-columns: 1fr;
+  }
   .shell {
     padding: 18px 14px 64px;
   }
@@ -2440,9 +3182,10 @@ function renderDocument(data, historyRaw, archiveDates, opts) {
       </div>
 
       <div class="hero-gauge-col">
-        ${renderGaugeSvg(compositeScore, compositeLevel)}
+        ${renderGaugeSvg(compositeScore, compositeLevel, data.silver_framework && data.silver_framework.uncertainty)}
         <div class="gauge-meta">
           <span class="level-badge badge-${compositeLevel.key}">${escHtml(compositeLevel.label)}</span>
+          ${data.silver_framework && data.silver_framework.uncertainty ? `<span class="ci-range-pill">Khoảng 80%: ${escHtml(data.silver_framework.uncertainty.ci_low)}–${escHtml(data.silver_framework.uncertainty.ci_high)} (±${escHtml(data.silver_framework.uncertainty.margin)})</span>` : ''}
           <span class="delta-pill ${compositeDelta.cls}">${compositeDelta.isNull ? 'Mốc cơ sở' : `So với hôm qua: ${escHtml(compositeDelta.text)}`}</span>
         </div>
       </div>
@@ -2459,6 +3202,8 @@ function renderDocument(data, historyRaw, archiveDates, opts) {
         ${briefBullets.map((b) => `<li>${escHtml(b)}</li>`).join('')}
       </ul>` : ''}
     </section>` : ''}
+
+    ${renderSilverFrameworkSection(data, indicators)}
 
     <section class="panel-section" id="indicators" aria-labelledby="indicators-heading">
       <div class="section-head">
@@ -2492,6 +3237,7 @@ function renderDocument(data, historyRaw, archiveDates, opts) {
       </div>
     </section>
 
+    ${renderCalibrationSection(data)}
     ${renderHistorySection(historyList, indicators)}
     ${renderMethodology(data, indicators)}
 
