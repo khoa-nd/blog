@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 12 &middot; Sigils of Authenticity: HMAC, CBC-MAC Forgeries, Poly1305 &amp; SipHash</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 120%; }
+    .cryptex-root { background: radial-gradient(ellipse at 82% 8%, rgba(251,191,36,.08), transparent 44%), radial-gradient(ellipse at 14% 46%, rgba(52,211,153,.07), transparent 44%), radial-gradient(ellipse at 78% 84%, rgba(192,132,252,.08), transparent 42%), #06090f; color: #e2e8f0; min-height: 100vh; }
+    .cryptex-stage { background: #0b1220; color: #e2e8f0; border: 1.5px solid #1e293b; border-radius: 16px; box-shadow: 0 18px 42px rgba(0,0,0,.45); }
+    .cryptex-table { width: 100%; border-collapse: collapse; font-size: .84rem; color: #e2e8f0; background: #090e1a; }
+    .cryptex-table th, .cryptex-table td { border: 1.5px solid #283548; padding: 10px 12px; text-align: left; vertical-align: top; }
+    .cryptex-table th { text-align: center; font-weight: 700; background: #0f172a; color: #f8fafc; }
+    .cryptex-table th span { display: block; font-weight: 400; font-style: italic; color: #94a3b8; font-size: .74rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: #94a3b8; font-size: .82rem; text-decoration: none; transition: color .15s, border-color .15s; }
+    .toc-link:hover, .toc-link.active { color: #34d399; border-left-color: #34d399; font-weight: 600; }
+    .cryptex-btn { transition: transform .12s ease, border-color .15s ease, background-color .15s ease; }
+    .cryptex-btn:hover { transform: translateY(-1px); }
+    details summary { cursor: pointer; list-style: none; }
+    details summary::-webkit-details-marker { display: none; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #06090f;
+    --content: #090e1a;
+    --card: #0c1322;
+    --sidebar: #090e1a;
+    --border: #1e293b;
+    --card-border: #1e293b;
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --placeholder: #64748b;
+    --code-foreground: #34d399;
+    --primary: #10b981;
+    --primary-foreground: #022c22;
+    --secondary: #052e1c;
+    --secondary-foreground: #6ee7b7;
+    --accent: #2b1905;
+    --link: #34d399;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #f87171;
+    --chart-1: #34d399;
+    --chart-2: #fbbf24;
+    --chart-3: #c084fc;
+    --chart-4: #60a5fa;
+    --chart-5: #f87171;
+    --chart-6: #2dd4bf;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #06090f;
+    color: #e2e8f0;
+  }
+  .pub-nav-bar {
+    background: #090e1a;
+    border-bottom: 1px solid #1e293b;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #34d399;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    color: #fbbf24;
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: #052e1c;
+    border: 1px solid #10b981;
+    color: #6ee7b7 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="cryptex-root antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../cryptography-all-in-one.html">&larr; Codex Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-12-a2-macs-hmac-cbc-mac-poly1305-siphash.py" target="_blank" rel="noopener">Hacker Lab (.py)</a></div><div class="pub-nav-pills"><a href="day-11-a2-sha2-sponge-keccak-blake2-length-extension.html">&larr; Day 11</a> &middot; <span style="font-weight:700;color:#fbbf24;">DAY 12 / 56 &middot; SC Ch.7 · KL Ch.4, §6.3 · PC Ch.7 · CS255 L6–L7</span></div></div></nav>
+
+
+  <!-- TOP OBSIDIAN TELEMETRY HEADER -->
+  <header class="sticky top-0 z-20 bg-[#06090f]/95 backdrop-blur border-b border-slate-800 px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-mono font-bold text-slate-950 bg-emerald-400">&#9670;</span>
+        <span class="font-bold text-sm tracking-tight text-slate-100">Cryptography - All-in-one &middot; Day 12 / 56</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/70">Arc II &middot; Symmetric Forge</span>
+        <span class="px-2.5 py-1 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">~60m Study</span>
+        <span class="hidden md:inline text-slate-400">SC Ch.7 &middot; KL Ch.4, &sect;6.3 &middot; PC Ch.7 &middot; CS255 L6&ndash;L7</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING GRIMOIRE -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER READING COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- SECTION 0: MYTH & THREAT HOOK (10 MIN)                    -->
+      <!-- ========================================================= -->
+      <section id="myth-hook" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-mono text-amber-300/90">ARC II: SYMMETRIC FORGE &amp; FIRST APPLICATIONS &rsaquo; SC Ch.7 &middot; KL Ch.4, &sect;6.3 &middot; PC Ch.7 &middot; CS255 L6&ndash;L7</div>
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-white leading-tight">
+          Sigils of Authenticity: HMAC, CBC-MAC Forgeries, Poly1305 &amp; SipHash
+        </h1>
+        <p class="text-base text-slate-300 leading-relaxed">
+          Even a mathematically unbreakable <strong class="text-white">One-Time Pad</strong> or <strong class="text-white">AES-CTR</strong> wire transfer offers <strong class="text-rose-300">zero integrity</strong>: flipping the 11th least-significant ciphertext bit silently mutates a bank transfer by <code class="font-mono text-xs text-rose-300">&plusmn;$1,024</code> without touching a single key bit (KL &sect;4.1.2). Worse still, when engineers bolt on naive Message Authentication Codes&mdash;like raw variable-length <code class="font-mono text-xs text-rose-300">CBC-MAC</code> or an early-exit <code class="font-mono text-xs text-rose-300">strncmp</code> verifier&mdash;an active attacker forges arbitrary messages with one XOR trick or cracks a 16-byte tag byte-by-byte in 4,096 probes (just like the real-world Xbox 360 hack!).
+          <strong class="text-white">How do formal unforgeability, CMAC subkeys, dual-pass HMAC, Carter&ndash;Wegman Poly1305, and ARX SipHash seal messages in constant time?</strong>
+        </p>
+
+        <!-- 1-Hour Cognitive Pacing Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-amber-300 font-bold">10m</span> Secrecy Mirage</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-emerald-300 font-bold">25m</span> CBC, HMAC, Poly, Sip</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-purple-300 font-bold">10m</span> Cryptex Attack Lab</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-sky-300 font-bold">15m</span> Python Lab &amp; Seals</div>
+        </div>
+
+        <!-- Arcane Threat Admonition Box -->
+        <div class="rounded-xl border border-amber-500/40 bg-[#0c1322] p-4 flex gap-3.5 items-start shadow-lg">
+          <div class="w-1 self-stretch rounded-full bg-gradient-to-b from-amber-400 via-emerald-400 to-purple-400 shrink-0"></div>
+          <div class="space-y-1.5 text-sm">
+            <div class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold">Irreducible Security Seal &middot; Authenticate Meaning, Verify in Constant Time</div>
+            <p class="text-slate-300 leading-relaxed">
+              Encryption hides bits from passive eyes; <strong class="text-emerald-300">MACs</strong> detect tampering and spoofing by active adversaries (<code class="font-mono text-xs text-emerald-300">EUF-CMA</code>). Yet a provably unforgeable MAC still collapses if you (1) drop prefix-freeness in CBC-MAC, (2) reuse a nonce in Carter&ndash;Wegman/Poly1305, (3) concatenate ambiguous fields violating the <strong class="text-amber-300">Horton Principle</strong> (PC Design Rule 4), or (4) compare tags with a variable-time loop instead of <code class="font-mono text-xs text-sky-300">hmac.compare_digest</code>.
+            </p>
+          </div>
+        </div>
+
+        <!-- 3-Card Threat Verdict Strip -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-rose-300 font-bold">ENCRYPTION &ne; INTEGRITY</div>
+            <div class="text-slate-300 leading-relaxed">OTP/CTR flips any plaintext bit; CBC flips <code class="text-rose-200">m&#8321;</code> via IV; random bytes decrypt to valid garbage (KL &sect;4.1).</div>
+          </div>
+          <div class="rounded-xl border border-amber-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-amber-300 font-bold">PRF &rArr; MAC (NOT CONVERSE)</div>
+            <div class="text-slate-300 leading-relaxed">Any secure PRF is a secure MAC, but <code class="text-amber-200">PRF&#8321;(K,M)||0</code> is a secure MAC yet trivially distinguishable (SC p.130).</div>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-emerald-300 font-bold">FOUR BATTLE-TESTED SIGILS</div>
+            <div class="text-slate-300 leading-relaxed"><strong class="text-white">HMAC</strong> (hashes), <strong class="text-white">CMAC</strong> (block ciphers), <strong class="text-white">Poly1305</strong> (universal poly), <strong class="text-white">SipHash</strong> (short inputs).</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: FORMAL UNFORGEABILITY & HORTON PRINCIPLE       -->
+      <!-- ========================================================= -->
+      <section id="formal-unforgeability" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">01</span>
+          Formal Unforgeability (EUF-CMA), PRFs &amp; The Horton Principle
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          A Message Authentication Code <code class="font-mono text-xs text-emerald-300">&Pi; = (Gen, Mac, Vrfy)</code> lets two parties sharing a secret key <code class="font-mono text-xs text-emerald-300">k</code> seal a message <code class="font-mono text-xs text-sky-300">m</code> with tag <code class="font-mono text-xs text-amber-300">t &larr; Mac<sub>k</sub>(m)</code> and verify <code class="font-mono text-xs text-emerald-300">Vrfy<sub>k</sub>(m, t) &isin; {0, 1}</code> (KL Def. 4.1). Unlike CRC or error-correcting codes&mdash;which only catch accidental noise&mdash;a MAC must defeat an adaptive active adversary <code class="font-mono text-xs text-rose-300">&Ascr;</code> with oracle access to <code class="font-mono text-xs text-purple-300">Mac<sub>k</sub>(&middot;)</code>.
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs uppercase tracking-wider text-purple-300 font-bold">EUF-CMA &amp; Strong MACs (KL Defs. 4.2&ndash;4.3)</div>
+            <ul class="space-y-1.5 text-slate-300 text-xs leading-relaxed">
+              <li><strong class="text-white">Existential Unforgeability (<code class="text-emerald-300">Mac-forge</code>):</strong> After querying <code class="font-mono text-sky-300">Q</code> messages to <code class="font-mono text-purple-300">Mac<sub>k</sub>(&middot;)</code>, <code class="font-mono text-rose-300">&Ascr;</code> cannot output any <code class="font-mono text-amber-300">(m, t)</code> with <code class="font-mono text-emerald-300">Vrfy<sub>k</sub>(m, t)=1</code> and <code class="font-mono text-rose-300">m &notin; Q</code> except with <code class="font-mono">negl(n)</code> probability.</li>
+              <li><strong class="text-white">Strong Security (<code class="text-amber-300">Mac-sforge</code>):</strong> Even forging a <em>new tag</em> <code class="font-mono text-amber-300">t' &ne; t</code> on a previously queried message <code class="font-mono text-sky-300">m &isin; Q</code> is forbidden (<code class="font-mono">(m, t) &notin; Q</code>). Every deterministic MAC with canonical verification is automatically strongly secure and safe against verification queries (KL Prop. 4.4).</li>
+              <li><strong class="text-white">PRF Reduction (KL Thm. 4.6):</strong> For fixed-length messages, <code class="font-mono text-emerald-300">t := F<sub>k</sub>(m)</code> achieves <code class="font-mono">Pr[forge] &le; 2<sup>&minus;n</sup> + negl(n)</code>.</li>
+            </ul>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold">Engineering Seals: Replay &amp; Horton Principle (PC &sect;7.8)</div>
+            <ul class="space-y-1.5 text-slate-300 text-xs leading-relaxed">
+              <li><strong class="text-rose-300">Replay &amp; Reflection Attacks:</strong> MACs are stateless&mdash;Eve can replay yesterday&rsquo;s <code class="font-mono">(m, t)</code> or reflect Alice&rsquo;s own packet back to Alice if both directions share <code class="font-mono">k</code>. Fix: bind monotonic <strong class="text-white">sequence numbers</strong> and separate directional keys.</li>
+              <li><strong class="text-amber-300">Design Rule 4 (The Horton Principle):</strong> <em>&ldquo;Authenticate what is being meant, not what is being said.&rdquo;</em> Never compute <code class="font-mono text-rose-300">MAC(k, a || b || c)</code> on bare concatenation: <code class="font-mono">"admin"||"user" == "adm"||"inuser"</code>! Always bind protocol ID, version, and unambiguous length-prefixed framing <code class="font-mono text-emerald-300">len(a)||a||len(b)||b</code>.</li>
+              <li><strong class="text-sky-300">Information-Theoretic Limit (KL Thm. 4.26):</strong> Even a one-time <code class="font-mono">&epsilon;</code>-unforgeable MAC against unbounded attackers requires <code class="font-mono">|K| &ge; &epsilon;<sup>&minus;2</sup></code> (<code class="font-mono">2n</code>-bit keys for <code class="font-mono">2<sup>&minus;n</sup></code> forgery bound).</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: CBC-MAC FORGERIES & CMAC SUBKEYS               -->
+      <!-- ========================================================= -->
+      <section id="cbc-mac-cmac" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">02</span>
+          CBC-MAC Forgeries &amp; The CMAC Subkey Seal (RFC 4493)
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          Basic <strong class="text-white">CBC-MAC</strong> runs a block cipher <code class="font-mono text-xs text-sky-300">E<sub>K</sub></code> in CBC chain mode with a <strong class="text-amber-300">fixed all-zero IV</strong> (<code class="font-mono text-xs text-amber-300">t<sub>0</sub> = 0<sup>n</sup></code>) and outputs <em>only</em> the final block <code class="font-mono text-xs text-emerald-300">t<sub>&ell;</sub></code>. Katz &amp; Lindell prove (Thms. 4.11&ndash;4.12) that CBC-MAC is a PRF with smoothness error <code class="font-mono text-xs text-purple-300">&delta; = q&sup2;&ell;&sup2; / 2<sup>n</sup></code> <strong class="text-white">if and only if all queried messages form a prefix-free set</strong> (e.g. fixed length). The instant variable-length messages are allowed, a single XOR splices two valid tags into a lethal forgery:
+        </p>
+
+        <!-- Obsidian SVG: Variable-Length CBC-MAC Splice Forgery vs CMAC -->
+        <div class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <div class="flex items-center justify-between mb-3 text-xs font-mono">
+            <span class="text-rose-300 font-bold">EXPLOIT CHAIN &middot; 1-XOR VARIABLE-LENGTH CBC-MAC SPLICE vs CMAC K&#8321;/K&#8322; SEAL</span>
+            <span class="text-slate-400">KL &sect;4.4 &middot; SC pp. 133&ndash;135</span>
+          </div>
+          <svg viewBox="0 0 760 278" class="w-full min-w-[630px] h-auto" role="img" aria-label="CBC-MAC variable-length splice forgery showing how M1 concatenated with T1 XOR M2 collapses to tag T2, contrasted with CMAC final-block subkeys K1 and K2">
+            <defs>
+              <marker id="arr-az" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa"/>
+              </marker>
+              <marker id="arr-cr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
+              </marker>
+              <marker id="arr-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+              </marker>
+              <marker id="arr-gd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+              </marker>
+            </defs>
+
+            <!-- Top Band: Raw CBC-MAC Forgery -->
+            <rect x="12" y="10" width="736" height="132" rx="10" fill="#180910" stroke="#7f1d1d" stroke-width="1.5"/>
+            <text x="26" y="31" fill="#f87171" font-family="ui-monospace,monospace" font-size="12" font-weight="700">BROKEN: RAW VARIABLE-LENGTH CBC-MAC (IV = 0, NO FINAL SUBKEY)</text>
+
+            <!-- Known oracle pairs -->
+            <rect x="26" y="44" width="144" height="36" rx="8" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="98" y="66" text-anchor="middle" fill="#e2e8f0" font-family="ui-monospace,monospace" font-size="12">Oracle: T&#8321; = E_K(M&#8321;)</text>
+
+            <rect x="26" y="92" width="144" height="36" rx="8" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="98" y="114" text-anchor="middle" fill="#e2e8f0" font-family="ui-monospace,monospace" font-size="12">Oracle: T&#8322; = E_K(M&#8322;)</text>
+
+            <!-- Forged Block 1 -->
+            <line x1="170" y1="62" x2="206" y2="62" stroke="#f87171" stroke-width="1.75" marker-end="url(#arr-cr)"/>
+            <rect x="212" y="44" width="108" height="36" rx="8" fill="#0f172a" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="266" y="66" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="12">Block 1: M&#8321;</text>
+
+            <line x1="320" y1="62" x2="352" y2="62" stroke="#60a5fa" stroke-width="1.75" marker-end="url(#arr-az)"/>
+            <rect x="358" y="44" width="66" height="36" rx="8" fill="#2b1905" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="391" y="66" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace,monospace" font-size="13" font-weight="700">E_K</text>
+
+            <!-- Output T1 to XOR -->
+            <line x1="424" y1="62" x2="466" y2="62" stroke="#f87171" stroke-width="1.75" marker-end="url(#arr-cr)"/>
+            <text x="445" y="54" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace,monospace" font-size="12">T&#8321;</text>
+            <circle cx="484" cy="62" r="14" fill="#2f090c" stroke="#f87171" stroke-width="1.75"/>
+            <text x="484" y="67" text-anchor="middle" fill="#f87171" font-family="ui-monospace,monospace" font-size="15" font-weight="700">&oplus;</text>
+
+            <!-- Forged Block 2 feeding into XOR -->
+            <rect x="412" y="96" width="144" height="34" rx="8" fill="#2f090c" stroke="#f87171" stroke-width="1.75" stroke-dasharray="5 3"/>
+            <text x="484" y="117" text-anchor="middle" fill="#fecaca" font-family="ui-monospace,monospace" font-size="12" font-weight="700">Block 2: T&#8321; &oplus; M&#8322;</text>
+            <line x1="484" y1="96" x2="484" y2="79" stroke="#f87171" stroke-width="1.75" marker-end="url(#arr-cr)"/>
+
+            <!-- Cancellation to E_K -->
+            <line x1="498" y1="62" x2="554" y2="62" stroke="#f87171" stroke-width="1.75" marker-end="url(#arr-cr)"/>
+            <text x="527" y="53" text-anchor="middle" fill="#fca5a5" font-family="ui-monospace,monospace" font-size="12">= M&#8322;!</text>
+            <rect x="560" y="44" width="62" height="36" rx="8" fill="#2b1905" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="591" y="66" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace,monospace" font-size="13" font-weight="700">E_K</text>
+
+            <line x1="622" y1="62" x2="652" y2="62" stroke="#f87171" stroke-width="1.75" marker-end="url(#arr-cr)"/>
+            <rect x="658" y="42" width="78" height="40" rx="8" fill="#2f090c" stroke="#f87171" stroke-width="2"/>
+            <text x="697" y="60" text-anchor="middle" fill="#fca5a5" font-family="ui-monospace,monospace" font-size="12" font-weight="700">Tag = T&#8322;</text>
+            <text x="697" y="75" text-anchor="middle" fill="#f87171" font-family="ui-monospace,monospace" font-size="12">FORGED!</text>
+
+            <!-- Bottom Band: CMAC Seal -->
+            <rect x="12" y="156" width="736" height="112" rx="10" fill="#061b14" stroke="#065f46" stroke-width="1.5"/>
+            <text x="26" y="177" fill="#34d399" font-family="ui-monospace,monospace" font-size="12" font-weight="700">SEALED: CMAC (RFC 4493) &middot; FINAL BLOCK DOMAIN-SEPARATED BY GF(2&#185;&#178;&#8312;) SUBKEYS K&#8321;, K&#8322;</text>
+
+            <!-- Subkey derivation pill -->
+            <rect x="26" y="192" width="214" height="60" rx="8" fill="#052e1c" stroke="#34d399" stroke-width="1.5"/>
+            <text x="133" y="213" text-anchor="middle" fill="#34d399" font-family="ui-monospace,monospace" font-size="12" font-weight="700">L = E_K(0&#185;&#178;&#8312;)</text>
+            <text x="133" y="230" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="12">K&#8321; = dbl(L) [&oplus;0x87 if MSB=1]</text>
+            <text x="133" y="246" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="12">K&#8322; = dbl(K&#8321;)</text>
+
+            <line x1="240" y1="222" x2="278" y2="222" stroke="#34d399" stroke-width="1.75" marker-end="url(#arr-em)"/>
+
+            <!-- Branch box -->
+            <rect x="284" y="192" width="248" height="60" rx="8" fill="#0f172a" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="408" y="213" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace,monospace" font-size="12" font-weight="700">Final Block M_n Masking</text>
+            <text x="408" y="230" text-anchor="middle" fill="#e2e8f0" font-family="ui-monospace,monospace" font-size="12">Full 128b: C_{n-1} &oplus; M_n &oplus; K&#8321;</text>
+            <text x="408" y="246" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="12">Partial: C_{n-1} &oplus; (M_n||10*) &oplus; K&#8322;</text>
+
+            <line x1="532" y1="222" x2="564" y2="222" stroke="#fbbf24" stroke-width="1.75" marker-end="url(#arr-gd)"/>
+            <rect x="570" y="202" width="60" height="40" rx="8" fill="#2b1905" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="600" y="227" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace,monospace" font-size="13" font-weight="700">E_K</text>
+
+            <line x1="630" y1="222" x2="656" y2="222" stroke="#34d399" stroke-width="1.75" marker-end="url(#arr-em)"/>
+            <rect x="662" y="202" width="74" height="40" rx="8" fill="#052e1c" stroke="#34d399" stroke-width="2"/>
+            <text x="699" y="220" text-anchor="middle" fill="#34d399" font-family="ui-monospace,monospace" font-size="12" font-weight="700">CMAC T</text>
+            <text x="699" y="235" text-anchor="middle" fill="#a7f3d0" font-family="ui-monospace,monospace" font-size="12">SAFE</text>
+          </svg>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="rounded-xl border border-rose-800/50 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="font-mono text-rose-300 font-bold">3 FATAL CBC-MAC MUTATIONS</div>
+            <p class="text-slate-300 leading-relaxed">(1) Adding a <strong class="text-white">random IV</strong> lets Eve tweak <code class="font-mono">IV' = IV &oplus; &Delta;</code> and <code class="font-mono">m&#8321;' = m&#8321; &oplus; &Delta;</code> for the same tag. (2) Exposing intermediate <code class="font-mono">t_i</code> enables instant splice forgery. (3) <strong class="text-rose-300">Appending</strong> <code class="font-mono">|m|</code> at the end is still broken!</p>
+          </div>
+          <div class="rounded-xl border border-emerald-800/50 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="font-mono text-emerald-300 font-bold">3 PROVABLE FIXES (KL &sect;4.4)</div>
+            <p class="text-slate-300 leading-relaxed">(1) <strong class="text-white">Prepend</strong> <code class="font-mono">|m|</code> (makes inputs prefix-free, needs length upfront). (2) <strong class="text-white">ECBC-MAC</strong>: encrypt final tag with <code class="font-mono">E_{K2}(t)</code>. (3) <strong class="text-emerald-300">CMAC</strong>: single key <code class="font-mono">K</code>, streaming, XOR <code class="font-mono">K&#8321;</code> (full) or <code class="font-mono">K&#8322;</code> (padded <code class="font-mono">10*</code>).</p>
+          </div>
+          <div class="rounded-xl border border-amber-800/50 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="font-mono text-amber-300 font-bold">ENGINEERING VERDICT (PC &sect;7.4)</div>
+            <p class="text-slate-300 leading-relaxed">Ferguson &amp; Schneier warn against raw CBC-MAC because it is easy to misuse and bounded by 128-bit block collisions (<code class="font-mono">q&sup2;&ell;&sup2;/2<sup>128</sup></code>). Hardware-friendly CMAC (RFC 4493) powers IKEv2 / IPSec PRF derivation.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: HMAC DUAL-PASS ARCHITECTURE (ZOOMED CIRCUIT)   -->
+      <!-- ========================================================= -->
+      <section id="hmac-architecture" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">03</span>
+          HMAC: Dual-Keyed Merkle&ndash;Damg&aring;rd &amp; Weak-Collision Armor
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          From Day 11 we know <code class="font-mono text-xs text-rose-300">H(K || M)</code> dies to <strong class="text-rose-300">length extension</strong> (and variable key-length collision <code class="font-mono text-xs text-rose-300">123abc||def == 123a||bcdef</code>), while <code class="font-mono text-xs text-rose-300">H(M || K)</code> dies to any offline hash collision <code class="font-mono text-xs text-rose-300">H(M&#8321;) = H(M&#8322;) &rArr; H(M&#8321;||K) = H(M&#8322;||K)</code> (SC pp. 130&ndash;131). Bellare, Canetti &amp; Krawczyk&rsquo;s <strong class="text-amber-300">HMAC</strong> (RFC 2104, FIPS 198-1) seals both leaks in one compact dual-pass formula:
+        </p>
+
+        <div class="rounded-xl border border-slate-800 bg-[#090e1a] px-4 py-3 font-mono text-xs md:text-sm text-center text-emerald-300">
+          HMAC<sub>K</sub>(M) = H( (K&prime; &oplus; opad) &#x2225; H( (K&prime; &oplus; ipad) &#x2225; M ) )
+          <span class="block text-slate-400 text-xs mt-1">ipad = 0x36 &times; B &nbsp;&middot;&nbsp; opad = 0x5c &times; B &nbsp;&middot;&nbsp; K&prime; = (|K| &gt; B ? H(K) : K) zero-padded to block size B</span>
+        </div>
+
+        <!-- Obsidian Focal-Component Zoom Diagram: HMAC Pipeline -> Keyed Compression Sub-Circuit -->
+        <div class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <div class="flex items-center justify-between mb-3 text-xs font-mono">
+            <span class="text-amber-300 font-bold">ARCHITECTURE ZOOM &middot; HMAC DUAL-PASS FLOW &amp; INNER/OUTER KEY DERIVATION</span>
+            <span class="text-slate-400">KL Fig. 6.2 &middot; SC Fig. 7-1 &middot; PC &sect;7.5</span>
+          </div>
+          <svg viewBox="0 0 760 404" class="w-full min-w-[640px] h-auto" role="img" aria-label="Top-level HMAC-SHA256 authentication flow highlighting the Dual-Pass HMAC Core in gold with azure rays expanding into the zoomed-in inner and outer Merkle-Damgard compression circuit">
+            <defs>
+              <marker id="hm-az" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa"/>
+              </marker>
+              <marker id="hm-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+              </marker>
+              <marker id="hm-gd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+              </marker>
+              <marker id="hm-am" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc"/>
+              </marker>
+            </defs>
+
+            <!-- TOP-LEVEL PROTOCOL FLOW -->
+            <text x="20" y="24" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="12" font-weight="700">TOP-LEVEL AUTHENTICATED CHANNEL</text>
+
+            <rect x="20" y="38" width="150" height="54" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="95" y="61" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="12" font-weight="700">Framed Msg M</text>
+            <text x="95" y="79" text-anchor="middle" fill="#93c5fd" font-family="ui-monospace,monospace" font-size="12">seq || len || payload</text>
+
+            <line x1="170" y1="65" x2="216" y2="65" stroke="#60a5fa" stroke-width="1.75" marker-end="url(#hm-az)"/>
+
+            <!-- FOCAL ARCANE GOLD MODULE -->
+            <rect x="224" y="34" width="234" height="62" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="2" stroke-dasharray="6 4"/>
+            <text x="341" y="59" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace,monospace" font-size="13" font-weight="700">HMAC-H(K, M) Core</text>
+            <text x="341" y="79" text-anchor="middle" fill="#fde68a" font-family="ui-monospace,monospace" font-size="12">Inner Hash + Outer Sealed Key</text>
+
+            <line x1="458" y1="65" x2="504" y2="65" stroke="#34d399" stroke-width="1.75" marker-end="url(#hm-em)"/>
+
+            <rect x="512" y="38" width="228" height="54" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75"/>
+            <text x="626" y="61" text-anchor="middle" fill="#34d399" font-family="ui-monospace,monospace" font-size="12" font-weight="700">Constant-Time Vrfy</text>
+            <text x="626" y="79" text-anchor="middle" fill="#a7f3d0" font-family="ui-monospace,monospace" font-size="12">compare_digest(t, t&#x2032;) = 1</text>
+
+            <!-- DIVERGING AZURE RAYS -->
+            <polygon points="224,96 458,96 740,148 20,148" fill="#3b82f6" opacity="0.16"/>
+            <line x1="224" y1="96" x2="20" y2="148" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <line x1="458" y1="96" x2="740" y2="148" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5 4"/>
+
+            <!-- ZOOMED SUB-CIRCUIT PANEL -->
+            <rect x="20" y="148" width="720" height="244" rx="12" fill="#090e1a" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="36" y="170" fill="#60a5fa" font-family="ui-monospace,monospace" font-size="12" font-weight="700">INSIDE HMAC-SHA256: DERIVED KEYS (k_in, k_out) &amp; NESTED MERKLE&ndash;DAMG&Aring;RD COMPRESSION</text>
+
+            <!-- INNER PASS ROW -->
+            <text x="36" y="196" fill="#fbbf24" font-family="ui-monospace,monospace" font-size="12" font-weight="700">INNER PASS (Weak-CR Compression)</text>
+            <rect x="36" y="206" width="134" height="44" rx="8" fill="#2b1905" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="103" y="225" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace,monospace" font-size="12" font-weight="700">K&prime; &oplus; ipad</text>
+            <text x="103" y="242" text-anchor="middle" fill="#fde68a" font-family="ui-monospace,monospace" font-size="12">0x3636...36 (B)</text>
+
+            <line x1="170" y1="228" x2="200" y2="228" stroke="#fbbf24" stroke-width="1.75" marker-end="url(#hm-gd)"/>
+
+            <rect x="206" y="206" width="116" height="44" rx="8" fill="#240b3b" stroke="#c084fc" stroke-width="1.5"/>
+            <text x="264" y="225" text-anchor="middle" fill="#e9d5ff" font-family="ui-monospace,monospace" font-size="12" font-weight="700">h(IV, K&prime;&oplus;ipad)</text>
+            <text x="264" y="242" text-anchor="middle" fill="#c084fc" font-family="ui-monospace,monospace" font-size="12">&rarr; secret k_in</text>
+
+            <line x1="322" y1="228" x2="354" y2="228" stroke="#c084fc" stroke-width="1.75" marker-end="url(#hm-am)"/>
+
+            <rect x="360" y="206" width="194" height="44" rx="8" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="457" y="225" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="12" font-weight="700">Iterated h(state, M_i)</text>
+            <text x="457" y="242" text-anchor="middle" fill="#93c5fd" font-family="ui-monospace,monospace" font-size="12">M&#8321;, M&#8322;, &hellip;, M_&ell; + MD pad</text>
+
+            <line x1="554" y1="228" x2="588" y2="228" stroke="#60a5fa" stroke-width="1.75" marker-end="url(#hm-az)"/>
+
+            <rect x="594" y="206" width="128" height="44" rx="8" fill="#0f172a" stroke="#34d399" stroke-width="1.5"/>
+            <text x="658" y="225" text-anchor="middle" fill="#34d399" font-family="ui-monospace,monospace" font-size="12" font-weight="700">Inner Digest m&#770;</text>
+            <text x="658" y="242" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="12">256b (never leaked!)</text>
+
+            <!-- Routing inner digest m_hat down to outer pass -->
+            <path d="M 658 250 L 658 274 L 444 274 L 444 294" fill="none" stroke="#34d399" stroke-width="1.75" stroke-dasharray="5 3" marker-end="url(#hm-em)"/>
+            <text x="556" y="269" text-anchor="middle" fill="#34d399" font-family="ui-monospace,monospace" font-size="12">feeds into outer 2nd block m&#770;*</text>
+
+            <!-- OUTER PASS ROW -->
+            <text x="36" y="290" fill="#34d399" font-family="ui-monospace,monospace" font-size="12" font-weight="700">OUTER PASS (Fixed-Length MAC Seal &middot; Blocks Length Extension)</text>
+            <rect x="36" y="300" width="134" height="44" rx="8" fill="#2b1905" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="103" y="319" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace,monospace" font-size="12" font-weight="700">K&prime; &oplus; opad</text>
+            <text x="103" y="336" text-anchor="middle" fill="#fde68a" font-family="ui-monospace,monospace" font-size="12">0x5c5c...5c (B)</text>
+
+            <line x1="170" y1="322" x2="200" y2="322" stroke="#fbbf24" stroke-width="1.75" marker-end="url(#hm-gd)"/>
+
+            <rect x="206" y="300" width="122" height="44" rx="8" fill="#240b3b" stroke="#c084fc" stroke-width="1.5"/>
+            <text x="267" y="319" text-anchor="middle" fill="#e9d5ff" font-family="ui-monospace,monospace" font-size="12" font-weight="700">h(IV, K&prime;&oplus;opad)</text>
+            <text x="267" y="336" text-anchor="middle" fill="#c084fc" font-family="ui-monospace,monospace" font-size="12">&rarr; secret k_out</text>
+
+            <line x1="328" y1="322" x2="360" y2="322" stroke="#c084fc" stroke-width="1.75" marker-end="url(#hm-am)"/>
+
+            <rect x="366" y="300" width="174" height="44" rx="8" fill="#052e1c" stroke="#34d399" stroke-width="1.75"/>
+            <text x="453" y="319" text-anchor="middle" fill="#34d399" font-family="ui-monospace,monospace" font-size="12" font-weight="700">h(k_out, m&#770; || pad)</text>
+            <text x="453" y="336" text-anchor="middle" fill="#a7f3d0" font-family="ui-monospace,monospace" font-size="12">Fixed-length 1-block MAC</text>
+
+            <line x1="540" y1="322" x2="588" y2="322" stroke="#34d399" stroke-width="2" marker-end="url(#hm-em)"/>
+
+            <rect x="594" y="300" width="128" height="44" rx="8" fill="#052e1c" stroke="#34d399" stroke-width="2"/>
+            <text x="658" y="319" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="12" font-weight="700">HMAC Tag T</text>
+            <text x="658" y="336" text-anchor="middle" fill="#34d399" font-family="ui-monospace,monospace" font-size="12">256b PRF Output</text>
+
+            <!-- Proof Callout Footer -->
+            <text x="36" y="374" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="12">KL Thm. 6.8: G_s(K) = (k_in || k_out) PRG + h(k_out, &middot;) MAC + weak-CR inner hash &rArr; EUF-CMA &amp; PRF (even if unkeyed MD5 collides!)</text>
+          </svg>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div class="rounded-xl border border-purple-800/50 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-purple-300 font-bold">WHY HMAC-MD5 SURVIVED MD5&rsquo;S DEATH (KL &sect;6.3.2 &middot; SC p.143)</div>
+            <p class="text-slate-300 leading-relaxed">
+              In naive Hash-and-MAC (<code class="font-mono">Mac<sub>k</sub>(H(m))</code>, KL Thm. 6.6), any public collision <code class="font-mono">H(m&#8321;) = H(m&#8322;)</code> breaks the MAC immediately. HMAC instead seeds the inner hash with secret <code class="font-mono text-purple-200">k_in = h(IV || K&prime;&oplus;ipad)</code>, so an attacker must find collisions in a <em>secretly keyed</em> hash (weak collision resistance)&mdash;or break the compression function as a PRF (Bellare 2006). Still, retire MD5/SHA-1 and use <strong class="text-emerald-300">HMAC-SHA-256</strong>!
+            </p>
+          </div>
+          <div class="rounded-xl border border-rose-800/50 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-rose-300 font-bold">TWO SUBTLE HMAC FOOTGUNS (PC &sect;7.5.1 &middot; SC pp. 133, 143)</div>
+            <p class="text-slate-300 leading-relaxed">
+              <strong class="text-white">1. Equivalent Long Keys:</strong> If <code class="font-mono text-rose-200">|K| &gt; B</code> (64B for SHA-256), RFC 2104 replaces <code class="font-mono">K</code> with <code class="font-mono">H(K)</code>, making <code class="font-mono">K</code> and <code class="font-mono">H(K)</code> identical keys! Always pass 256-bit keys.<br/>
+              <strong class="text-white">2. Generic Online Birthday Bound:</strong> Requesting <code class="font-mono">2<sup>n/2</sup></code> tags causes an internal state collision <code class="font-mono">H(k_in||M&#8321;) = H(k_in||M&#8322;)</code>, forging <code class="font-mono">M&#8322;||M&#8323;</code> from <code class="font-mono">M&#8321;||M&#8323;</code>. Because <code class="font-mono">n=256</code> in SHA-256, <code class="font-mono">2<sup>128</sup></code> online queries is infeasible (PC approves raw SHA-256 inside HMAC without <code class="font-mono">SHA_d</code>).
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: CARTER-WEGMAN, POLY1305 & SIPHASH-2-4          -->
+      <!-- ========================================================= -->
+      <section id="poly1305-siphash" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">04</span>
+          Carter&ndash;Wegman Algebra, Poly1305 &amp; SipHash-2-4
+        </h2>
+
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          HMAC and CMAC run full cryptographic compression/encryption on every block of a multi-gigabyte stream. <strong class="text-emerald-300">Wegman &amp; Carter (1981)</strong> unlocked an order-of-magnitude speedup: compress the entire message with a lightweight, non-cryptographic <strong class="text-amber-300">&epsilon;-difference-universal hash</strong> <code class="font-mono text-xs text-amber-300">h<sub>r</sub>(M)</code> (KL Def. 4.14: <code class="font-mono text-xs">Pr[h<sub>r</sub>(m) &minus; h<sub>r</sub>(m&prime;) = &Delta;] &le; &epsilon;</code>), then blind the short digest with a <strong class="text-purple-300">single</strong> one-time PRF mask <code class="font-mono text-xs text-purple-300">s = PRF(K&#8322;, N)</code>!
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+          <!-- Poly1305 Card -->
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs uppercase tracking-wider text-emerald-300 font-bold">Poly1305 (RFC 8439 &middot; KL &sect;4.5.2 &middot; SC p.138)</div>
+            <div class="rounded-lg bg-[#090e1a] border border-slate-700/80 px-3 py-2 font-mono text-xs text-emerald-300">
+              acc = &Sigma;<sub>i=1..&ell;</sub> c<sub>i</sub> &middot; r<sup>&ell;&minus;i+1</sup> mod (2<sup>130</sup> &minus; 5)<br/>
+              tag = (acc + s) mod 2<sup>128</sup>
+            </div>
+            <ul class="space-y-1.5 text-slate-300 text-xs leading-relaxed">
+              <li><strong class="text-white">Horner&rsquo;s Rule Streaming:</strong> <code class="font-mono">acc = ((acc + c_i) * r) mod p</code> uses <code class="font-mono">O(1)</code> RAM. Each 16B chunk appends a <code class="font-mono text-amber-300">0x01</code> top byte (129th bit) so zero blocks never vanish; <code class="font-mono">r</code> is clamped (22 bits cleared) for fast carryless limb math.</li>
+              <li><strong class="text-white">Tighter Concrete Bound (KL &sect;4.5.2):</strong> At <code class="font-mono">n=128, q=2<sup>40</sup>, &ell;=2<sup>20</sup></code>, CBC-MAC degrades to <code class="font-mono text-rose-300">2<sup>&minus;8</sup></code> while GMAC/Poly1305 hold <code class="font-mono text-emerald-300">O((q&sup2;+&ell;)/2<sup>128</sup>) &approx; 2<sup>&minus;48</sup></code> with <code class="font-mono">q</code> block calls instead of <code class="font-mono">q&middot;&ell;</code>!</li>
+              <li><strong class="text-rose-300">Catastrophic Nonce Reuse:</strong> Reusing <code class="font-mono">N</code> reuses <code class="font-mono">(r, s)</code>. Subtracting two tags cancels <code class="font-mono">s</code>: <code class="font-mono text-rose-200">(t&#8321;&minus;t&#8322;) + k&middot;2<sup>128</sup> &equiv; (c&#8321;&minus;c&#8322;)r (mod p)</code>, recovering <code class="font-mono">r</code> and <code class="font-mono">s</code> instantly!</li>
+            </ul>
+          </div>
+
+          <!-- SipHash Card -->
+          <div class="rounded-xl border border-purple-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs uppercase tracking-wider text-purple-300 font-bold">SipHash-2-4 &amp; Sponge Leak Caveat (SC pp. 139&ndash;142)</div>
+            <div class="rounded-lg bg-[#090e1a] border border-slate-700/80 px-3 py-2 font-mono text-xs text-purple-200">
+              v3 ^= m<sub>i</sub>; &nbsp;SipRound<sup>&times;2</sup>(v0..v3); &nbsp;v0 ^= m<sub>i</sub><br/>
+              v2 ^= 0xff; &nbsp;SipRound<sup>&times;4</sup>(v0..v3); &nbsp;out = v0^v1^v2^v3
+            </div>
+            <ul class="space-y-1.5 text-slate-300 text-xs leading-relaxed">
+              <li><strong class="text-white">Hash-Flooding DoS Killer:</strong> Designed by Aumasson &amp; Bernstein (2012) for short strings (&lt;128B) in Python, Rust, and Linux kernel hash tables. Pure 64-bit ARX (<code class="font-mono">+, &oplus;, &lt;&lt;&lt;</code>), 128-bit key, 64-bit PRF tag, <strong class="text-emerald-300">no nonce required</strong>.</li>
+              <li><strong class="text-white">Dual Injection Armor:</strong> XORing <code class="font-mono">m_i</code> <em>both before and after</em> the 2 SipRounds makes differential attacks far harder than standard single-injection sponges.</li>
+              <li><strong class="text-rose-300">When Sponges Leak (SC p.142):</strong> Because SipHash and Keccak/SHA-3 use <em>invertible permutations</em>, a RAM core-dump mid-computation can be run <strong>backward</strong> to recover the secret key! Compression-function MACs (HMAC-SHA-256, keyed BLAKE2) destroy invertibility via Davies&ndash;Meyer feed-forward.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Cross-Source Comparison Matrix -->
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="cryptex-table">
+            <thead>
+              <tr>
+                <th>MAC / PRF<span>Standard &amp; Core</span></th>
+                <th>Security Reduction<span>KL / SC / PC</span></th>
+                <th>Nonce / State Rule<span>Failure Mode</span></th>
+                <th>Sweet Spot &amp; Deployments<span>Production Reality</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-mono text-amber-300 font-bold">HMAC-SHA-256<div class="text-slate-400 font-normal text-xs">RFC 2104 &middot; Iterated Hash</div></td>
+                <td>Compression PRF / weak-CR inner hash (KL Thm. 6.8)</td>
+                <td><span class="text-emerald-300 font-mono">Stateless</span>; avoid <code class="font-mono">|K| &gt; 64B</code> equivalent keys; <code class="font-mono">2<sup>128</sup></code> online limit</td>
+                <td>Universal default (TLS, JWT, AWS SigV4, HKDF, SSH); safe against post-key RAM dumps</td>
+              </tr>
+              <tr>
+                <td class="font-mono text-sky-300 font-bold">CMAC-AES<div class="text-slate-400 font-normal text-xs">RFC 4493 &middot; Block Cipher</div></td>
+                <td>PRP + prefix-free <code class="font-mono">K&#8321;/K&#8322;</code>; <code class="font-mono">O(q&sup2;&ell;/2<sup>128</sup>)</code></td>
+                <td><span class="text-emerald-300 font-mono">Stateless</span>; never drop <code class="font-mono">K&#8321;/K&#8322;</code> or add random IV!</td>
+                <td>Hardware AES-only environments, IKEv2 / IPSec PRF, embedded smartcards</td>
+              </tr>
+              <tr>
+                <td class="font-mono text-emerald-300 font-bold">Poly1305<div class="text-slate-400 font-normal text-xs">RFC 8439 &middot; <code class="font-mono">GF(2<sup>130</sup>&minus;5)</code></div></td>
+                <td><code class="font-mono">&ell;/p</code>-diff-universal + PRF mask; <code class="font-mono">O((q&sup2;+&ell;)/2<sup>128</sup>)</code></td>
+                <td><span class="text-rose-300 font-mono font-bold">STRICT UNIQUE NONCE</span>: one repeat leaks <code class="font-mono">(r, s)</code> forever!</td>
+                <td>Blazing fast bulk traffic inside <code class="font-mono">ChaCha20-Poly1305</code> (TLS 1.3, WireGuard, OpenSSH)</td>
+              </tr>
+              <tr>
+                <td class="font-mono text-purple-300 font-bold">SipHash-2-4<div class="text-slate-400 font-normal text-xs">ARX 256b State &rarr; 64b</div></td>
+                <td>Dedicated 64-bit ARX PRF (Aumasson &amp; Bernstein)</td>
+                <td><span class="text-emerald-300 font-mono">Stateless</span>; 64b tag too short for high-value long-lived forgery; invertible RAM state</td>
+                <td>Hash-table DoS protection (Python, Rust, Linux, Redis) &amp; ultra-fast short packet MACs</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 5: CRYPTEX PLAYGROUND (10 MIN)                    -->
+      <!-- ========================================================= -->
+      <section id="cryptex-playground" class="space-y-6 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">05</span>
+          Cryptex Attack Playground: Live CBC-MAC Forger &amp; Timing Oracle
+        </h2>
+
+        <!-- WIDGET 1: LIVE CBC-MAC SPLICE FORGER vs CMAC SHIELD -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="font-mono text-xs uppercase tracking-wider text-rose-300 font-bold">Simulator 1 &middot; Variable-Length CBC-MAC Splice Forger</div>
+              <p class="text-xs text-slate-400 mt-0.5">Query the oracle on two 16-byte blocks <code class="font-mono text-sky-300">M&#8321;</code> &amp; <code class="font-mono text-sky-300">M&#8322;</code>, craft <code class="font-mono text-rose-300">M* = M&#8321; || (T&#8321; &oplus; M&#8322;)</code>, then flip on CMAC or Length-Prepend to watch the defense hold.</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-xs font-mono">
+              <button id="mode-raw" class="cryptex-btn px-2.5 py-1.5 rounded-lg border border-rose-500 bg-rose-950/70 text-rose-200 font-bold">Raw CBC-MAC</button>
+              <button id="mode-cmac" class="cryptex-btn px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-300">CMAC (K&#8321;/K&#8322;)</button>
+              <button id="mode-len" class="cryptex-btn px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-300">Length-Prepend</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+            <label class="space-y-1">
+              <span class="text-slate-400">Block M&#8321; (16 ASCII bytes)</span>
+              <input id="inp-m1" type="text" maxlength="16" value="PAY:ALICE:$00100" class="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-sky-200 focus:outline-none focus:border-emerald-400" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-slate-400">Block M&#8322; (16 ASCII bytes)</span>
+              <input id="inp-m2" type="text" maxlength="16" value="PAY:MALLORY:$999" class="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-amber-200 focus:outline-none focus:border-emerald-400" />
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+            <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-3 space-y-1">
+              <div class="text-slate-400">Oracle Tag T&#8321; = MAC(M&#8321;)</div>
+              <div id="out-t1" class="text-sky-300 break-all font-bold">--</div>
+            </div>
+            <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-3 space-y-1">
+              <div class="text-slate-400">Oracle Tag T&#8322; = MAC(M&#8322;)</div>
+              <div id="out-t2" class="text-amber-300 break-all font-bold">--</div>
+            </div>
+            <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-3 space-y-1">
+              <div class="text-slate-400">Splice Block (T&#8321; &oplus; M&#8322;)</div>
+              <div id="out-splice" class="text-purple-300 break-all">--</div>
+            </div>
+          </div>
+
+          <div id="cbc-verdict" class="rounded-xl border border-rose-700/70 bg-rose-950/40 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+            <div class="space-y-1">
+              <div class="text-slate-300">MAC( M&#8321; || (T&#8321; &oplus; M&#8322;) ) = <span id="out-tforge" class="text-white font-bold">--</span></div>
+              <div id="out-explain" class="text-rose-200">Wait...</div>
+            </div>
+            <span id="out-badge" class="px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400 text-rose-200 font-bold">FORGERY ACCEPTED</span>
+          </div>
+        </div>
+
+        <!-- WIDGET 2: XBOX 360 BYTE-BY-BYTE TIMING ORACLE -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="font-mono text-xs uppercase tracking-wider text-purple-300 font-bold">Simulator 2 &middot; Xbox 360 Early-Exit Timing Side-Channel</div>
+              <p class="text-xs text-slate-400 mt-0.5">Probe a 4-byte tag byte-by-byte (<code class="font-mono text-amber-300">2.2 ms / matching byte</code>) using a naive verifier, then switch to <code class="font-mono text-emerald-300">constant-time</code> to flatten the timing spike.</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-xs font-mono">
+              <button id="tm-step" class="cryptex-btn px-3 py-1.5 rounded-lg border border-purple-500 bg-purple-950/70 text-purple-200 font-bold">Probe Next Byte</button>
+              <button id="tm-toggle" class="cryptex-btn px-3 py-1.5 rounded-lg border border-rose-500 bg-rose-950/60 text-rose-200">Verifier: Early-Exit</button>
+              <button id="tm-reset" class="cryptex-btn px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-300">Reset</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <div class="md:col-span-5 space-y-2 text-xs font-mono">
+              <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-3 space-y-1.5">
+                <div class="flex justify-between"><span class="text-slate-400">Secret Tag (hidden):</span><span id="tm-secret" class="text-slate-500">?? ?? ?? ??</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">Recovered Prefix:</span><span id="tm-recovered" class="text-emerald-300 font-bold">-- -- -- --</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">Total Oracle Probes:</span><span id="tm-probes" class="text-amber-300">0 / 1,024 max</span></div>
+              </div>
+              <div id="tm-log" class="rounded-lg bg-[#090e1a] border border-slate-800 p-2.5 text-slate-300 leading-relaxed min-h-[54px]">
+                Click <strong class="text-purple-300">Probe Next Byte</strong> to sweep candidates <code class="text-sky-300">0x00..0xFF</code> and measure rejection latency.
+              </div>
+            </div>
+            <div class="md:col-span-7 rounded-lg bg-[#090e1a] border border-slate-800 p-3">
+              <div class="flex justify-between text-xs font-mono text-slate-400 mb-1.5">
+                <span>Measured Latency Across Candidate Nibbles (ms)</span>
+                <span id="tm-peak" class="text-amber-300">Peak: --</span>
+              </div>
+              <svg id="tm-chart" viewBox="0 0 420 116" class="w-full h-auto" role="img" aria-label="Timing latency bar chart comparing candidate tag bytes"></svg>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 6: RED/BLUE PYTHON HACKER LAB (15 MIN)            -->
+      <!-- ========================================================= -->
+      <section id="hacker-lab" class="space-y-4 scroll-mt-20">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+            <span class="text-emerald-400 font-mono text-sm">06</span>
+            Red/Blue Python Hacker Lab (Stdlib-Only)
+          </h2>
+          <div class="flex flex-wrap gap-2 text-xs font-mono">
+            <button id="copy-lab" class="cryptex-btn px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0c1322] text-slate-200 hover:border-emerald-400">Copy Snippet</button>
+            <a href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-12-a2-macs-hmac-cbc-mac-poly1305-siphash.py" target="_blank" rel="noopener" class="cryptex-btn px-3 py-1.5 rounded-lg border border-emerald-600/80 bg-emerald-950/70 text-emerald-300 font-bold">Full Lab on GitHub &rarr;</a>
+          </div>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed">
+          The verified Python 3 stdlib script executes all five exploits and defenses from today&rsquo;s scroll: <strong class="text-rose-300">CBC-MAC splice forgery vs CMAC</strong>, <strong class="text-amber-300">RFC 2104 HMAC-SHA256 + equivalent oversized keys</strong>, <strong class="text-emerald-300">RFC 8439 Poly1305 (&sect;2.5.2 test vector) + nonce-reuse key recovery</strong>, <strong class="text-purple-300">SipHash-2-4 (official 15-byte vector <code class="font-mono text-xs">0xa129ca6149be45e5</code>)</strong>, and <strong class="text-sky-300">timing-leak vs Horton framing</strong>.
+        </p>
+
+        <pre id="lab-code" class="rounded-xl bg-[#090e1a] border border-slate-700/80 p-4 font-mono text-xs text-slate-200 overflow-x-auto leading-relaxed">import hashlib, hmac, secrets
+
+# 1. RFC 8439 Poly1305 core over prime p = 2^130 - 5 (verified against RFC §2.5.2)
+POLY_P = (1 &lt;&lt; 130) - 5
+CLAMP  = 0x0ffffffc0ffffffc0ffffffc0fffffff
+
+def poly1305(key_32b: bytes, msg: bytes) -&gt; bytes:
+    r = int.from_bytes(key_32b[:16], "little") &amp; CLAMP
+    s = int.from_bytes(key_32b[16:], "little")
+    acc = 0
+    for i in range(0, len(msg), 16):
+        n = int.from_bytes(msg[i:i+16] + b"\x01", "little")  # 129th bit = 1
+        acc = ((acc + n) * r) % POLY_P                       # Horner's rule
+    return ((acc + s) &amp; ((1 &lt;&lt; 128) - 1)).to_bytes(16, "little")
+
+# 2. Red Team: Poly1305 nonce reuse recovers secret (r, s) from 2 tags!
+otk = secrets.token_bytes(32)
+m1, m2 = b"PAY:ALICE:$00100", b"TXN:BOB:99999999"
+t1, t2 = (int.from_bytes(poly1305(otk, m), "little") for m in (m1, m2))
+c1, c2 = (int.from_bytes(m + b"\x01", "little") for m in (m1, m2))
+inv = pow((c1 - c2) % POLY_P, -1, POLY_P)
+for k in range(-4, 5):
+    cand_r = ((t1 - t2 + k * (1 &lt;&lt; 128)) * inv) % POLY_P
+    if (cand_r &amp; ~CLAMP) == 0:
+        cand_s = (t1 - ((c1 * cand_r) % POLY_P)) &amp; ((1 &lt;&lt; 128) - 1)
+        if (((c2 * cand_r) % POLY_P + cand_s) &amp; ((1 &lt;&lt; 128) - 1)) == t2:
+            print("RECOVERED r =", hex(cand_r))  # Can now forge ANY message!
+
+# 3. Blue Team: Always verify MAC tags in constant time
+assert hmac.compare_digest(poly1305(otk, m1), poly1305(otk, m1))</pre>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 7: KEEPER'S 3-SEAL CHECK & BEYOND THE SEAL        -->
+      <!-- ========================================================= -->
+      <section id="beyond-seal" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-emerald-400 font-mono text-sm">07</span>
+          Keeper&rsquo;s 3-Seal Check &amp; Beyond the Seal
+        </h2>
+
+        <div class="space-y-2.5 text-sm">
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-4">
+            <summary class="font-mono text-xs md:text-sm text-amber-300 font-bold flex items-center justify-between">
+              <span>Seal I &middot; Why does prepending |m| fix variable-length CBC-MAC, while appending |m| still breaks?</span>
+              <span class="text-slate-500 text-xs">[reveal]</span>
+            </summary>
+            <p class="text-xs text-slate-300 mt-2.5 leading-relaxed">
+              Prepending <code class="font-mono text-emerald-300">|m|</code> makes the encoded message domain strictly <strong class="text-white">prefix-free</strong> (no encoded message can be a prefix of another because their first blocks disagree whenever lengths differ), satisfying KL Thm. 4.11. Appending <code class="font-mono text-rose-300">|m|</code> leaves prefixes unprotected: an attacker finds two same-length messages colliding on the inner chain or splices prefixes before the trailing length block to forge a longer valid tag.
+            </p>
+          </details>
+
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-4">
+            <summary class="font-mono text-xs md:text-sm text-emerald-300 font-bold flex items-center justify-between">
+              <span>Seal II &middot; Why did HMAC-MD5 remain unbroken even after practical MD5 collisions were published?</span>
+              <span class="text-slate-500 text-xs">[reveal]</span>
+            </summary>
+            <p class="text-xs text-slate-300 mt-2.5 leading-relaxed">
+              Standard MD5 collision attacks exploit full knowledge of the public initial value <code class="font-mono">IV</code>. HMAC initializes the inner pass with a <strong class="text-white">secret chaining value</strong> <code class="font-mono text-purple-300">k_in = h(IV || K&prime;&oplus;ipad)</code> unknown to the attacker, reducing HMAC security to <em>weak collision resistance</em> (or PRF security of the compression function, Bellare 2006) rather than public collision resistance.
+            </p>
+          </details>
+
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-4">
+            <summary class="font-mono text-xs md:text-sm text-purple-300 font-bold flex items-center justify-between">
+              <span>Seal III &middot; Compare the threat of a leaked RAM state in SipHash vs a reused nonce in Poly1305.</span>
+              <span class="text-slate-500 text-xs">[reveal]</span>
+            </summary>
+            <p class="text-xs text-slate-300 mt-2.5 leading-relaxed">
+              In <strong class="text-purple-300">SipHash</strong> (and keyed SHA-3), the core round is an <em>invertible permutation</em>, so an attacker who grabs a live RAM snapshot of <code class="font-mono">(v0..v3)</code> can invert every SipRound backward to recover <code class="font-mono">(K0, K1)</code> (SC p.142). In <strong class="text-emerald-300">Poly1305</strong>, the catastrophic failure needs <em>no</em> memory leak at all: merely reusing a nonce <code class="font-mono">N</code> over the network cancels the one-time pad <code class="font-mono">s</code> via <code class="font-mono">t&#8321; &minus; t&#8322;</code>, letting a passive wiretapper solve for <code class="font-mono">r</code> and forge arbitrary tags.
+            </p>
+          </details>
+        </div>
+
+        <!-- Bottom 3-Card Beyond the Seal Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-sky-300 font-bold uppercase">Reminds &middot; Day 11</div>
+            <div class="text-white font-semibold">SHA-2, Sponge &amp; Length Extension</div>
+            <p class="text-slate-400 leading-relaxed">Why exposed Merkle&ndash;Damg&aring;rd states break <code class="font-mono">H(K||M)</code> and why HMAC&rsquo;s outer keyed pass seals the leak.</p>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-emerald-300 font-bold uppercase">Bridges To &middot; Day 13</div>
+            <div class="text-white font-semibold">Authenticated Encryption (AEAD)</div>
+            <p class="text-slate-400 leading-relaxed">Combining ciphers + MACs safely: Encrypt-then-MAC, AES-GCM (CTR+GMAC), and ChaCha20-Poly1305.</p>
+          </div>
+          <div class="rounded-xl border border-amber-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-amber-300 font-bold uppercase">Production Rule</div>
+            <div class="text-white font-semibold">Never Roll Custom MACs</div>
+            <p class="text-slate-400 leading-relaxed">Use <code class="font-mono text-emerald-300">HMAC-SHA-256</code> for stateless auth, <code class="font-mono text-emerald-300">AEAD</code> for encrypted channels, and <code class="font-mono text-sky-300">compare_digest</code> always.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- STICKY RIGHT "ON THIS SCROLL" TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-4">
+      <div class="rounded-2xl border border-slate-800 bg-[#0c1322]/90 p-4 space-y-2">
+        <div class="font-mono text-xs uppercase tracking-wider text-emerald-300 font-bold pb-1.5 border-b border-slate-800">On This Scroll</div>
+        <nav id="toc-nav" class="space-y-0.5 font-mono">
+          <a href="#myth-hook" class="toc-link active">00 &middot; Secrecy Mirage</a>
+          <a href="#formal-unforgeability" class="toc-link">01 &middot; EUF-CMA &amp; Horton</a>
+          <a href="#cbc-mac-cmac" class="toc-link">02 &middot; CBC-MAC vs CMAC</a>
+          <a href="#hmac-architecture" class="toc-link">03 &middot; HMAC Dual-Pass</a>
+          <a href="#poly1305-siphash" class="toc-link">04 &middot; Poly1305 &amp; SipHash</a>
+          <a href="#cryptex-playground" class="toc-link">05 &middot; Cryptex Simulators</a>
+          <a href="#hacker-lab" class="toc-link">06 &middot; Python Hacker Lab</a>
+          <a href="#beyond-seal" class="toc-link">07 &middot; Keeper&rsquo;s 3-Seal Check</a>
+        </nav>
+      </div>
+      <div class="rounded-2xl border border-slate-800 bg-[#0c1322]/90 p-4 text-xs font-mono space-y-2">
+        <div class="text-amber-300 font-bold uppercase">Key Equations</div>
+        <div class="text-slate-300 leading-relaxed">
+          <code class="text-emerald-300">HMAC</code> = H((K&oplus;opad)||H((K&oplus;ipad)||M))<br/>
+          <code class="text-rose-300">Splice</code> = M&#8321; || (T&#8321;&oplus;M&#8322;) &rarr; T&#8322;<br/>
+          <code class="text-sky-300">Poly</code> = (P<sub>r</sub>(M) + s) mod 2<sup>128</sup><br/>
+          <code class="text-purple-300">CBC</code> &le; q&sup2;&ell;&sup2;/2<sup>n</sup> &nbsp;|&nbsp; <code class="text-purple-300">IT</code>: |K| &ge; &epsilon;<sup>&minus;2</sup>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SCROLL-SPY FOR STICKY "ON THIS SCROLL" TOC
+    // =========================================================================
+    (function () {
+      const links = Array.from(document.querySelectorAll('#toc-nav .toc-link'));
+      const secs = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+      const obs = new IntersectionObserver(entries => {
+        entries.forEach(e => {
+          if (e.isIntersecting) {
+            links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + e.target.id));
+          }
+        });
+      }, { rootMargin: '-20% 0px -65% 0px' });
+      secs.forEach(s => obs.observe(s));
+    })();
+
+    // =========================================================================
+    // 2. SIMULATOR 1: LIVE CBC-MAC SPLICE FORGER vs CMAC / LENGTH-PREPEND
+    // =========================================================================
+    (function () {
+      // Deterministic toy 64-bit PRP (4-round Feistel) for crisp 8-byte hex tags
+      function mix32(x, k) {
+        let h = (x ^ k) >>> 0;
+        h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
+        h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
+        return (h ^ (h >>> 16)) >>> 0;
+      }
+      const KEY = [0x4f1bbcdc, 0x9e3779b9, 0x6a09e667, 0xbb67ae85];
+      function toyE(blockBytes) {
+        // Compress 16B input via 8B lanes into deterministic 8B PRP output (shown as 16 hex chars)
+        let L = 0, R = 0;
+        for (let i = 0; i < 4; i++) {
+          L = ((L << 8) | (blockBytes[i] ^ blockBytes[i + 8])) >>> 0;
+          R = ((R << 8) | (blockBytes[i + 4] ^ blockBytes[i + 12])) >>> 0;
+        }
+        for (let r = 0; r < 4; r++) {
+          const nextR = (L ^ mix32(R, KEY[r])) >>> 0;
+          L = R;
+          R = nextR;
+        }
+        const out = new Uint8Array(16);
+        for (let i = 0; i < 4; i++) {
+          out[i] = (L >>> (24 - i * 8)) & 0xff;
+          out[i + 4] = (R >>> (24 - i * 8)) & 0xff;
+          out[i + 8] = (out[i] ^ 0xa5);
+          out[i + 12] = (out[i + 4] ^ 0x5a);
+        }
+        return out;
+      }
+      function xorB(a, b) {
+        const r = new Uint8Array(16);
+        for (let i = 0; i < 16; i++) r[i] = a[i] ^ b[i];
+        return r;
+      }
+      function toBlock(str) {
+        const b = new Uint8Array(16);
+        for (let i = 0; i < 16; i++) b[i] = i < str.length ? str.charCodeAt(i) & 0xff : 0x20;
+        return b;
+      }
+      function toHex(bytes) {
+        return Array.from(bytes.slice(0, 8)).map(v => v.toString(16).padStart(2, '0')).join('');
+      }
+      function gfDbl(blk) {
+        const res = new Uint8Array(16);
+        let carry = 0;
+        for (let i = 15; i >= 0; i--) {
+          res[i] = ((blk[i] << 1) | carry) & 0xff;
+          carry = (blk[i] >>> 7) & 1;
+        }
+        if (carry) res[15] ^= 0x87;
+        return res;
+      }
+      const K1 = gfDbl(toyE(new Uint8Array(16)));
+
+      function computeMac(blocks, mode) {
+        let chainBlocks = blocks.slice();
+        if (mode === 'len') {
+          const lenBlk = new Uint8Array(16);
+          lenBlk[15] = blocks.length & 0xff;
+          chainBlocks = [lenBlk, ...blocks];
+        }
+        let state = new Uint8Array(16);
+        for (let i = 0; i < chainBlocks.length; i++) {
+          let blk = chainBlocks[i];
+          if (mode === 'cmac' && i === chainBlocks.length - 1) blk = xorB(blk, K1);
+          state = toyE(xorB(state, blk));
+        }
+        return state;
+      }
+
+      let currentMode = 'raw';
+      const btns = {
+        raw: document.getElementById('mode-raw'),
+        cmac: document.getElementById('mode-cmac'),
+        len: document.getElementById('mode-len')
+      };
+      const inpM1 = document.getElementById('inp-m1');
+      const inpM2 = document.getElementById('inp-m2');
+
+      function render() {
+        const m1 = toBlock(inpM1.value);
+        const m2 = toBlock(inpM2.value);
+        const t1 = computeMac([m1], currentMode);
+        const t2 = computeMac([m2], currentMode);
+        const spliceBlk = xorB(t1, m2);
+        const tForge = computeMac([m1, spliceBlk], currentMode);
+
+        document.getElementById('out-t1').textContent = toHex(t1);
+        document.getElementById('out-t2').textContent = toHex(t2);
+        document.getElementById('out-splice').textContent = toHex(spliceBlk);
+        document.getElementById('out-tforge').textContent = toHex(tForge);
+
+        const forged = toHex(tForge) === toHex(t2);
+        const verdict = document.getElementById('cbc-verdict');
+        const badge = document.getElementById('out-badge');
+        const explain = document.getElementById('out-explain');
+
+        if (forged) {
+          verdict.className = 'rounded-xl border border-rose-700/70 bg-rose-950/40 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono';
+          badge.className = 'px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400 text-rose-200 font-bold';
+          badge.textContent = 'EXACT MATCH · FORGED!';
+          explain.className = 'text-rose-200';
+          explain.textContent = 'T₁ cancels inside block 2: E_K(T₁ ⊕ (T₁ ⊕ M₂)) = E_K(M₂) = T₂. 2-block forgery succeeds without knowing K!';
+        } else {
+          verdict.className = 'rounded-xl border border-emerald-700/70 bg-emerald-950/40 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono';
+          badge.className = 'px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400 text-emerald-200 font-bold';
+          badge.textContent = 'MISMATCH · SEAL HELD';
+          explain.className = 'text-emerald-200';
+          explain.textContent = currentMode === 'cmac'
+            ? 'CMAC XORed subkey K₁ into T₁=E_K(M₁⊕K₁), whereas block 1 of the 2-block chain uses raw E_K(M₁) — cancellation destroyed!'
+            : 'Prepending |m| changes block 0 (0x01 vs 0x02), making the 1-block and 2-block inputs prefix-free!';
+        }
+
+        Object.entries(btns).forEach(([k, el]) => {
+          const active = k === currentMode;
+          if (active && k === 'raw') el.className = 'cryptex-btn px-2.5 py-1.5 rounded-lg border border-rose-500 bg-rose-950/70 text-rose-200 font-bold';
+          else if (active) el.className = 'cryptex-btn px-2.5 py-1.5 rounded-lg border border-emerald-500 bg-emerald-950/70 text-emerald-200 font-bold';
+          else el.className = 'cryptex-btn px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-300';
+        });
+      }
+
+      Object.entries(btns).forEach(([k, el]) => el.addEventListener('click', () => { currentMode = k; render(); }));
+      inpM1.addEventListener('input', render);
+      inpM2.addEventListener('input', render);
+      render();
+    })();
+
+    // =========================================================================
+    // 3. SIMULATOR 2: XBOX 360 EARLY-EXIT TIMING ORACLE vs CONSTANT-TIME
+    // =========================================================================
+    (function () {
+      const SECRET = [0x0b, 0x04, 0x0e, 0x07]; // 4 nibbles (16 buckets each for crisp visual chart)
+      let idx = 0;
+      let probes = 0;
+      let constTime = false;
+      let recovered = [];
+
+      const chart = document.getElementById('tm-chart');
+      const elRec = document.getElementById('tm-recovered');
+      const elProbes = document.getElementById('tm-probes');
+      const elLog = document.getElementById('tm-log');
+      const elPeak = document.getElementById('tm-peak');
+      const elSec = document.getElementById('tm-secret');
+      const btnToggle = document.getElementById('tm-toggle');
+
+      function drawBars(values, peakIdx) {
+        const w = 420, h = 116, padL = 26, padB = 22, maxMs = 11;
+        const barW = (w - padL - 10) / 16;
+        let svg = `<line x1="${padL}" y1="10" x2="${padL}" y2="${h - padB}" stroke="#334155" stroke-width="1"/>`;
+        svg += `<line x1="${padL}" y1="${h - padB}" x2="${w - 6}" y2="${h - padB}" stroke="#334155" stroke-width="1"/>`;
+        values.forEach((ms, i) => {
+          const bh = Math.max(4, ((ms / maxMs) * (h - padB - 14)));
+          const x = padL + 4 + i * barW;
+          const y = (h - padB) - bh;
+          const isPeak = !constTime && i === peakIdx;
+          const fill = isPeak ? '#f87171' : (constTime ? '#34d399' : '#60a5fa');
+          svg += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(barW - 5).toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${fill}" opacity="${isPeak ? '1' : '0.78'}"/>`;
+          svg += `<text x="${(x + (barW - 5) / 2).toFixed(1)}" y="${h - 6}" text-anchor="middle" fill="${isPeak ? '#fca5a5' : '#94a3b8'}" font-family="ui-monospace,monospace" font-size="12">${i.toString(16).toUpperCase()}</text>`;
+        });
+        chart.innerHTML = svg;
+      }
+
+      function reset() {
+        idx = 0; probes = 0; recovered = [];
+        elRec.textContent = '-- -- -- --';
+        elProbes.textContent = '0 / 1,024 max';
+        elSec.textContent = '?? ?? ?? ??';
+        elPeak.textContent = 'Peak: --';
+        elLog.innerHTML = 'Click <strong class="text-purple-300">Probe Next Byte</strong> to sweep candidates and observe rejection latency.';
+        drawBars(Array(16).fill(1.2), -1);
+      }
+
+      document.getElementById('tm-step').addEventListener('click', () => {
+        if (idx >= SECRET.length) { reset(); return; }
+        probes += 256;
+        const target = SECRET[idx];
+        const vals = Array.from({ length: 16 }, (_, i) => {
+          const jitter = ((i * 7 + idx * 13) % 5) * 0.06;
+          if (constTime) return 8.8 + jitter;
+          const base = 1.8 + idx * 2.2;
+          return base + (i === target ? 2.2 : 0) + jitter;
+        });
+        drawBars(vals, target);
+
+        if (constTime) {
+          elPeak.textContent = 'Flat: ~8.9 ms (no leak)';
+          elProbes.textContent = `${probes.toLocaleString()} probes · 0 bytes leaked`;
+          elLog.innerHTML = '<span class="text-emerald-300 font-bold">BLOCKED:</span> <code class="text-emerald-200">hmac.compare_digest</code> XORs every byte regardless of mismatch index &mdash; timing curve is flat!';
+        } else {
+          recovered.push('0' + target.toString(16).toUpperCase());
+          idx++;
+          const display = [...recovered, ...Array(4 - recovered.length).fill('--')].join(' ');
+          elRec.textContent = display;
+          elProbes.textContent = `${probes.toLocaleString()} / 1,024 max`;
+          elPeak.textContent = `Spike @ 0x0${target.toString(16).toUpperCase()} (${vals[target].toFixed(1)} ms)`;
+          if (idx === SECRET.length) {
+            elSec.textContent = SECRET.map(v => '0' + v.toString(16).toUpperCase()).join(' ');
+            elLog.innerHTML = '<span class="text-rose-300 font-bold">FULL TAG FORGED!</span> Every byte leaked via +2.2 ms early-exit delay in linear time instead of 2<sup>32</sup>.';
+          } else {
+            elLog.innerHTML = `Byte #${idx} peaked at <span class="text-rose-300 font-bold">0x0${target.toString(16).toUpperCase()}</span> (+2.2 ms longer) &rarr; locked into prefix!`;
+          }
+        }
+      });
+
+      btnToggle.addEventListener('click', () => {
+        constTime = !constTime;
+        btnToggle.textContent = constTime ? 'Verifier: Constant-Time' : 'Verifier: Early-Exit';
+        btnToggle.className = constTime
+          ? 'cryptex-btn px-3 py-1.5 rounded-lg border border-emerald-500 bg-emerald-950/60 text-emerald-200 font-bold'
+          : 'cryptex-btn px-3 py-1.5 rounded-lg border border-rose-500 bg-rose-950/60 text-rose-200';
+        reset();
+      });
+      document.getElementById('tm-reset').addEventListener('click', reset);
+      reset();
+    })();
+
+    // =========================================================================
+    // 4. COPY PYTHON LAB SNIPPET
+    // =========================================================================
+    document.getElementById('copy-lab').addEventListener('click', function () {
+      const text = document.getElementById('lab-code').textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        this.textContent = 'Copied!';
+        setTimeout(() => { this.textContent = 'Copy Snippet'; }, 1500);
+      });
+    });
+  </script>
+</body>
+</html>
