@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 13 &middot; The Twin Seal (AEAD): Encrypt-then-MAC, AES-GCM &amp; Forbidden Nonce Reuse</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 120%; }
+    .cryptex-root { background: radial-gradient(ellipse at 82% 8%, rgba(251,191,36,.08), transparent 44%), radial-gradient(ellipse at 14% 46%, rgba(52,211,153,.07), transparent 44%), radial-gradient(ellipse at 78% 84%, rgba(192,132,252,.08), transparent 42%), #06090f; color: #e2e8f0; min-height: 100vh; }
+    .cryptex-stage { background: #0b1220; color: #e2e8f0; border: 1.5px solid #1e293b; border-radius: 16px; box-shadow: 0 18px 42px rgba(0,0,0,.45); }
+    .cryptex-table { width: 100%; border-collapse: collapse; font-size: .82rem; color: #e2e8f0; background: #090e1a; }
+    .cryptex-table th, .cryptex-table td { border: 1.5px solid #283548; padding: 9px 11px; text-align: left; vertical-align: top; }
+    .cryptex-table th { text-align: center; font-weight: 700; background: #0f172a; color: #f8fafc; }
+    .cryptex-table th span { display: block; font-weight: 400; font-style: italic; color: #94a3b8; font-size: .72rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: #94a3b8; font-size: .82rem; text-decoration: none; transition: color .15s, border-color .15s; }
+    .toc-link:hover, .toc-link.active { color: #34d399; border-left-color: #34d399; font-weight: 600; }
+    .cryptex-btn { transition: transform .12s ease, border-color .15s ease, background-color .15s ease; }
+    .cryptex-btn:hover { transform: translateY(-1px); }
+    details summary { cursor: pointer; list-style: none; }
+    details summary::-webkit-details-marker { display: none; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #06090f;
+    --content: #090e1a;
+    --card: #0c1322;
+    --sidebar: #090e1a;
+    --border: #1e293b;
+    --card-border: #1e293b;
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --placeholder: #64748b;
+    --code-foreground: #34d399;
+    --primary: #10b981;
+    --primary-foreground: #022c22;
+    --secondary: #052e1c;
+    --secondary-foreground: #6ee7b7;
+    --accent: #2b1905;
+    --link: #34d399;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #f87171;
+    --chart-1: #34d399;
+    --chart-2: #fbbf24;
+    --chart-3: #c084fc;
+    --chart-4: #60a5fa;
+    --chart-5: #f87171;
+    --chart-6: #2dd4bf;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #06090f;
+    color: #e2e8f0;
+  }
+  .pub-nav-bar {
+    background: #090e1a;
+    border-bottom: 1px solid #1e293b;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #34d399;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    color: #fbbf24;
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: #052e1c;
+    border: 1px solid #10b981;
+    color: #6ee7b7 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="cryptex-root antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../cryptography-all-in-one.html">&larr; Codex Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-13-a2-aead-etm-aes-gcm-and-nonce-misuse.py" target="_blank" rel="noopener">Hacker Lab (.py)</a></div><div class="pub-nav-pills"><a href="day-12-a2-macs-hmac-cbc-mac-poly1305-siphash.html">&larr; Day 12</a> &middot; <span style="font-weight:700;color:#fbbf24;">DAY 13 / 56 &middot; SC Ch.8 · KL §5.2–5.3 · PC Ch.8 · CS255 L8</span></div></div></nav>
+
+
+  <!-- TOP OBSIDIAN TELEMETRY BAR -->
+  <header class="sticky top-0 z-20 bg-[#06090f]/95 backdrop-blur border-b border-slate-800 px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-mono font-bold text-slate-950 bg-emerald-400">&#9670;</span>
+        <span class="font-bold text-sm tracking-tight text-slate-100">Cryptography - All-in-one &middot; Day 13 / 56</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/70">Arc II &middot; Symmetric Forge</span>
+        <span class="px-2.5 py-1 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">~60m Study</span>
+        <span class="hidden md:inline text-slate-400">SC Ch.8 &middot; KL &sect;5.2&ndash;5.3 &middot; PC Ch.8 &middot; CS255 L8</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING GRIMOIRE -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER GRIMOIRE COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- SECTION 00: MYTH & THREAT HOOK (10 MIN)                   -->
+      <!-- ========================================================= -->
+      <section id="myth-hook" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-mono text-amber-300/90">ARC II: SYMMETRIC FORGE &amp; FIRST APPLICATIONS &rsaquo; SC Ch.8 &middot; KL &sect;5.2&ndash;5.3 &middot; PC Ch.8 &middot; CS255 L8</div>
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-white leading-tight">
+          The Twin Seal (AEAD): Encrypt-then-MAC, AES-GCM &amp; Forbidden Nonce Reuse
+        </h1>
+        <p class="text-base text-slate-300 leading-relaxed">
+          Bolting a secure cipher and a secure MAC together sounds trivial&mdash;until history shows otherwise. For two decades, TLS used <strong class="text-rose-300">MAC-then-Encrypt</strong> over CBC and bled plaintexts through padding- and timing-oracle attacks (Lucky13, POODLE). When the internet migrated to <strong class="text-white">AES-GCM</strong>, a 2016 scan of live HTTPS servers caught <strong class="text-rose-300">184 servers repeating nonces</strong>&mdash;23 of them hard-coding an all-zero nonce (SC p.154)&mdash;instantly exposing their secret authentication key <code class="font-mono text-xs text-amber-300">H</code> to universal tag forgery.
+          <strong class="text-white">Why is Encrypt-then-MAC the sole universal generic survivor, how does one repeated GCM nonce shatter GF(2<sup>128</sup>) integrity, and how do SIV and ChaCha20-Poly1305 fortify the seal?</strong>
+        </p>
+
+        <!-- 1-Hour Cognitive Pacing Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-amber-300 font-bold">10m</span> Twin-Seal Threat</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-emerald-300 font-bold">25m</span> EtM, GCM &amp; SIV</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-purple-300 font-bold">10m</span> Cryptex Attack Lab</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-sky-300 font-bold">15m</span> Python Lab &amp; Seals</div>
+        </div>
+
+        <!-- Irreducible Security Seal Admonition -->
+        <div class="rounded-xl border border-amber-500/40 bg-[#0c1322] p-4 flex gap-3.5 items-start shadow-lg">
+          <div class="w-1 self-stretch rounded-full bg-gradient-to-b from-amber-400 via-emerald-400 to-purple-400 shrink-0"></div>
+          <div class="space-y-1.5 text-sm">
+            <div class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold">Irreducible Security Seal &middot; Verify Before Decrypt, Never Repeat a Nonce</div>
+            <p class="text-slate-300 leading-relaxed">
+              Modern symmetric encryption is <strong class="text-emerald-300">Authenticated Encryption with Associated Data (AEAD)</strong>: <code class="font-mono text-xs text-emerald-300">AEAD(K, N, A, P) &rarr; (C, T)</code>. Secrecy without integrity collapses under active chosen-ciphertext probes (KL &sect;5.2). Verify the tag over <em>unambiguously framed</em> <code class="font-mono text-xs text-sky-300">(N, A, C)</code> before ever releasing plaintext&mdash;and treat nonce uniqueness in AES-GCM as a fatal invariant.
+            </p>
+          </div>
+        </div>
+
+        <!-- 3-Card Threat Verdict Strip -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-emerald-300 font-bold">ONLY EtM IS GENERIC</div>
+            <div class="text-slate-300 leading-relaxed">CPA cipher + strong MAC + <strong class="text-white">independent keys</strong> &rArr; CCA + Unforgeable (KL Thm 5.7).</div>
+          </div>
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-rose-300 font-bold">1 REUSED GCM NONCE = PWN</div>
+            <div class="text-slate-300 leading-relaxed"><code class="text-rose-200">T&#8321;&oplus;T&#8322;</code> cancels <code class="text-amber-200">E<sub>K</sub>(J&#8320;)</code>, exposing polynomial key <code class="text-rose-200">H</code> for universal forgery.</div>
+          </div>
+          <div class="rounded-xl border border-purple-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-purple-300 font-bold">SIV &amp; SESSION SHIELDS</div>
+            <div class="text-slate-300 leading-relaxed"><strong class="text-white">GCM-SIV</strong> survives nonce reuse; monotonic counters + directional keys stop replay &amp; reflection.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 01: AEAD DEFINITIONS & THE 3 COMPOSITIONS         -->
+      <!-- ========================================================= -->
+      <section id="aead-definitions" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60">01</span>
+          Formal AEAD &amp; Why Only Encrypt-then-MAC Survives Generically
+        </h2>
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          Katz &amp; Lindell (&sect;5.2.1) formalize Authenticated Encryption in two equivalent ways: (1) combining <strong class="text-white">CCA-security</strong> (indistinguishability with a decryption oracle) plus <strong class="text-white">Unforgeable Encryption</strong> (<code class="font-mono text-xs text-emerald-300">Enc-Forge</code>: no adversary can craft a valid ciphertext decrypting to <code class="font-mono text-xs text-emerald-300">m &ne; &perp;</code> outside prior oracle queries), or (2) a single sleek <strong class="text-purple-300">Real-vs-Ideal oracle game</strong> <code class="font-mono text-xs text-purple-300">PrivK<sup>ae</sup></code>:
+        </p>
+
+        <div class="rounded-xl border border-purple-800/50 bg-[#090e1a] p-4 font-mono text-xs text-slate-300 grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="rounded-lg border border-emerald-800/60 bg-[#052e1c]/40 p-3 space-y-1">
+            <div class="text-emerald-300 font-bold">REAL WORLD (b = 0)</div>
+            <div>Encrypt Oracle: <code class="text-white">Enc<sub>k</sub>(m)</code></div>
+            <div>Decrypt Oracle: <code class="text-white">Dec<sub>k</sub>(c)</code> (disallowing prior outputs)</div>
+          </div>
+          <div class="rounded-lg border border-purple-800/60 bg-[#240b3b]/40 p-3 space-y-1">
+            <div class="text-purple-300 font-bold">IDEAL WORLD (b = 1)</div>
+            <div>Encrypt Oracle: <code class="text-purple-200">Enc<sub>k</sub>(0<sup>|m|</sup>)</code> (encrypts all-zeros!)</div>
+            <div>Decrypt Oracle: <code class="text-rose-300">Dec<sub>&perp;</sub>(c) &equiv; &perp;</code> (rejects everything!)</div>
+          </div>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed">
+          If no PPT attacker can tell Real from Ideal, then <em>every</em> tampered ciphertext returns <code class="font-mono text-xs text-rose-300">&perp;</code> (rendering the decryption oracle useless!) AND ciphertexts hide everything except length. Adding cleartext headers (IP/TLS metadata) gives <strong class="text-white">AEAD</strong>: <code class="font-mono text-xs text-sky-300">AE(K, N, A, P) &rarr; (C, T)</code> where modifying a single bit of associated data <code class="font-mono text-xs text-sky-300">A</code> forces <code class="font-mono text-xs text-rose-300">AD &rarr; &perp;</code>.
+        </p>
+
+        <!-- Obsidian SVG: Three Generic Compositions -->
+        <div class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <div class="text-xs font-mono text-slate-400 mb-3 flex items-center justify-between">
+            <span>THREE GENERIC COMPOSITIONS &middot; SC FIG 8-1 &middot; KL &sect;5.3.1</span>
+            <span class="text-emerald-300">Independent keys (K<sub>E</sub>, K<sub>M</sub>) mandatory</span>
+          </div>
+          <svg viewBox="0 0 760 258" class="w-full min-w-[640px] h-auto" role="img" aria-label="Comparison of Encrypt-and-MAC, MAC-then-Encrypt, and Encrypt-then-MAC">
+            <defs>
+              <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#60a5fa"/></marker>
+              <marker id="arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#f87171"/></marker>
+              <marker id="arr-e" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#34d399"/></marker>
+            </defs>
+
+            <!-- PANEL 1: E&M -->
+            <rect x="10" y="10" width="232" height="238" rx="12" fill="#090e1a" stroke="#f87171" stroke-width="1.5" stroke-opacity="0.7"/>
+            <text x="126" y="34" text-anchor="middle" fill="#f87171" font-family="ui-monospace,monospace" font-size="13" font-weight="700">1. Encrypt-and-MAC</text>
+            <text x="126" y="50" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">(Legacy SSH)</text>
+            <rect x="96" y="64" width="60" height="26" rx="6" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="126" y="81" text-anchor="middle" fill="#f1f5f9" font-family="ui-monospace,monospace" font-size="13" font-weight="700">P</text>
+            <path d="M108 90 L70 116" stroke="#60a5fa" stroke-width="1.6" marker-end="url(#arr-g)"/>
+            <path d="M144 90 L182 116" stroke="#f87171" stroke-width="1.6" marker-end="url(#arr-r)"/>
+            <rect x="28" y="120" width="84" height="32" rx="8" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="70" y="140" text-anchor="middle" fill="#93c5fd" font-family="ui-monospace,monospace" font-size="12" font-weight="700">Enc(K_E)</text>
+            <rect x="140" y="120" width="84" height="32" rx="8" fill="#2f090c" stroke="#f87171" stroke-width="1.5"/>
+            <text x="182" y="140" text-anchor="middle" fill="#fca5a5" font-family="ui-monospace,monospace" font-size="12" font-weight="700">MAC(K_M)</text>
+            <path d="M70 152 L70 176" stroke="#60a5fa" stroke-width="1.6" marker-end="url(#arr-g)"/>
+            <path d="M182 152 L182 176" stroke="#f87171" stroke-width="1.6" marker-end="url(#arr-r)"/>
+            <rect x="44" y="180" width="52" height="26" rx="6" fill="#0f172a" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="70" y="197" text-anchor="middle" fill="#f1f5f9" font-family="ui-monospace,monospace" font-size="13">C</text>
+            <rect x="156" y="180" width="52" height="26" rx="6" fill="#2f090c" stroke="#f87171" stroke-width="1.5"/>
+            <text x="182" y="197" text-anchor="middle" fill="#fca5a5" font-family="ui-monospace,monospace" font-size="13">T</text>
+            <text x="126" y="226" text-anchor="middle" fill="#fca5a5" font-family="ui-monospace,monospace" font-size="11.5">FAIL: T(P) leaks P &amp; repeats!</text>
+            <text x="126" y="241" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">Not even CPA-secure</text>
+
+            <!-- PANEL 2: MtE -->
+            <rect x="264" y="10" width="232" height="238" rx="12" fill="#090e1a" stroke="#fbbf24" stroke-width="1.5" stroke-opacity="0.75"/>
+            <text x="380" y="34" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace,monospace" font-size="13" font-weight="700">2. MAC-then-Encrypt</text>
+            <text x="380" y="50" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">(TLS 1.0&ndash;1.2 CBC &middot; CCM)</text>
+            <rect x="350" y="64" width="60" height="26" rx="6" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="380" y="81" text-anchor="middle" fill="#f1f5f9" font-family="ui-monospace,monospace" font-size="13" font-weight="700">P</text>
+            <path d="M362 90 L330 144" stroke="#60a5fa" stroke-width="1.6"/>
+            <path d="M398 90 L424 106" stroke="#fbbf24" stroke-width="1.6" marker-end="url(#arr-g)"/>
+            <rect x="386" y="108" width="84" height="28" rx="7" fill="#2b1905" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="428" y="126" text-anchor="middle" fill="#fde68a" font-family="ui-monospace,monospace" font-size="12" font-weight="700">MAC(K_M)</text>
+            <path d="M428 136 L410 148" stroke="#fbbf24" stroke-width="1.5"/>
+            <rect x="314" y="148" width="132" height="32" rx="8" fill="#0c2342" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="380" y="168" text-anchor="middle" fill="#fde68a" font-family="ui-monospace,monospace" font-size="12" font-weight="700">Enc(K_E, P || T)</text>
+            <path d="M380 180 L380 194" stroke="#fbbf24" stroke-width="1.6"/>
+            <rect x="348" y="194" width="64" height="22" rx="6" fill="#0f172a" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="380" y="209" text-anchor="middle" fill="#f1f5f9" font-family="ui-monospace,monospace" font-size="12">C</text>
+            <text x="380" y="232" text-anchor="middle" fill="#fde68a" font-family="ui-monospace,monospace" font-size="11.5">FRAGILE: Decrypts unverified C!</text>
+            <text x="380" y="245" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">CBC padding / timing oracles</text>
+
+            <!-- PANEL 3: EtM -->
+            <rect x="518" y="10" width="232" height="238" rx="12" fill="#052e1c" fill-opacity="0.35" stroke="#34d399" stroke-width="2"/>
+            <text x="634" y="34" text-anchor="middle" fill="#34d399" font-family="ui-monospace,monospace" font-size="13" font-weight="700">3. Encrypt-then-MAC &#10003;</text>
+            <text x="634" y="50" text-anchor="middle" fill="#6ee7b7" font-family="ui-monospace,monospace" font-size="11">(IPsec &middot; GCM &middot; ChaCha20-Poly)</text>
+            <rect x="604" y="64" width="60" height="26" rx="6" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="634" y="81" text-anchor="middle" fill="#f1f5f9" font-family="ui-monospace,monospace" font-size="13" font-weight="700">P</text>
+            <path d="M634 90 L634 106" stroke="#34d399" stroke-width="1.6" marker-end="url(#arr-e)"/>
+            <rect x="576" y="108" width="116" height="28" rx="7" fill="#0c2342" stroke="#34d399" stroke-width="1.5"/>
+            <text x="634" y="126" text-anchor="middle" fill="#a7f3d0" font-family="ui-monospace,monospace" font-size="12" font-weight="700">C = Enc(K_E, P)</text>
+            <path d="M604 136 L584 176" stroke="#34d399" stroke-width="1.6" marker-end="url(#arr-e)"/>
+            <path d="M664 136 L682 148" stroke="#34d399" stroke-width="1.6"/>
+            <rect x="638" y="148" width="94" height="26" rx="7" fill="#052e1c" stroke="#34d399" stroke-width="1.5"/>
+            <text x="685" y="165" text-anchor="middle" fill="#6ee7b7" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700">MAC(K_M, C)</text>
+            <path d="M685 174 L685 182" stroke="#34d399" stroke-width="1.6"/>
+            <rect x="556" y="182" width="56" height="24" rx="6" fill="#0f172a" stroke="#34d399" stroke-width="1.5"/>
+            <text x="584" y="198" text-anchor="middle" fill="#f1f5f9" font-family="ui-monospace,monospace" font-size="12.5">C</text>
+            <rect x="657" y="182" width="56" height="24" rx="6" fill="#052e1c" stroke="#34d399" stroke-width="1.5"/>
+            <text x="685" y="198" text-anchor="middle" fill="#6ee7b7" font-family="ui-monospace,monospace" font-size="12.5">T</text>
+            <text x="634" y="226" text-anchor="middle" fill="#6ee7b7" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700">PROVEN CCA + UNFORGEABLE</text>
+            <text x="634" y="241" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">Rejects bogus C before Dec</text>
+          </svg>
+        </div>
+
+        <!-- Two subtle traps: Independent Keys + PC vs KL Tension -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-rose-300 font-bold uppercase">KL &sect;5.3.1 Trap &middot; Why K<sub>E</sub> &ne; K<sub>M</sub> Is Mandatory</div>
+            <p class="text-slate-300 leading-relaxed">
+              Let <code class="font-mono text-rose-200">Enc<sub>k</sub>(m) = F<sub>k</sub>(m||r)</code> (CPA-secure) and <code class="font-mono text-rose-200">Mac<sub>k</sub>(c) = F<sub>k</sub><sup>&minus;1</sup>(c)</code> (strongly unforgeable). Reuse the <em>same</em> key <code class="font-mono text-white">k</code> in EtM and you ship <code class="font-mono text-rose-200">(F<sub>k</sub>(m||r), F<sub>k</sub><sup>&minus;1</sup>(F<sub>k</sub>(m||r))) = (c, m||r)</code>&mdash;leaking <code class="font-mono text-white">m</code> in cleartext! Always derive separate keys via KDF.
+            </p>
+          </div>
+          <div class="rounded-xl border border-amber-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-amber-300 font-bold uppercase">PC Ch.8 Nuance &middot; Horton Principle &amp; Why PC Used MtE+CTR</div>
+            <p class="text-slate-300 leading-relaxed">
+              Ferguson &amp; Schneier (PC &sect;8.2) note that MtE with <em>unpadded AES-CTR</em> avoids CBC padding oracles and hides MAC inputs from Eve&mdash;provided all four directional keys (<code class="font-mono text-amber-200">Enc/Auth A&harr;B</code>) derive from one channel key and framing includes <code class="font-mono text-amber-200">i || &ell;(x) || x || m</code>. Still, modern standards overwhelmingly mandate <strong class="text-emerald-300">EtM</strong> so security never depends on cipher internals.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 02: AES-GCM & GHASH ZOOMED SUB-CIRCUIT            -->
+      <!-- ========================================================= -->
+      <section id="aes-gcm-circuit" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-xs font-mono px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700/60">02</span>
+          AES-GCM Architecture &amp; Inside the GF(2<sup>128</sup>) GHASH Core
+        </h2>
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          <strong class="text-white">AES-GCM</strong> (NIST SP 800-38D; SC pp.152&ndash;154) is the workhorse AEAD of TLS 1.3, QUIC, IPsec, and SSH. It pairs parallelizable <strong class="text-sky-300">AES-CTR</strong> encryption with a <strong class="text-amber-300">Wegman&ndash;Carter polynomial MAC (GMAC/GHASH)</strong> over <code class="font-mono text-xs text-amber-300">GF(2<sup>128</sup>)</code>. A single AES key <code class="font-mono text-xs text-emerald-300">K</code> derives the hash subkey <code class="font-mono text-xs text-amber-300">H = AES<sub>K</sub>(0<sup>128</sup>)</code>, reserves counter block <code class="font-mono text-xs text-purple-300">J&#8320; = N || 0<sup>31</sup>1</code> to blind the final tag, and starts encrypting plaintext blocks at <code class="font-mono text-xs text-sky-300">inc<sub>32</sub>(J&#8320;) = N || 2, N || 3, &hellip;</code>.
+        </p>
+
+        <!-- ZOOMED-COMPONENT OBSIDIAN DIAGRAM: AES-GCM -> GHASH GF(2^128) -->
+        <div class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <div class="text-xs font-mono text-slate-400 mb-3 flex flex-wrap items-center justify-between gap-2">
+            <span>AES-GCM TWIN-LAYER PIPELINE &rarr; GHASH GF(2<sup>128</sup>) POLYNOMIAL CORE</span>
+            <span class="text-amber-300">Focal Module: GHASH Polynomial Accumulator</span>
+          </div>
+          <svg viewBox="0 0 760 478" class="w-full min-w-[660px] h-auto" role="img" aria-label="AES-GCM top-level pipeline zooming into GHASH GF(2^128) multiplication and Forbidden Attack cancellation">
+            <defs>
+              <marker id="ag-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#60a5fa"/></marker>
+              <marker id="ag-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#34d399"/></marker>
+              <marker id="ag-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#fbbf24"/></marker>
+              <marker id="ag-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c084fc"/></marker>
+            </defs>
+
+            <!-- TOP LAYER: AES-GCM MACRO PIPELINE -->
+            <rect x="14" y="10" width="732" height="170" rx="12" fill="#090e1a" stroke="#1e293b" stroke-width="1.5"/>
+            <text x="28" y="30" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700">TOP-LEVEL AEAD FLOW &middot; NIST SP 800-38D (96-BIT NONCE N)</text>
+
+            <!-- H derivation pill -->
+            <rect x="28" y="42" width="136" height="32" rx="8" fill="#052e1c" stroke="#34d399" stroke-width="1.5"/>
+            <text x="96" y="62" text-anchor="middle" fill="#6ee7b7" font-family="ui-monospace,monospace" font-size="12" font-weight="700">H = AES_K(0^128)</text>
+
+            <!-- CTR Block 1 -->
+            <rect x="192" y="42" width="102" height="26" rx="6" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="243" y="59" text-anchor="middle" fill="#93c5fd" font-family="ui-monospace,monospace" font-size="12">N || ctr=2</text>
+            <path d="M243 68 L243 82" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#ag-b)"/>
+            <rect x="198" y="84" width="90" height="26" rx="6" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="243" y="101" text-anchor="middle" fill="#f1f5f9" font-family="ui-monospace,monospace" font-size="12" font-weight="700">AES_K</text>
+            <circle cx="243" cy="128" r="10" fill="#0b1220" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="243" y="133" text-anchor="middle" fill="#60a5fa" font-family="ui-monospace,monospace" font-size="14" font-weight="700">&oplus;</text>
+            <text x="210" y="132" text-anchor="end" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="12">P&#8321;</text>
+            <path d="M214 128 L231 128" stroke="#60a5fa" stroke-width="1.5"/>
+            <path d="M243 110 L243 118" stroke="#60a5fa" stroke-width="1.5"/>
+            <path d="M243 138 L243 152" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#ag-b)"/>
+            <text x="243" y="168" text-anchor="middle" fill="#93c5fd" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700">C&#8321;</text>
+
+            <!-- CTR Block 2 -->
+            <rect x="314" y="42" width="102" height="26" rx="6" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="365" y="59" text-anchor="middle" fill="#93c5fd" font-family="ui-monospace,monospace" font-size="12">N || ctr=3</text>
+            <path d="M365 68 L365 82" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#ag-b)"/>
+            <rect x="320" y="84" width="90" height="26" rx="6" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="365" y="101" text-anchor="middle" fill="#f1f5f9" font-family="ui-monospace,monospace" font-size="12" font-weight="700">AES_K</text>
+            <circle cx="365" cy="128" r="10" fill="#0b1220" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="365" y="133" text-anchor="middle" fill="#60a5fa" font-family="ui-monospace,monospace" font-size="14" font-weight="700">&oplus;</text>
+            <text x="332" y="132" text-anchor="end" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="12">P&#8322;</text>
+            <path d="M336 128 L353 128" stroke="#60a5fa" stroke-width="1.5"/>
+            <path d="M365 110 L365 118" stroke="#60a5fa" stroke-width="1.5"/>
+            <path d="M365 138 L365 152" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#ag-b)"/>
+            <text x="365" y="168" text-anchor="middle" fill="#93c5fd" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700">C&#8322;</text>
+
+            <!-- FOCAL HIGHLIGHTED MODULE: GHASH CORE (Arcane Gold dashed) -->
+            <rect x="444" y="48" width="154" height="114" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="2" stroke-dasharray="6 4"/>
+            <text x="521" y="74" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace,monospace" font-size="13.5" font-weight="700">GHASH_H(A, C)</text>
+            <text x="521" y="94" text-anchor="middle" fill="#fde68a" font-family="ui-monospace,monospace" font-size="11.5">GF(2^128) Horner</text>
+            <text x="521" y="112" text-anchor="middle" fill="#fde68a" font-family="ui-monospace,monospace" font-size="11.5">A, C&#8321;, C&#8322;, len(A)||len(C)</text>
+            <rect x="466" y="124" width="110" height="24" rx="6" fill="#0b1220" stroke="#fbbf24" stroke-width="1.2"/>
+            <text x="521" y="140" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace,monospace" font-size="11">Zoomed below &darr;</text>
+
+            <!-- Inputs into GHASH -->
+            <path d="M164 58 L178 58 L178 148 L438 148" fill="none" stroke="#34d399" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ag-g)"/>
+            <text x="96" y="110" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="11.5">AAD (A) + len block</text>
+            <path d="M416 128 L438 104" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#ag-a)"/>
+
+            <!-- Final Tag Blinding E_K(J0) -->
+            <rect x="626" y="42" width="106" height="28" rx="6" fill="#240b3b" stroke="#c084fc" stroke-width="1.5"/>
+            <text x="679" y="60" text-anchor="middle" fill="#e9d5ff" font-family="ui-monospace,monospace" font-size="12">AES_K(J&#8320;)</text>
+            <text x="679" y="84" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="10.5">J&#8320; = N || 0^31||1</text>
+            <path d="M679 88 L679 102" stroke="#c084fc" stroke-width="1.5" marker-end="url(#ag-p)"/>
+            <circle cx="679" cy="114" r="10" fill="#0b1220" stroke="#c084fc" stroke-width="1.5"/>
+            <text x="679" y="119" text-anchor="middle" fill="#c084fc" font-family="ui-monospace,monospace" font-size="14" font-weight="700">&oplus;</text>
+            <path d="M598 114 L667 114" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#ag-a)"/>
+            <path d="M679 124 L679 140" stroke="#34d399" stroke-width="1.8" marker-end="url(#ag-g)"/>
+            <rect x="634" y="142" width="90" height="26" rx="6" fill="#052e1c" stroke="#34d399" stroke-width="1.8"/>
+            <text x="679" y="159" text-anchor="middle" fill="#6ee7b7" font-family="ui-monospace,monospace" font-size="13" font-weight="700">Tag T</text>
+
+            <!-- DIVERGING AZURE PROJECTION CONE -->
+            <polygon points="444,162 598,162 746,232 14,232" fill="#3b82f6" opacity="0.16"/>
+            <line x1="444" y1="162" x2="14" y2="232" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="6 4"/>
+            <line x1="598" y1="162" x2="746" y2="232" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="6 4"/>
+            <text x="380" y="210" text-anchor="middle" fill="#93c5fd" font-family="ui-monospace,monospace" font-size="12" font-weight="700">UNPACKING GHASH OVER GF(2^128) = F&#8322;[x] / (x^128 + x^7 + x^2 + x + 1)</text>
+
+            <!-- ZOOMED-IN SUB-CIRCUIT PANEL -->
+            <rect x="14" y="232" width="732" height="236" rx="12" fill="#090e1a" stroke="#60a5fa" stroke-width="1.75"/>
+
+            <!-- Step-by-step Horner chain -->
+            <text x="32" y="256" fill="#fbbf24" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700">1. Carry-Less Horner Chain (CLMUL hardware instruction, no integer carries):</text>
+
+            <!-- Node A -->
+            <rect x="32" y="270" width="96" height="44" rx="8" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="80" y="289" text-anchor="middle" fill="#f1f5f9" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700">A&#8321;</text>
+            <text x="80" y="305" text-anchor="middle" fill="#93c5fd" font-family="ui-monospace,monospace" font-size="11">AAD block</text>
+            <path d="M128 292 L152 292" stroke="#fbbf24" stroke-width="1.6" marker-end="url(#ag-a)"/>
+
+            <rect x="156" y="274" width="60" height="36" rx="8" fill="#2b1905" stroke="#fbbf24" stroke-width="1.6"/>
+            <text x="186" y="297" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace,monospace" font-size="13" font-weight="700">&otimes; H</text>
+            <path d="M216 292 L240 292" stroke="#fbbf24" stroke-width="1.6" marker-end="url(#ag-a)"/>
+
+            <!-- Node C1 -->
+            <rect x="244" y="270" width="112" height="44" rx="8" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="300" y="289" text-anchor="middle" fill="#f1f5f9" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700">&oplus; C&#8321; &rarr; &otimes; H</text>
+            <text x="300" y="305" text-anchor="middle" fill="#93c5fd" font-family="ui-monospace,monospace" font-size="11">A&#8321;H&sup2; &oplus; C&#8321;H</text>
+            <path d="M356 292 L380 292" stroke="#fbbf24" stroke-width="1.6" marker-end="url(#ag-a)"/>
+
+            <!-- Node C2 -->
+            <rect x="384" y="270" width="118" height="44" rx="8" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="443" y="289" text-anchor="middle" fill="#f1f5f9" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700">&oplus; C&#8322; &rarr; &otimes; H</text>
+            <text x="443" y="305" text-anchor="middle" fill="#93c5fd" font-family="ui-monospace,monospace" font-size="11">A&#8321;H&sup3;&oplus;C&#8321;H&sup2;&oplus;C&#8322;H</text>
+            <path d="M502 292 L526 292" stroke="#fbbf24" stroke-width="1.6" marker-end="url(#ag-a)"/>
+
+            <!-- Node Len -->
+            <rect x="530" y="270" width="198" height="44" rx="8" fill="#2b1905" stroke="#fbbf24" stroke-width="1.6"/>
+            <text x="629" y="289" text-anchor="middle" fill="#fde68a" font-family="ui-monospace,monospace" font-size="12" font-weight="700">&oplus; len(A)||len(C) &rarr; &otimes; H</text>
+            <text x="629" y="305" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace,monospace" font-size="11">T = GHASH(H) &oplus; AES_K(J&#8320;)</text>
+
+            <!-- Forbidden Attack Algebraic Collapse Box -->
+            <rect x="32" y="330" width="696" height="122" rx="10" fill="#2f090c" fill-opacity="0.55" stroke="#f87171" stroke-width="1.6"/>
+            <text x="48" y="353" fill="#f87171" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700">2. THE FORBIDDEN ATTACK (Joux 2006) &middot; WHEN TWO PACKETS SHARE ONE NONCE N:</text>
+            <text x="48" y="376" fill="#f1f5f9" font-family="ui-monospace,monospace" font-size="12.5">T&#8321; &oplus; T&#8322; = (GHASH_H(A&#8321;, C&#8321;) &oplus; AES_K(J&#8320;)) &oplus; (GHASH_H(A&#8322;, C&#8322;) &oplus; AES_K(J&#8320;))</text>
+            <text x="48" y="398" fill="#fde68a" font-family="ui-monospace,monospace" font-size="12.5">&rArr;  (A&#8321;&oplus;A&#8322;)H^n &oplus; (C&#8321;&oplus;C&#8322;)H^2 &oplus; (L&#8321;&oplus;L&#8322;)H &oplus; (T&#8321;&oplus;T&#8322;) = 0   in GF(2^128)!</text>
+            <text x="48" y="421" fill="#fca5a5" font-family="ui-monospace,monospace" font-size="12">Equal-length 1-block special case: H&sup2; = (T&#8321;&oplus;T&#8322;) &otimes; (C&#8321;&oplus;C&#8322;)<sup>&minus;1</sup> &rArr; H = (H&sup2;)<sup>2^127</sup> (127 squarings!)</text>
+            <text x="48" y="441" fill="#6ee7b7" font-family="ui-monospace,monospace" font-size="11.5">Once H is known: S = T&#8321; &oplus; GHASH_H(A&#8321;, C&#8321;) &rArr; forge VALID T* for ANY (A*, C*) under N! (Master K stays safe.)</text>
+          </svg>
+        </div>
+
+        <!-- Two Extra GCM Pitfalls (SC pp. 159-161) -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-rose-300 font-bold uppercase">Ferguson&rsquo;s Short-Tag Attack (SC p.161)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Truncating GCM tags to <code class="font-mono text-rose-200">t</code> bits does <em>not</em> give <code class="font-mono">2<sup>&minus;t</sup></code> forgery security: over a message of <code class="font-mono text-white">2<sup>m</sup></code> blocks, forgery probability scales to <strong class="text-rose-300"><code class="font-mono">2<sup>m</sup> / 2<sup>t</sup></code></strong>. On a 4 GB (<code class="font-mono">2<sup>28</sup></code>-block) stream with 48-bit tags, forgery jumps to <code class="font-mono text-rose-200">2<sup>&minus;20</sup></code> (~1 in a million). Always use full <strong class="text-emerald-300">128-bit tags</strong>.
+            </p>
+          </div>
+          <div class="rounded-xl border border-purple-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-purple-300 font-bold uppercase">Weak GHASH Keys &amp; Short Cycles (SC p.160)</div>
+            <p class="text-slate-300 leading-relaxed">
+              If <code class="font-mono text-purple-200">H = 0</code>, every message shares the same tag; if <code class="font-mono text-purple-200">H = 1</code>, blocks commute freely; if <code class="font-mono text-purple-200">H<sup>5</sup> = H</code> (a multiplicative subgroup cycle), swapping <code class="font-mono">C<sub>n</sub></code> and <code class="font-mono">C<sub>n&minus;4</sub></code> preserves the tag! Random <code class="font-mono">H = AES<sub>K</sub>(0)</code> makes this negligible unless <code class="font-mono">H</code> is maliciously chosen.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 03: AEAD LANDSCAPE & CROSS-SOURCE MATRIX          -->
+      <!-- ========================================================= -->
+      <section id="aead-landscape" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-xs font-mono px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-700/60">03</span>
+          AEAD Constructions &amp; Session-Layer Hardening
+        </h2>
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          Beyond AES-GCM, modern cryptography deploys four other major AEAD architectures&mdash;trading off hardware speed, streaming memory, parallelizability, and <strong class="text-amber-300">nonce-misuse resistance (MRAE)</strong> (SC pp.150&ndash;158; KL &sect;5.3.2):
+        </p>
+
+        <!-- Cross-Source Comparison Matrix -->
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="cryptex-table">
+            <thead>
+              <tr>
+                <th>AEAD Scheme<span>Standard / Source</span></th>
+                <th>Design Paradigm<span>Layers &amp; Primitive</span></th>
+                <th>Stream / Parallel<span>Online vs 2-Pass</span></th>
+                <th>Nonce Reuse Impact<span>Misuse Resistance</span></th>
+                <th>Engineering Sweet Spot<span>Primary Deployment</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-mono font-bold text-amber-300">AES-GCM<span class="block text-slate-400 font-normal text-[11px]">SP 800-38D &middot; SC/KL</span></td>
+                <td>2-layer EtM-like: AES-CTR + GHASH over <code class="font-mono">GF(2<sup>128</sup>)</code></td>
+                <td><span class="text-emerald-300">Streamable</span> &middot; Enc parallel; GHASH serial</td>
+                <td class="text-rose-300 font-semibold">Catastrophic: leaks <code class="font-mono">P&#8321;&oplus;P&#8322;</code> AND secret key <code class="font-mono">H</code></td>
+                <td>TLS 1.3, QUIC, IPsec on CPUs with AES-NI + CLMUL</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold text-emerald-300">ChaCha20-Poly1305<span class="block text-slate-400 font-normal text-[11px]">RFC 8439 &middot; KL &sect;5.3.2</span></td>
+                <td>2-layer EtM: ChaCha20 ARX + Poly1305 mod <code class="font-mono">2<sup>130</sup>&minus;5</code></td>
+                <td><span class="text-emerald-300">Streamable</span> &middot; Fully parallelizable</td>
+                <td class="text-rose-300 font-semibold">Catastrophic: leaks <code class="font-mono">P&#8321;&oplus;P&#8322;</code> &amp; Poly1305 key <code class="font-mono">r</code></td>
+                <td>Mobile / ARM / pure software (WireGuard, TLS 1.3, SSH)</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold text-sky-300">AES-OCB3<span class="block text-slate-400 font-normal text-[11px]">RFC 7253 &middot; SC p.155</span></td>
+                <td>1-layer tweakable codebook: <code class="font-mono">E(P&oplus;O)&oplus;O</code>, <code class="font-mono">T=E(&oplus;P&oplus;O*)</code></td>
+                <td><span class="text-emerald-300">Streamable</span> &middot; Parallel; needs both <code class="font-mono">E</code> &amp; <code class="font-mono">D</code></td>
+                <td class="text-amber-300">Moderate: leaks equal block positions; block-mix forgery (no key leak)</td>
+                <td>High-speed 1-pass AES (patents freed for open/non-military use)</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold text-purple-300">AES-GCM-SIV<span class="block text-slate-400 font-normal text-[11px]">RFC 8452 &middot; SC p.156</span></td>
+                <td>Synthetic IV: <code class="font-mono">T=PRF(K&#8321;,N,A,P)</code>, <code class="font-mono">C=CTR(K&#8322;,T,P)</code></td>
+                <td><span class="text-rose-300">Non-streamable</span> (2 passes; must buffer <code class="font-mono">P</code>)</td>
+                <td class="text-emerald-300 font-semibold">Best (MRAE): leaks ONLY exact <code class="font-mono">(N,A,P)</code> equality!</td>
+                <td>Cloud KMS, stateless/VM snapshot clones where RNG/nonce may repeat</td>
+              </tr>
+              <tr>
+                <td class="font-mono font-bold text-slate-200">AES-CCM / Sponge<span class="block text-slate-400 font-normal text-[11px]">WPA2 / Ascon &middot; SC/KL</span></td>
+                <td>CCM: MtE (CTR + CBC-MAC); Sponge: 1 invertible permutation <code class="font-mono">P</code></td>
+                <td>CCM: 2-pass serial; Sponge: <span class="text-emerald-300">Streamable</span>, serial</td>
+                <td class="text-amber-300">Sponge leaks common prefix length only (tag stays intact!)</td>
+                <td>CCM: Wi-Fi WPA2 / IoT; Ascon: NIST Lightweight AEAD standard</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Session Security (KL §5.4 + PC Ch.8) -->
+        <div class="rounded-xl border border-sky-800/60 bg-[#0c1322] p-4 space-y-2 text-xs">
+          <div class="font-mono text-sky-300 font-bold uppercase">Beyond Single Packets &middot; Secure Channels (KL &sect;5.4 &amp; PC &sect;8.3&ndash;8.4)</div>
+          <p class="text-slate-300 leading-relaxed">
+            A stateless AEAD protects one packet, NOT a conversation. An active network attacker can still execute <strong class="text-rose-300">Replay</strong>, <strong class="text-rose-300">Re-ordering</strong>, <strong class="text-rose-300">Message-Dropping</strong>, and <strong class="text-rose-300">Reflection</strong> (bouncing Alice&rsquo;s own ciphertext back to Alice!). Both Katz &amp; Lindell (&sect;5.4) and Ferguson &amp; Schneier (PC &sect;8.4.1&ndash;8.4.2) enforce three rules:
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono text-[11.5px] pt-1">
+            <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-2.5 text-slate-300"><span class="text-emerald-300 font-bold">1. Monotonic Counter:</span> Strict <code class="text-white">i &gt; MsgCntRec</code> + halt before <code class="text-rose-300">2<sup>32</sup>&minus;1</code> wrap!</div>
+            <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-2.5 text-slate-300"><span class="text-amber-300 font-bold">2. Directional Keys:</span> Separate <code class="text-white">A&rarr;B</code> &amp; <code class="text-white">B&rarr;A</code> keys kill reflection instantly.</div>
+            <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-2.5 text-slate-300"><span class="text-purple-300 font-bold">3. Wipe Session State:</span> Zeroize key buffers on close; never release unverified plaintext!</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 04: INTERACTIVE CRYPTEX PLAYGROUND (10 MIN)       -->
+      <!-- ========================================================= -->
+      <section id="cryptex-playground" class="space-y-6 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-xs font-mono px-2 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-700/60">04</span>
+          Interactive Cryptex Playground: Composition Oracle &amp; Live GF(2<sup>128</sup>) Attack
+        </h2>
+
+        <!-- WIDGET 1: COMPOSITION ORACLE INSPECTOR -->
+        <div class="cryptex-stage p-4 md:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <div class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold">Cryptex I &middot; Cipher + MAC Composition Exploit Inspector</div>
+              <div class="text-xs text-slate-400">Pick a composition scheme and fire an active attack to trace receiver execution order.</div>
+            </div>
+            <span id="comp-badge" class="font-mono text-xs px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/70">SECURE (CCA + INT-CTXT)</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+            <div class="space-y-1.5">
+              <div class="text-slate-400 uppercase text-[11px]">1. Select Composition</div>
+              <div class="grid grid-cols-2 gap-1.5" id="comp-schemes">
+                <button data-scheme="etm" class="cryptex-btn px-2.5 py-2 rounded-lg border border-emerald-500 bg-emerald-950/60 text-emerald-200 font-bold text-left">EtM (K_E &ne; K_M)</button>
+                <button data-scheme="mte" class="cryptex-btn px-2.5 py-2 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300 text-left">MtE (CBC Pad)</button>
+                <button data-scheme="eam" class="cryptex-btn px-2.5 py-2 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300 text-left">E&amp;M (Det MAC)</button>
+                <button data-scheme="shared" class="cryptex-btn px-2.5 py-2 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300 text-left">EtM (K_E == K_M)</button>
+              </div>
+            </div>
+            <div class="space-y-1.5">
+              <div class="text-slate-400 uppercase text-[11px]">2. Launch Adversary Probe</div>
+              <div class="grid grid-cols-2 gap-1.5" id="comp-probes">
+                <button data-probe="repeat" class="cryptex-btn px-2.5 py-2 rounded-lg border border-sky-500 bg-sky-950/50 text-sky-200 font-bold text-left">Repeat Plaintext</button>
+                <button data-probe="flip" class="cryptex-btn px-2.5 py-2 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300 text-left">Flip CT Byte</button>
+                <button data-probe="aad" class="cryptex-btn px-2.5 py-2 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300 text-left">Tamper AAD</button>
+                <button data-probe="invert" class="cryptex-btn px-2.5 py-2 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300 text-left">Observe Tag Bits</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="comp-output" class="rounded-xl border border-slate-800 bg-[#090e1a] p-3.5 font-mono text-xs space-y-2"></div>
+        </div>
+
+        <!-- WIDGET 2: LIVE EXACT 128-BIT GF(2^128) FORBIDDEN ATTACK & SIV SHIELD -->
+        <div class="cryptex-stage p-4 md:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <div class="font-mono text-xs uppercase tracking-wider text-rose-300 font-bold">Cryptex II &middot; Real 128-Bit GF(2<sup>128</sup>) Forbidden Attack vs AES-GCM-SIV</div>
+              <div class="text-xs text-slate-400">Runs exact NIST SP 800-38D <code class="font-mono">BigInt</code> carry-less math + 127 Frobenius squarings in-browser!</div>
+            </div>
+            <div class="flex gap-1.5 font-mono text-xs" id="gcm-mode-btns">
+              <button data-mode="reuse" class="cryptex-btn px-2.5 py-1 rounded-lg border border-rose-500 bg-rose-950/70 text-rose-200 font-bold">GCM Nonce Reuse</button>
+              <button data-mode="unique" class="cryptex-btn px-2.5 py-1 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300">GCM Unique Nonce</button>
+              <button data-mode="siv" class="cryptex-btn px-2.5 py-1 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300">GCM-SIV Shield</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs font-mono">
+            <label class="space-y-1">
+              <span class="text-slate-400">Packet 1 Plaintext (16B)</span>
+              <input id="gcm-p1" type="text" maxlength="16" value="PAY:$00010->ALIC" class="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-2.5 py-1.5 text-emerald-300 focus:outline-none focus:border-emerald-400" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-slate-400">Packet 2 Plaintext (16B)</span>
+              <input id="gcm-p2" type="text" maxlength="16" value="PAY:$00025->BOB!" class="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-2.5 py-1.5 text-sky-300 focus:outline-none focus:border-sky-400" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-rose-300">Attacker Forged Payload</span>
+              <input id="gcm-evil" type="text" maxlength="16" value="PAY:$99999->EVE!" class="w-full rounded-lg bg-[#090e1a] border border-rose-800/70 px-2.5 py-1.5 text-rose-300 focus:outline-none focus:border-rose-400" />
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="gcm-run" class="cryptex-btn font-mono text-xs px-3.5 py-2 rounded-lg bg-amber-400 text-slate-950 font-bold">Execute Algebraic Attack &rarr;</button>
+            <button id="gcm-rekey" class="cryptex-btn font-mono text-xs px-3 py-2 rounded-lg border border-slate-700 bg-[#090e1a] text-slate-300">Rotate Secret Key H</button>
+            <span id="gcm-status" class="font-mono text-xs text-slate-400"></span>
+          </div>
+
+          <div id="gcm-telemetry" class="rounded-xl border border-slate-800 bg-[#090e1a] p-3.5 font-mono text-xs space-y-1.5 overflow-x-auto"></div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 05: RED/BLUE PYTHON HACKER LAB (15 MIN)           -->
+      <!-- ========================================================= -->
+      <section id="hacker-lab" class="space-y-4 scroll-mt-20">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+            <span class="text-xs font-mono px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-700/60">05</span>
+            Red/Blue Python Hacker Lab (Stdlib-Only)
+          </h2>
+          <a href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-13-a2-aead-etm-aes-gcm-and-nonce-misuse.py" target="_blank" rel="noopener" class="cryptex-btn font-mono text-xs px-3 py-1.5 rounded-lg bg-emerald-950/90 text-emerald-300 border border-emerald-700/70 hover:border-emerald-400">
+            View Full Lab on GitHub &nearr;
+          </a>
+        </div>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          The runnable Python 3 lab (<code class="font-mono text-xs text-emerald-300">day-13-a2-aead-etm-aes-gcm-and-nonce-misuse.py</code>, zero third-party imports) executes four missions: (1) exact NIST SP 800-38D <code class="font-mono text-xs text-amber-300">GF(2<sup>128</sup>)</code> carry-less arithmetic &amp; GHASH, (2) Joux&rsquo;s Forbidden Attack recovering <code class="font-mono text-xs text-rose-300">H</code> via 127 Frobenius squarings and forging a root-privileged packet, (3) the KL &sect;5.3 shared-key catastrophe vs independent-key EtM, and (4) Nonce-Misuse-Resistant SIV.
+        </p>
+
+        <div class="rounded-xl border border-slate-700 bg-[#090e1a] overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-2 bg-[#0f172a] border-b border-slate-800 text-xs font-mono">
+            <span class="text-slate-300">excerpt &middot; exact GF(2^128) Forbidden Attack H-recovery</span>
+            <button id="copy-lab-btn" class="cryptex-btn px-2.5 py-1 rounded bg-slate-800 text-emerald-300 border border-slate-700 hover:border-emerald-400">Copy Snippet</button>
+          </div>
+          <pre id="lab-code" class="p-4 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed"><code>GCM_R = 0xE1 &lt;&lt; 120  # x^128 + x^7 + x^2 + x + 1 (NIST bit-reflected)
+
+def gf128_mul(x: int, y: int) -&gt; int:
+    z, v = 0, y
+    for i in range(127, -1, -1):
+        if (x &gt;&gt; i) &amp; 1: z ^= v
+        lsb = v &amp; 1; v &gt;&gt;= 1
+        if lsb: v ^= GCM_R
+    return z
+
+def gf128_sqrt(x: int) -&gt; int:  # Frobenius inverse in GF(2^128): x^(2^127)
+    for _ in range(127): x = gf128_mul(x, x)
+    return x
+
+# Given 2 packets (c1, t1), (c2, t2) sharing nonce N and equal AAD/length:
+#   T1 ^ T2 = (C1 ^ C2) * H^2  (AES_K(J0) and length block cancel!)
+h_sq = gf128_mul(bytes_to_gf(xor(t1, t2)), gf128_inv(bytes_to_gf(xor(c1, c2))))
+H = gf128_sqrt(h_sq)                          # Exact 128-bit GHASH key!
+s_mask = xor(t1, ghash(H, aad, c1))           # Exact per-nonce tag mask!
+forged_tag = xor(ghash(H, evil_aad, evil_ct), s_mask)  # Universal forgery!</code></pre>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 06: KEEPER'S 3-SEAL CHECK & BEYOND THE SEAL       -->
+      <!-- ========================================================= -->
+      <section id="beyond-seal" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60">06</span>
+          Keeper&rsquo;s 3-Seal Check &amp; Beyond the Seal
+        </h2>
+
+        <div class="space-y-2.5">
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-4">
+            <summary class="font-mono text-xs md:text-sm text-emerald-300 font-bold flex items-center justify-between">
+              <span>Seal I &middot; How does EtM upgrade mere CPA-security to full CCA-security, and where does K<sub>E</sub> = K<sub>M</sub> break the proof?</span>
+              <span class="text-slate-500 text-xs">[reveal]</span>
+            </summary>
+            <p class="text-xs text-slate-300 mt-2.5 leading-relaxed">
+              In KL Theorem 5.7, strong unforgeability of <code class="font-mono">&Pi;<sub>M</sub></code> guarantees that any &ldquo;new&rdquo; ciphertext submitted to the decryption oracle fails MAC verification with all but negligible probability (<code class="font-mono">Claim 5.8</code>). That lets a reduction simulate the entire CCA decryption oracle by returning <code class="font-mono">&perp;</code> on every new query&mdash;reducing CCA security to CPA security of <code class="font-mono">&Pi;<sub>E</sub></code>. The reduction samples its own independent <code class="font-mono">k<sub>M</sub></code> while attacking <code class="font-mono">Enc<sub>k_E</sub></code> (and vice versa); if <code class="font-mono">k<sub>E</sub> = k<sub>M</sub></code>, the two primitives can algebraically cancel (e.g., <code class="font-mono">F<sub>k</sub><sup>&minus;1</sup>(F<sub>k</sub>(m||r)) = m||r</code>).
+            </p>
+          </details>
+
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-4">
+            <summary class="font-mono text-xs md:text-sm text-amber-300 font-bold flex items-center justify-between">
+              <span>Seal II &middot; Why does GCM nonce reuse expose H without leaking AES key K, and why does AES-GCM-SIV survive?</span>
+              <span class="text-slate-500 text-xs">[reveal]</span>
+            </summary>
+            <p class="text-xs text-slate-300 mt-2.5 leading-relaxed">
+              XORing two tags under the same nonce eliminates <code class="font-mono">AES<sub>K</sub>(J&#8320;)</code>, leaving a polynomial equation in <code class="font-mono">H</code> over <code class="font-mono">GF(2<sup>128</sup>)</code> whose roots reveal <code class="font-mono">H</code>. Because <code class="font-mono">H = AES<sub>K</sub>(0<sup>128</sup>)</code>, recovering <code class="font-mono">K</code> from a single known plaintext-ciphertext pair of AES remains infeasible&mdash;yet <code class="font-mono">H</code> alone enables universal forgery. <strong class="text-purple-300">AES-GCM-SIV</strong> avoids this by computing the synthetic IV <code class="font-mono">T = PRF(K&#8321;, N, A, P)</code> <em>first</em> and feeding <code class="font-mono">T</code> as the CTR IV, so distinct plaintexts get distinct keystreams even under an identical nonce (at the cost of 2 passes / buffering).
+            </p>
+          </details>
+
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-4">
+            <summary class="font-mono text-xs md:text-sm text-purple-300 font-bold flex items-center justify-between">
+              <span>Seal III &middot; Your system uses AES-256-GCM with fresh random 96-bit nonces. What 4 attacks still succeed over a live socket?</span>
+              <span class="text-slate-500 text-xs">[reveal]</span>
+            </summary>
+            <p class="text-xs text-slate-300 mt-2.5 leading-relaxed">
+              (1) <strong class="text-rose-300">Replay</strong> (resending a past valid packet), (2) <strong class="text-rose-300">Re-ordering</strong> (swapping packets 1 and 2), (3) <strong class="text-rose-300">Silent Dropping</strong>, and (4) <strong class="text-rose-300">Reflection</strong> (feeding Alice&rsquo;s ciphertext back to Alice). Defeat all four by binding strictly increasing sequence numbers into nonces/AAD and deriving distinct directional keys for <code class="font-mono">A&rarr;B</code> vs <code class="font-mono">B&rarr;A</code> (KL &sect;5.4; PC &sect;8.4.1)&mdash;plus note that 96-bit <em>random</em> nonces hit birthday collision risk around <code class="font-mono">2<sup>32</sup></code> messages!
+            </p>
+          </details>
+        </div>
+
+        <!-- Bottom 3-Card Beyond the Seal Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-sky-300 font-bold uppercase">Reminds &middot; Days 9 &amp; 12</div>
+            <div class="text-white font-semibold">Padding Oracles &amp; HMAC / Poly1305</div>
+            <p class="text-slate-400 leading-relaxed">Why unauthenticated CBC bleeds plaintext byte-by-byte and how Wegman&ndash;Carter polynomials power GMAC &amp; Poly1305.</p>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-emerald-300 font-bold uppercase">Bridges To &middot; Days 14 &amp; 15</div>
+            <div class="text-white font-semibold">Passwords, KDFs &amp; WireGuard</div>
+            <p class="text-slate-400 leading-relaxed">Deriving independent AEAD keys safely via HKDF/Argon2, and seeing ChaCha20-Poly1305 lock down real VPN tunnels.</p>
+          </div>
+          <div class="rounded-xl border border-amber-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-amber-300 font-bold uppercase">Production Rule</div>
+            <div class="text-white font-semibold">AEAD by Default, Full Tags</div>
+            <p class="text-slate-400 leading-relaxed">Use <code class="font-mono text-emerald-300">AES-256-GCM</code> (counter nonces), <code class="font-mono text-emerald-300">ChaCha20-Poly1305</code>, or <code class="font-mono text-purple-300">AES-GCM-SIV</code> when nonces might repeat.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- STICKY RIGHT "ON THIS SCROLL" TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-4">
+      <div class="rounded-2xl border border-slate-800 bg-[#0c1322]/90 p-4 space-y-2">
+        <div class="font-mono text-xs uppercase tracking-wider text-emerald-300 font-bold pb-1.5 border-b border-slate-800">On This Scroll</div>
+        <nav id="toc-nav" class="space-y-0.5 font-mono">
+          <a href="#myth-hook" class="toc-link active">00 &middot; Twin-Seal Threat</a>
+          <a href="#aead-definitions" class="toc-link">01 &middot; AEAD &amp; EtM Proof</a>
+          <a href="#aes-gcm-circuit" class="toc-link">02 &middot; AES-GCM &amp; GHASH</a>
+          <a href="#aead-landscape" class="toc-link">03 &middot; OCB, SIV &amp; Sessions</a>
+          <a href="#cryptex-playground" class="toc-link">04 &middot; Cryptex Attack Lab</a>
+          <a href="#hacker-lab" class="toc-link">05 &middot; Python Hacker Lab</a>
+          <a href="#beyond-seal" class="toc-link">06 &middot; Keeper&rsquo;s 3-Seal Check</a>
+        </nav>
+      </div>
+      <div class="rounded-2xl border border-slate-800 bg-[#0c1322]/90 p-4 text-xs font-mono space-y-2">
+        <div class="text-amber-300 font-bold uppercase">Core Invariants</div>
+        <div class="text-slate-300 leading-relaxed">
+          <code class="text-emerald-300">AEAD</code>(K, N, A, P) &rarr; (C, T)<br/>
+          <code class="text-amber-300">H</code> = AES<sub>K</sub>(0<sup>128</sup>)<br/>
+          <code class="text-sky-300">T</code> = GHASH<sub>H</sub>(A,C) &oplus; E<sub>K</sub>(J&#8320;)<br/>
+          <code class="text-rose-300">Reuse</code>: H = ((&Delta;T&middot;&Delta;C<sup>&minus;1</sup>))<sup>2^127</sup><br/>
+          <code class="text-purple-300">Short Tag</code>: Pr &le; 2<sup>m</sup>/2<sup>t</sup>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SCROLL-SPY FOR STICKY TOC
+    // =========================================================================
+    (function () {
+      const links = Array.from(document.querySelectorAll('#toc-nav .toc-link'));
+      const secs = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+      const obs = new IntersectionObserver(entries => {
+        entries.forEach(e => {
+          if (e.isIntersecting) {
+            links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + e.target.id));
+          }
+        });
+      }, { rootMargin: '-20% 0px -65% 0px' });
+      secs.forEach(s => obs.observe(s));
+    })();
+
+    // =========================================================================
+    // 2. CRYPTEX I: COMPOSITION EXPLOIT INSPECTOR
+    // =========================================================================
+    (function () {
+      let scheme = 'etm', probe = 'repeat';
+      const META = {
+        etm:    { badge: 'SECURE (CCA + INT-CTXT)', cls: 'bg-emerald-950 text-emerald-300 border-emerald-700/70', wire: 'C = Enc(K_E, P)  |  T = MAC(K_M, N || len(A) || A || C)' },
+        mte:    { badge: 'VULNERABLE TO PADDING ORACLE', cls: 'bg-amber-950 text-amber-300 border-amber-700/70', wire: 'T = MAC(K_M, P)  |  C = CBC-Enc(K_E, P || T || PKCS7_Pad)' },
+        eam:    { badge: 'BROKEN CPA SECRECY', cls: 'bg-rose-950 text-rose-300 border-rose-700/70', wire: 'C = Enc(K_E, P)  |  T = DetMAC(K_M, P)' },
+        shared: { badge: 'CATASTROPHIC KEY-REUSE LEAK', cls: 'bg-rose-950 text-rose-300 border-rose-700/70', wire: 'C = F_k(P || r)  |  T = F_k^-1(C)  [Same key k!]' }
+      };
+      const OUTCOMES = {
+        etm: {
+          repeat: ['PASS · CPA-IND', 'text-emerald-300', 'Fresh nonce/IV produces fresh random C1 != C2, so T1 = MAC(K_M, C1) != T2 = MAC(K_M, C2). Zero equality leak!'],
+          flip:   ['PASS · REJECTED BEFORE DEC', 'text-emerald-300', 'Receiver checks Vrfy(K_M, C*, T) FIRST -> fails in constant time -> returns ⊥ without ever touching Dec(K_E) or padding!'],
+          aad:    ['PASS · AAD BOUND', 'text-emerald-300', 'Tampering with A changes length-framed MAC input -> tag mismatch -> packet dropped before decryption.'],
+          invert: ['PASS · INDEPENDENT KEYS', 'text-emerald-300', 'K_M is independent of K_E; tag T is pseudorandom over C and reveals zero bits of P.']
+        },
+        mte: {
+          repeat: ['PASS · TAG HIDDEN', 'text-emerald-300', 'Because T is encrypted inside CBC with a fresh IV, repeated plaintexts yield indistinguishable ciphertexts.'],
+          flip:   ['PWN · PADDING/TIMING ORACLE!', 'text-rose-300', 'Receiver MUST decrypt C* first! Invalid PKCS#7 padding fails early (~0.4µs) vs valid padding + bad MAC (~18µs). Attacker recovers P byte-by-byte (TLS Lucky13 / Vaudenay)!'],
+          aad:    ['WARN · REQUIRES EXPLICIT BINDING', 'text-amber-300', 'Only caught AFTER full decryption; timing discrepancy still leaks CBC padding validity.'],
+          invert: ['PASS · TAG MASKED', 'text-emerald-300', 'Tag is hidden beneath Enc(K_E), blocking direct tag-bit leaks.']
+        },
+        eam: {
+          repeat: ['PWN · EQUALITY LEAKED!', 'text-rose-300', 'Even though C1 != C2, deterministic T = MAC(K_M, P) is IDENTICAL (T1 == T2)! Adversary wins CPA game with probability 1.'],
+          flip:   ['WARN · DECRYPTS UNVERIFIED C*', 'text-amber-300', 'Receiver decrypts C* to obtain candidate P* before verifying MAC(K_M, P*), exposing decryption errors/side-channels.'],
+          aad:    ['WARN · LATE REJECTION', 'text-amber-300', 'Tampered AAD detected only after decrypting the payload.'],
+          invert: ['PWN · GENERIC MAC CAN LEAK P', 'text-rose-300', 'A strongly unforgeable MAC need not hide P (e.g., appending MSB(P) to tag stays unforgeable yet breaks EAV secrecy; KL §5.3.1).']
+        },
+        shared: {
+          repeat: ['PWN · PLAINTEXT IN TAG!', 'text-rose-300', 'Tag T = F_k^-1(F_k(P || r)) = P || r directly prints plaintext P in cleartext on the wire!'],
+          flip:   ['PWN · ALREADY BROKEN', 'text-rose-300', 'Confidentiality collapsed on packet #1 before any active ciphertext tampering was even needed.'],
+          aad:    ['PWN · KEY DOMAIN COLLISION', 'text-rose-300', 'Reusing one key across encryption & MAC invalidates Theorem 5.7 completely.'],
+          invert: ['PWN · EXACT INVERSE CANCEL', 'text-rose-300', 'Mac_k(Enc_k(P)) = F_k^-1(F_k(P || r)) = P || r (Katz & Lindell §5.3.1 counterexample).']
+        }
+      };
+
+      function render() {
+        document.querySelectorAll('#comp-schemes button').forEach(b => {
+          const on = b.dataset.scheme === scheme;
+          b.className = 'cryptex-btn px-2.5 py-2 rounded-lg border text-left ' + (on
+            ? 'border-emerald-500 bg-emerald-950/60 text-emerald-200 font-bold'
+            : 'border-slate-700 bg-[#090e1a] text-slate-300');
+        });
+        document.querySelectorAll('#comp-probes button').forEach(b => {
+          const on = b.dataset.probe === probe;
+          b.className = 'cryptex-btn px-2.5 py-2 rounded-lg border text-left ' + (on
+            ? 'border-sky-500 bg-sky-950/50 text-sky-200 font-bold'
+            : 'border-slate-700 bg-[#090e1a] text-slate-300');
+        });
+        const m = META[scheme];
+        const badge = document.getElementById('comp-badge');
+        badge.textContent = m.badge;
+        badge.className = 'font-mono text-xs px-2.5 py-1 rounded-full border ' + m.cls;
+        const [verdict, vCls, detail] = OUTCOMES[scheme][probe];
+        document.getElementById('comp-output').innerHTML =
+          `<div class="text-slate-400">WIRE FORMAT: <span class="text-sky-300">${m.wire}</span></div>` +
+          `<div class="font-bold ${vCls}">PROBE RESULT &rarr; ${verdict}</div>` +
+          `<div class="text-slate-300 leading-relaxed">${detail}</div>`;
+      }
+
+      document.getElementById('comp-schemes').addEventListener('click', e => {
+        if (e.target.dataset.scheme) { scheme = e.target.dataset.scheme; render(); }
+      });
+      document.getElementById('comp-probes').addEventListener('click', e => {
+        if (e.target.dataset.probe) { probe = e.target.dataset.probe; render(); }
+      });
+      render();
+    })();
+
+    // =========================================================================
+    // 3. CRYPTEX II: EXACT 128-BIT BIGINT GF(2^128) FORBIDDEN ATTACK vs SIV
+    // =========================================================================
+    (function () {
+      const GCM_R = 0xE1n << 120n;
+      const GF_ONE = 1n << 127n;
+      const MASK128 = (1n << 128n) - 1n;
+
+      function gfMul(x, y) {
+        let z = 0n, v = y;
+        for (let i = 127n; i >= 0n; i--) {
+          if ((x >> i) & 1n) z ^= v;
+          const lsb = v & 1n;
+          v >>= 1n;
+          if (lsb) v ^= GCM_R;
+        }
+        return z;
+      }
+      function gfPow(base, exp) {
+        let res = GF_ONE, cur = base, e = exp;
+        while (e > 0n) {
+          if (e & 1n) res = gfMul(res, cur);
+          cur = gfMul(cur, cur);
+          e >>= 1n;
+        }
+        return res;
+      }
+      function gfInv(x) { return gfPow(x, (1n << 128n) - 2n); }
+      function gfSqrt(x) {
+        let cur = x;
+        for (let i = 0; i < 127; i++) cur = gfMul(cur, cur);
+        return cur;
+      }
+      function strTo128(s) {
+        let out = 0n;
+        for (let i = 0; i < 16; i++) {
+          const code = i < s.length ? (s.charCodeAt(i) & 0xff) : 0x20;
+          out = (out << 8n) | BigInt(code);
+        }
+        return out;
+      }
+      function hex128(x) { return x.toString(16).padStart(32, '0'); }
+      // Fast deterministic 128-bit PRF using splitmix-style mixing in BigInt for simulation keystreams
+      function toyPRF128(seed, tag) {
+        let x = (seed ^ (tag * 0x9e3779b97f4a7c15f39cc0605cedc834n)) & MASK128;
+        for (let r = 0; r < 5; r++) {
+          x ^= (x >> 33n);
+          x = (x * 0xff51afd7ed558ccd1a85ec53n) & MASK128;
+          x ^= (x >> 29n);
+          x = (x * 0xc4ceb9fe1a85ec536a09e667n) & MASK128;
+        }
+        return x & MASK128;
+      }
+      function ghash1Block(H, aad128, ct128) {
+        const lenBlk = (128n << 64n) | 128n; // 128-bit AAD, 128-bit CT
+        let y = gfMul(aad128, H);
+        y = gfMul(y ^ ct128, H);
+        y = gfMul(y ^ lenBlk, H);
+        return y;
+      }
+
+      let masterSeed = 0x7a9c3e10f42d8b651122334455667788n;
+      let trueH = toyPRF128(masterSeed, 0n) | 1n;
+      let mode = 'reuse';
+
+      function updateModeBtns() {
+        document.querySelectorAll('#gcm-mode-btns button').forEach(b => {
+          const on = b.dataset.mode === mode;
+          let activeCls = 'border-rose-500 bg-rose-950/70 text-rose-200 font-bold';
+          if (mode === 'unique') activeCls = 'border-emerald-500 bg-emerald-950/70 text-emerald-200 font-bold';
+          if (mode === 'siv') activeCls = 'border-purple-500 bg-purple-950/70 text-purple-200 font-bold';
+          b.className = 'cryptex-btn px-2.5 py-1 rounded-lg border ' + (on ? activeCls : 'border-slate-700 bg-[#090e1a] text-slate-300');
+        });
+      }
+
+      function runSim() {
+        const p1Str = document.getElementById('gcm-p1').value || 'PAY:$00010->ALIC';
+        const p2Str = document.getElementById('gcm-p2').value || 'PAY:$00025->BOB!';
+        const evStr = document.getElementById('gcm-evil').value || 'PAY:$99999->EVE!';
+        const P1 = strTo128(p1Str), P2 = strTo128(p2Str), PEv = strTo128(evStr);
+        const AAD = strTo128('hdr:v1|role=user');
+        const EVIL_AAD = strTo128('hdr:v1|role=ROOT');
+        const t0 = performance.now();
+
+        if (mode === 'reuse') {
+          if (P1 === P2) {
+            document.getElementById('gcm-telemetry').innerHTML =
+              '<div class="text-amber-300">Make Packet 1 and Packet 2 differ by at least 1 character so &Delta;C = C1 &oplus; C2 &ne; 0!</div>';
+            return;
+          }
+          const ks = toyPRF128(masterSeed, 2n);
+          const sMask = toyPRF128(masterSeed, 1n);
+          const C1 = P1 ^ ks, C2 = P2 ^ ks;
+          const T1 = ghash1Block(trueH, AAD, C1) ^ sMask;
+          const T2 = ghash1Block(trueH, AAD, C2) ^ sMask;
+          // Exact Forbidden Attack over GF(2^128)
+          const hSq = gfMul(T1 ^ T2, gfInv(C1 ^ C2));
+          const recH = gfSqrt(hSq);
+          const recS = T1 ^ ghash1Block(recH, AAD, C1);
+          const evilC = PEv ^ (C1 ^ P1);
+          const forgedT = ghash1Block(recH, EVIL_AAD, evilC) ^ recS;
+          const victimCheck = (forgedT === (ghash1Block(trueH, EVIL_AAD, evilC) ^ sMask));
+          const ms = (performance.now() - t0).toFixed(1);
+          document.getElementById('gcm-status').textContent = `Solved in ${ms}ms · Exact 128-bit match!`;
+          document.getElementById('gcm-telemetry').innerHTML = `
+            <div class="text-slate-400">True Victim H &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: <span class="text-amber-300">${hex128(trueH)}</span></div>
+            <div class="text-slate-400">Recovered H (127 sq) : <span class="text-rose-300 font-bold">${hex128(recH)}</span> <span class="text-emerald-300">[EXACT MATCH]</span></div>
+            <div class="text-slate-400">Leaked P1 &oplus; P2 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: <span class="text-rose-200">${hex128(C1 ^ C2)}</span> (equals C1 &oplus; C2!)</div>
+            <div class="text-slate-400">Forged AAD &amp; Payload : <span class="text-rose-300">hdr:v1|role=ROOT</span> &middot; <span class="text-white">${evStr.padEnd(16,' ')}</span></div>
+            <div class="text-slate-400">Forged 128-bit Tag T*: <span class="text-amber-300">${hex128(forgedT)}</span></div>
+            <div class="pt-1 font-bold text-rose-400">VICTIM GCM_OPEN VERDICT: ${victimCheck ? 'ACCEPTED FORGERY! (Universal Integrity Collapse)' : 'REJECTED'}</div>`;
+        } else if (mode === 'unique') {
+          const C1 = P1 ^ toyPRF128(masterSeed, 102n);
+          const C2 = P2 ^ toyPRF128(masterSeed, 202n);
+          const T1 = ghash1Block(trueH, AAD, C1) ^ toyPRF128(masterSeed, 101n);
+          const T2 = ghash1Block(trueH, AAD, C2) ^ toyPRF128(masterSeed, 201n);
+          const bogusH = C1 !== C2 ? gfSqrt(gfMul(T1 ^ T2, gfInv(C1 ^ C2))) : 0n;
+          const ms = (performance.now() - t0).toFixed(1);
+          document.getElementById('gcm-status').textContent = `Evaluated in ${ms}ms · Nonces N1 != N2`;
+          document.getElementById('gcm-telemetry').innerHTML = `
+            <div class="text-slate-400">True Victim H &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: <span class="text-amber-300">${hex128(trueH)}</span></div>
+            <div class="text-slate-400">Attacker Guess H&prime; &nbsp;&nbsp;: <span class="text-slate-500">${hex128(bogusH)}</span> <span class="text-emerald-300">[GARBAGE &ne; H]</span></div>
+            <div class="text-slate-300">Because <span class="text-emerald-300">AES_K(N1||1) &ne; AES_K(N2||1)</span>, blinding masks do NOT cancel in T1 &oplus; T2!</div>
+            <div class="pt-1 font-bold text-emerald-300">VICTIM GCM_OPEN VERDICT: FORGERY REJECTED (&perp;) &middot; SECRECY &amp; INTEGRITY INTACT</div>`;
+        } else {
+          // AES-GCM-SIV Shield under SAME nonce N = 0^96
+          const siv1 = toyPRF128(masterSeed ^ 0x55n, P1 ^ AAD);
+          const siv2 = toyPRF128(masterSeed ^ 0x55n, P2 ^ AAD);
+          const C1 = P1 ^ toyPRF128(masterSeed, siv1);
+          const C2 = P2 ^ toyPRF128(masterSeed, siv2);
+          const sameMsg = (P1 === P2);
+          const ms = (performance.now() - t0).toFixed(1);
+          document.getElementById('gcm-status').textContent = `Evaluated in ${ms}ms · Same Nonce N=0^96`;
+          document.getElementById('gcm-telemetry').innerHTML = `
+            <div class="text-slate-400">Same Nonce N=0^96 &rarr; Synthetic IV 1: <span class="text-purple-300">${hex128(siv1)}</span></div>
+            <div class="text-slate-400">Same Nonce N=0^96 &rarr; Synthetic IV 2: <span class="text-purple-300">${hex128(siv2)}</span></div>
+            <div class="text-slate-400">C1 &oplus; C2 vs P1 &oplus; P2 &nbsp;: <span class="text-emerald-300">${hex128(C1 ^ C2)}</span> ${sameMsg ? '(exact duplicate P1 == P2 detected)' : '&ne; ' + hex128(P1 ^ P2) + ' (ZERO XOR LEAK!)'}</div>
+            <div class="pt-1 font-bold text-purple-300">SIV SHIELD VERDICT: ${sameMsg ? 'Leaks ONLY exact duplicate equality; H &amp; tags remain unforgeable!' : 'Distinct synthetic IVs! Zero keystream reuse, zero H recovery!'}</div>`;
+        }
+      }
+
+      document.getElementById('gcm-mode-btns').addEventListener('click', e => {
+        if (e.target.dataset.mode) { mode = e.target.dataset.mode; updateModeBtns(); runSim(); }
+      });
+      document.getElementById('gcm-run').addEventListener('click', runSim);
+      document.getElementById('gcm-rekey').addEventListener('click', () => {
+        masterSeed = (masterSeed * 6364136223846793005n + 1442695040888963407n) & MASK128;
+        trueH = toyPRF128(masterSeed, 0n) | 1n;
+        runSim();
+      });
+      updateModeBtns();
+      runSim();
+    })();
+
+    // =========================================================================
+    // 4. COPY PYTHON LAB SNIPPET
+    // =========================================================================
+    document.getElementById('copy-lab-btn').addEventListener('click', function () {
+      const code = document.getElementById('lab-code').innerText;
+      navigator.clipboard && navigator.clipboard.writeText(code);
+      const old = this.textContent;
+      this.textContent = 'Copied!';
+      setTimeout(() => { this.textContent = old; }, 1400);
+    });
+  </script>
+</body>
+</html>
