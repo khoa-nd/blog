@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 15 &middot; [Early App 2] Symmetric Crypto in the Wild: Merkle Trees, XTS Disk Locks &amp; WireGuard</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 120%; }
+    .cryptex-root { background: radial-gradient(ellipse at 82% 8%, rgba(251,191,36,.08), transparent 44%), radial-gradient(ellipse at 14% 46%, rgba(52,211,153,.07), transparent 44%), radial-gradient(ellipse at 78% 84%, rgba(192,132,252,.08), transparent 42%), #06090f; color: #e2e8f0; min-height: 100vh; }
+    .cryptex-stage { background: #0b1220; color: #e2e8f0; border: 1.5px solid #1e293b; border-radius: 16px; box-shadow: 0 18px 42px rgba(0,0,0,.45); }
+    .cryptex-table { width: 100%; border-collapse: collapse; font-size: .82rem; color: #e2e8f0; background: #090e1a; }
+    .cryptex-table th, .cryptex-table td { border: 1.5px solid #283548; padding: 9px 11px; text-align: left; vertical-align: top; }
+    .cryptex-table th { text-align: center; font-weight: 700; background: #0f172a; color: #f8fafc; }
+    .cryptex-table th span { display: block; font-weight: 400; font-style: italic; color: #94a3b8; font-size: .72rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: #94a3b8; font-size: .82rem; text-decoration: none; transition: color .15s, border-color .15s; }
+    .toc-link:hover, .toc-link.active { color: #34d399; border-left-color: #34d399; font-weight: 600; }
+    .cryptex-btn { transition: transform .12s ease, border-color .15s ease, background-color .15s ease; }
+    .cryptex-btn:hover { transform: translateY(-1px); }
+    details summary { cursor: pointer; list-style: none; }
+    details summary::-webkit-details-marker { display: none; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #06090f;
+    --content: #090e1a;
+    --card: #0c1322;
+    --sidebar: #090e1a;
+    --border: #1e293b;
+    --card-border: #1e293b;
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --placeholder: #64748b;
+    --code-foreground: #34d399;
+    --primary: #10b981;
+    --primary-foreground: #022c22;
+    --secondary: #052e1c;
+    --secondary-foreground: #6ee7b7;
+    --accent: #2b1905;
+    --link: #34d399;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #f87171;
+    --chart-1: #34d399;
+    --chart-2: #fbbf24;
+    --chart-3: #c084fc;
+    --chart-4: #60a5fa;
+    --chart-5: #f87171;
+    --chart-6: #2dd4bf;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #06090f;
+    color: #e2e8f0;
+  }
+  .pub-nav-bar {
+    background: #090e1a;
+    border-bottom: 1px solid #1e293b;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #34d399;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    color: #fbbf24;
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: #052e1c;
+    border: 1px solid #10b981;
+    color: #6ee7b7 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="cryptex-root antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../cryptography-all-in-one.html">&larr; Codex Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-15-a2-app-wireguard-xts-disk-merkle-trees.py" target="_blank" rel="noopener">Hacker Lab (.py)</a></div><div class="pub-nav-pills"><a href="day-14-a2-app-passwords-salting-stretching-kdf.html">&larr; Day 14</a> &middot; <span style="font-weight:700;color:#fbbf24;">DAY 15 / 56 &middot; KL §6.6.1–6.6.2 · PC Ch.8, §9.3 · SC Ch.4, Ch.8</span></div></div></nav>
+
+
+  <!-- TOP OBSIDIAN TELEMETRY BAR -->
+  <header class="sticky top-0 z-20 bg-[#06090f]/95 backdrop-blur border-b border-slate-800 px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-mono font-bold text-slate-950 bg-emerald-400">&#9670;</span>
+        <span class="font-bold text-sm tracking-tight text-slate-100">Cryptography - All-in-one &middot; Day 15 / 56</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/70">Arc II &middot; Early App 2</span>
+        <span class="px-2.5 py-1 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">~60m Study</span>
+        <span class="hidden md:inline text-slate-400">KL &sect;6.6.1&ndash;6.6.2 &middot; PC Ch.8, &sect;9.3 &middot; SC Ch.4, Ch.8</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING GRIMOIRE -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER GRIMOIRE COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- SECTION 00: MYTH & THREAT HOOK (10 MIN)                   -->
+      <!-- ========================================================= -->
+      <section id="myth-hook" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-mono text-amber-300/90">ARC II: SYMMETRIC FORGE &amp; FIRST APPLICATIONS &rsaquo; KL &sect;6.6.1&ndash;6.6.2 &middot; PC Ch.8, &sect;9.3 &middot; SC Ch.1, 4, 7, 8</div>
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-white leading-tight">
+          [Early App 2] Symmetric Crypto in the Wild: Merkle Trees, XTS Disk Locks &amp; WireGuard
+        </h1>
+        <p class="text-base text-slate-300 leading-relaxed">
+          We haven&rsquo;t forged a single public key yet&mdash;and already symmetric primitives lock down the backbone of modern infrastructure.
+          When <strong class="text-emerald-300">Git</strong> or <strong class="text-emerald-300">BitTorrent</strong> verifies a 4 KB slice inside a 50 GB archive, when <strong class="text-amber-300">FileVault / BitLocker / LUKS</strong> encrypts a 4096-byte NVMe disk sector with zero extra bytes for an IV or MAC tag, and when <strong class="text-sky-300">WireGuard</strong> blasts authenticated UDP datagrams out of order across hostile routers&mdash;naive textbook primitives shatter instantly.
+          <strong class="text-white">How do Merkle hash trees, tweakable XTS-AES disk locks, and directional AEAD tunnels scale symmetric crypto to gigabytes without opening fatal side doors?</strong>
+        </p>
+
+        <!-- 1-Hour Cognitive Pacing Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-amber-300 font-bold">10m</span> Gigabytes Under Siege</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-emerald-300 font-bold">25m</span> Merkle, XTS &amp; Tunnels</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-purple-300 font-bold">10m</span> Cryptex Playground</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-sky-300 font-bold">15m</span> Python Lab &amp; Seals</div>
+        </div>
+
+        <!-- Irreducible Security Seal Admonition -->
+        <div class="rounded-xl border border-amber-500/40 bg-[#0c1322] p-4 flex gap-3.5 items-start shadow-lg">
+          <div class="w-1 self-stretch rounded-full bg-gradient-to-b from-amber-400 via-emerald-400 to-purple-400 shrink-0"></div>
+          <div class="space-y-1.5 text-sm">
+            <div class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold">Irreducible Security Seal &middot; Shape the Symmetric Architecture to the Medium</div>
+            <p class="text-slate-300 leading-relaxed">
+              Every medium imposes a hard physical constraint:
+              (1) <strong class="text-emerald-300">Untrusted bulk storage</strong> needs <code class="font-mono text-xs text-emerald-300">O(1)</code> trusted root state and <code class="font-mono text-xs text-emerald-300">O(log t)</code> integrity proofs &rarr; <strong class="text-white">Domain-Separated Merkle Trees</strong>.
+              (2) <strong class="text-amber-300">Fixed-width disk sectors</strong> forbid byte expansion (no room for IVs or tags!) &rarr; <strong class="text-white">Tweakable XTS-AES</strong> (<code class="font-mono text-xs text-amber-300">E<sub>K1</sub>(P &oplus; T) &oplus; T</code>), trading authenticity for zero-overhead confidentiality.
+              (3) <strong class="text-sky-300">Lossy, hostile UDP networks</strong> demand <strong class="text-white">4-key directional AEAD channels</strong>, strict non-wrapping counters, MAC-before-release discipline, and an <code class="font-mono text-xs text-sky-300">O(1)</code> sliding replay bitmap.
+            </p>
+          </div>
+        </div>
+
+        <!-- 3-Card Threat Verdict Strip -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-emerald-300 font-bold">MERKLE DOMAIN SEPARATION</div>
+            <div class="text-slate-300 leading-relaxed">KL &sect;6.6.2 Theorem 6.11 holds only for fixed <code class="text-emerald-200">t</code>; without <code class="text-emerald-200">0x00/0x01</code> prefixes, internal nodes forge as leaves!</div>
+          </div>
+          <div class="rounded-xl border border-amber-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-amber-300 font-bold">XTS = NO INTEGRITY TAG</div>
+            <div class="text-slate-300 leading-relaxed">SC Ch.1 &amp; IEEE 1619: XTS kills ECB patterns &amp; cross-sector copy-paste, but an Evil Maid can flip bits or roll back sectors silently.</div>
+          </div>
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-rose-300 font-bold">VERIFY BEFORE RELEASE</div>
+            <div class="text-slate-300 leading-relaxed">PC &sect;8.4.3: releasing a single unauthenticated decrypted byte leaks keystream; WireGuard mutates its replay bitmap <em>only</em> after Poly1305 passes.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 01: MERKLE TREES & CONTENT ADDRESSING             -->
+      <!-- ========================================================= -->
+      <section id="merkle-trees" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60">01</span>
+          Fingerprinting, Deduplication &amp; Merkle Trees (KL &sect;6.6.1&ndash;6.6.2)
+        </h2>
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          If <code class="font-mono text-xs text-emerald-300">H</code> is collision-resistant, <code class="font-mono text-xs text-emerald-300">H(x)</code> acts as a globally unique <strong class="text-white">cryptographic fingerprint</strong> (KL &sect;6.6.1): antivirus databases match malware digests, cloud storage deduplicates identical videos by hash pointer, and Git/IPFS/BitTorrent address content by digest.
+          Now suppose you outsource <code class="font-mono text-xs text-sky-300">t</code> chunks <code class="font-mono text-xs text-slate-200">x&#8321;, &hellip;, x<sub>t</sub></code> to an untrusted server and want to retrieve and verify a single chunk <code class="font-mono text-xs text-emerald-300">x<sub>i</sub></code> without storing <code class="font-mono text-xs text-rose-300">O(t)</code> local hashes or re-downloading all <code class="font-mono text-xs text-rose-300">t</code> files.
+        </p>
+
+        <div class="rounded-xl border border-purple-800/50 bg-[#090e1a] p-4 font-mono text-xs text-slate-300 space-y-2">
+          <div class="text-purple-300 font-bold uppercase">KL Theorem 6.11 &middot; Merkle Tree Collision Resistance &amp; Logarithmic Proofs</div>
+          <div class="text-white text-sm">
+            Leaf: h<sub>i</sub> = H(0x00 &parallel; x<sub>i</sub>) &nbsp;&nbsp;|&nbsp;&nbsp; Internal: h<sub>L..R</sub> = H(0x01 &parallel; h<sub>L</sub> &parallel; h<sub>R</sub>) &nbsp;&nbsp;|&nbsp;&nbsp; Proof size: &lceil;log&#8322; t&rceil; &middot; |H|
+          </div>
+          <p class="text-slate-400 font-sans text-xs leading-relaxed">
+            For <strong class="text-white">t = 1,048,576 chunks</strong> (e.g., a 4 GB Linux ISO split into 4 KB blocks), the client stores just <strong class="text-emerald-300">32 bytes</strong> (the root <code class="font-mono">h<sub>root</sub></code>), and verifying any single chunk needs only <strong class="text-sky-300">20 sibling hashes (640 bytes)</strong>!
+            <strong class="text-rose-300">Critical variable-t trap (KL &sect;6.6.2 &amp; RFC 6962):</strong> if leaf hashes and internal node hashes share the exact same domain (<code class="font-mono">H(x)</code> vs <code class="font-mono">H(h<sub>L</sub>&parallel;h<sub>R</sub>)</code>), an attacker can submit two concatenated level-0 hashes <code class="font-mono text-rose-200">(h<sub>1</sub>&parallel;h<sub>2</sub>)</code> as a fake leaf in a smaller tree and reproduce the <em>identical</em> root! Prefixing leaves with <code class="font-mono text-emerald-300">0x00</code> and internal nodes with <code class="font-mono text-emerald-300">0x01</code> makes the domains strictly disjoint.
+          </p>
+        </div>
+
+        <!-- COMPACT MERKLE AUTHENTICATION PATH SVG -->
+        <div class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <div class="text-xs font-mono text-slate-400 mb-3 flex flex-wrap items-center justify-between gap-2">
+            <span>MERKLE INCLUSION PROOF FOR CHUNK x&#8323; (KL FIG. 6.5 &middot; t = 8 LEAVES)</span>
+            <span class="text-emerald-300">Client Trust Anchor: 32B Root Only</span>
+          </div>
+          <svg viewBox="0 0 760 235" class="w-full min-w-[600px] h-auto" role="img" aria-label="Merkle tree diagram showing logarithmic sibling proof for chunk x3">
+            <!-- Edges -->
+            <g stroke="#334155" stroke-width="1.6">
+              <line x1="380" y1="42" x2="200" y2="88"/>
+              <line x1="380" y1="42" x2="560" y2="88"/>
+              <line x1="200" y1="112" x2="110" y2="148"/>
+              <line x1="200" y1="112" x2="290" y2="148"/>
+              <line x1="560" y1="112" x2="470" y2="148"/>
+              <line x1="560" y1="112" x2="650" y2="148"/>
+              <line x1="110" y1="172" x2="65" y2="198"/>
+              <line x1="110" y1="172" x2="155" y2="198"/>
+              <line x1="290" y1="172" x2="245" y2="198"/>
+              <line x1="290" y1="172" x2="335" y2="198"/>
+              <line x1="470" y1="172" x2="425" y2="198"/>
+              <line x1="470" y1="172" x2="515" y2="198"/>
+              <line x1="650" y1="172" x2="605" y2="198"/>
+              <line x1="650" y1="172" x2="695" y2="198"/>
+            </g>
+            <!-- Highlighted recomputation path -->
+            <g stroke="#34d399" stroke-width="2.4">
+              <line x1="245" y1="198" x2="290" y2="172"/>
+              <line x1="290" y1="148" x2="200" y2="112"/>
+              <line x1="200" y1="88" x2="380" y2="42"/>
+            </g>
+            <!-- Proof sibling rays -->
+            <g stroke="#60a5fa" stroke-width="2" stroke-dasharray="5 3">
+              <line x1="335" y1="198" x2="290" y2="172"/>
+              <line x1="110" y1="148" x2="200" y2="112"/>
+              <line x1="560" y1="88" x2="380" y2="42"/>
+            </g>
+
+            <!-- Level 3: Root -->
+            <rect x="298" y="12" width="164" height="32" rx="9" fill="#2b1905" stroke="#fbbf24" stroke-width="1.8"/>
+            <text x="380" y="33" text-anchor="middle" fill="#fbbf24" font-size="13" font-family="ui-monospace, monospace" font-weight="700">Root h&#8321;..&#8328; (Trusted)</text>
+
+            <!-- Level 2 -->
+            <rect x="135" y="84" width="130" height="28" rx="8" fill="#052e1c" stroke="#34d399" stroke-width="1.8"/>
+            <text x="200" y="103" text-anchor="middle" fill="#34d399" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">h&#8321;..&#8324;' (Computed)</text>
+            <rect x="495" y="84" width="130" height="28" rx="8" fill="#0c2342" stroke="#60a5fa" stroke-width="1.8"/>
+            <text x="560" y="103" text-anchor="middle" fill="#93c5fd" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">h&#8325;..&#8328; (Proof #3)</text>
+
+            <!-- Level 1 -->
+            <rect x="52" y="146" width="116" height="26" rx="8" fill="#0c2342" stroke="#60a5fa" stroke-width="1.8"/>
+            <text x="110" y="164" text-anchor="middle" fill="#93c5fd" font-size="12" font-family="ui-monospace, monospace" font-weight="700">h&#8321;..&#8322; (Proof #2)</text>
+            <rect x="232" y="146" width="116" height="26" rx="8" fill="#052e1c" stroke="#34d399" stroke-width="1.8"/>
+            <text x="290" y="164" text-anchor="middle" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700">h&#8323;..&#8324;' (Comp.)</text>
+            <rect x="424" y="146" width="92" height="26" rx="8" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+            <text x="470" y="164" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace">h&#8325;..&#8326;</text>
+            <rect x="604" y="146" width="92" height="26" rx="8" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+            <text x="650" y="164" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace">h&#8327;..&#8328;</text>
+
+            <!-- Level 0: Leaves -->
+            <g font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">
+              <rect x="33" y="198" width="64" height="28" rx="7" fill="#0f172a" stroke="#475569" stroke-width="1.4"/>
+              <text x="65" y="216" fill="#94a3b8">h&#8321;</text>
+              <rect x="123" y="198" width="64" height="28" rx="7" fill="#0f172a" stroke="#475569" stroke-width="1.4"/>
+              <text x="155" y="216" fill="#94a3b8">h&#8322;</text>
+
+              <rect x="210" y="198" width="70" height="28" rx="7" fill="#052e1c" stroke="#34d399" stroke-width="2"/>
+              <text x="245" y="216" fill="#34d399" font-weight="700">x&#8323;&rarr;h&#8323;'</text>
+
+              <rect x="296" y="198" width="78" height="28" rx="7" fill="#0c2342" stroke="#60a5fa" stroke-width="1.8"/>
+              <text x="335" y="216" fill="#93c5fd" font-weight="700">h&#8324; (#1)</text>
+
+              <rect x="393" y="198" width="64" height="28" rx="7" fill="#0f172a" stroke="#475569" stroke-width="1.4"/>
+              <text x="425" y="216" fill="#94a3b8">h&#8325;</text>
+              <rect x="483" y="198" width="64" height="28" rx="7" fill="#0f172a" stroke="#475569" stroke-width="1.4"/>
+              <text x="515" y="216" fill="#94a3b8">h&#8326;</text>
+              <rect x="573" y="198" width="64" height="28" rx="7" fill="#0f172a" stroke="#475569" stroke-width="1.4"/>
+              <text x="605" y="216" fill="#94a3b8">h&#8327;</text>
+              <rect x="663" y="198" width="64" height="28" rx="7" fill="#0f172a" stroke="#475569" stroke-width="1.4"/>
+              <text x="695" y="216" fill="#94a3b8">h&#8328;</text>
+            </g>
+          </svg>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 02: XTS-AES TWEAKABLE DISK ENCRYPTION             -->
+      <!-- ========================================================= -->
+      <section id="xts-disk-locks" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-xs font-mono px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700/60">02</span>
+          Full-Disk Encryption: Tweakable XTS-AES &amp; The Evil-Maid Gap (SC Ch.1 &amp; 4)
+        </h2>
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          Encrypting data <strong class="text-white">at rest</strong> on a raw block device (SC p.15) breaks the assumptions of standard network modes.
+          A physical SSD/HDD sector is fixed at <strong class="text-amber-300">512 or 4096 bytes</strong>&mdash;there is <strong class="text-rose-300">zero extra space</strong> to store a random 128-bit IV or a 128-bit AEAD tag per sector, and the OS must read/write any sector in random-access order!
+          ECB leaks identical blocks across the drive; CTR with a static sector nonce catastrophically becomes a two-time pad the moment a sector is rewritten; CBC with a predictable IV (like ESSIV/sector number) suffers watermarking and block-splicing.
+          The industry solution (IEEE 1619, LUKS2, FileVault, BitLocker) is <strong class="text-amber-300">XTS-AES</strong> (<em class="text-slate-200">XEX-based Tweaked-Codebook with Ciphertext Stealing</em>): a <strong class="text-white">tweakable block cipher</strong> (SC p.17) whose public <em>tweak</em> binds every 16-byte block to both its <code class="font-mono text-xs text-sky-300">sector index i</code> and its <code class="font-mono text-xs text-emerald-300">block offset j</code>.
+        </p>
+
+        <!-- FOCAL-EXPANSION OBSIDIAN DIAGRAM: FULL-DISK VOLUME -> XTS-AES SUB-CIRCUIT -->
+        <div class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <div class="text-xs font-mono text-slate-400 mb-3 flex flex-wrap items-center justify-between gap-2">
+            <span>FULL-DISK STORAGE PIPELINE &rarr; XTS-AES (IEEE 1619) TWEAKABLE BLOCK SUB-CIRCUIT</span>
+            <span class="text-amber-300">Focal Module: XEX Masking + GF(2&sup1;&sup2;&sup8;) Tweak Doubling</span>
+          </div>
+          <svg viewBox="0 0 760 415" class="w-full min-w-[620px] h-auto" role="img" aria-label="Full-disk encryption architecture expanding the XTS-AES tweakable block cipher sub-circuit">
+            <defs>
+              <marker id="arrSky" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,1 L7,4 L0,7 Z" fill="#60a5fa"/>
+              </marker>
+              <marker id="arrEm" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,1 L7,4 L0,7 Z" fill="#34d399"/>
+              </marker>
+              <marker id="arrGold" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,1 L7,4 L0,7 Z" fill="#fbbf24"/>
+              </marker>
+              <marker id="arrPurp" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,1 L7,4 L0,7 Z" fill="#c084fc"/>
+              </marker>
+            </defs>
+
+            <!-- TOP OVERVIEW BAR -->
+            <text x="16" y="20" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" font-weight="700">SYSTEM VIEW &middot; LENGTH-PRESERVING DISK SECTOR PIPELINE (512B / 4096B)</text>
+
+            <!-- Box 1: OS Sector Write -->
+            <rect x="16" y="34" width="150" height="58" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="91" y="57" text-anchor="middle" fill="#93c5fd" font-size="13" font-family="ui-monospace, monospace" font-weight="700">OS Sector i</text>
+            <text x="91" y="76" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="ui-sans-serif, sans-serif">P&#8320; &parallel; P&#8321; &parallel; &hellip; &parallel; P&#8339;</text>
+
+            <line x1="166" y1="63" x2="210" y2="63" stroke="#60a5fa" stroke-width="1.8" marker-end="url(#arrSky)"/>
+
+            <!-- FOCAL MODULE (ARCANE GOLD) -->
+            <rect x="216" y="28" width="218" height="70" rx="11" fill="#2b1905" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="6 3"/>
+            <text x="325" y="54" text-anchor="middle" fill="#fbbf24" font-size="13.5" font-family="ui-monospace, monospace" font-weight="700">XTS-AES Block j</text>
+            <text x="325" y="73" text-anchor="middle" fill="#fde68a" font-size="12" font-family="ui-monospace, monospace">K&#8321; (Data) &middot; K&#8322; (Tweak)</text>
+            <text x="325" y="89" text-anchor="middle" fill="#f59e0b" font-size="11.5" font-family="ui-sans-serif, sans-serif">Parallel random-access unit</text>
+
+            <line x1="434" y1="63" x2="478" y2="63" stroke="#34d399" stroke-width="1.8" marker-end="url(#arrEm)"/>
+
+            <!-- Box 3: NVMe Ciphertext -->
+            <rect x="484" y="34" width="128" height="58" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75"/>
+            <text x="548" y="57" text-anchor="middle" fill="#34d399" font-size="13" font-family="ui-monospace, monospace" font-weight="700">Raw Disk</text>
+            <text x="548" y="76" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="ui-sans-serif, sans-serif">0-Byte Overhead</text>
+
+            <line x1="612" y1="63" x2="640" y2="63" stroke="#c084fc" stroke-width="1.7" stroke-dasharray="4 3" marker-end="url(#arrPurp)"/>
+
+            <!-- Box 4: Optional dm-verity -->
+            <rect x="646" y="34" width="100" height="58" rx="10" fill="#240b3b" stroke="#c084fc" stroke-width="1.6"/>
+            <text x="696" y="57" text-anchor="middle" fill="#d8b4fe" font-size="12" font-family="ui-monospace, monospace" font-weight="700">dm-verity</text>
+            <text x="696" y="76" text-anchor="middle" fill="#cbd5e1" font-size="11.5" font-family="ui-sans-serif, sans-serif">Merkle MAC</text>
+
+            <!-- DIVERGING AZURE CONE TO ZOOMED SUB-CIRCUIT -->
+            <polygon points="216,98 434,98 738,154 22,154" fill="#3b82f6" opacity="0.16"/>
+            <line x1="216" y1="98" x2="22" y2="154" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <line x1="434" y1="98" x2="738" y2="154" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5 4"/>
+
+            <!-- ZOOMED SUB-CIRCUIT PANEL -->
+            <rect x="20" y="154" width="720" height="248" rx="14" fill="#090e1a" stroke="#60a5fa" stroke-width="1.6"/>
+            <text x="38" y="177" fill="#93c5fd" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">ZOOMED SUB-CIRCUIT &middot; XTS BLOCK j ENCRYPTION: C_j = AES_{K1}(P_j &oplus; T_j) &oplus; T_j</text>
+
+            <!-- Upper lane: Tweak generator -->
+            <rect x="38" y="194" width="124" height="48" rx="9" fill="#0c2342" stroke="#60a5fa" stroke-width="1.6"/>
+            <text x="100" y="214" text-anchor="middle" fill="#93c5fd" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">Sector #i</text>
+            <text x="100" y="232" text-anchor="middle" fill="#cbd5e1" font-size="11.5" font-family="ui-monospace, monospace">128-bit LE</text>
+
+            <line x1="162" y1="218" x2="196" y2="218" stroke="#60a5fa" stroke-width="1.7" marker-end="url(#arrSky)"/>
+
+            <rect x="202" y="194" width="124" height="48" rx="9" fill="#2b1905" stroke="#fbbf24" stroke-width="1.7"/>
+            <text x="264" y="215" text-anchor="middle" fill="#fbbf24" font-size="13" font-family="ui-monospace, monospace" font-weight="700">AES-E(K&#8322;)</text>
+            <text x="264" y="233" text-anchor="middle" fill="#fde68a" font-size="11.5" font-family="ui-monospace, monospace">Base Tweak T&#8320;</text>
+
+            <line x1="326" y1="218" x2="362" y2="218" stroke="#fbbf24" stroke-width="1.7" marker-end="url(#arrGold)"/>
+
+            <rect x="368" y="192" width="176" height="52" rx="9" fill="#240b3b" stroke="#c084fc" stroke-width="1.8"/>
+            <text x="456" y="213" text-anchor="middle" fill="#d8b4fe" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">&otimes; &alpha;&#7478; in GF(2&sup1;&sup2;&sup8;)</text>
+            <text x="456" y="233" text-anchor="middle" fill="#e9d5ff" font-size="11.5" font-family="ui-monospace, monospace">shift &lt;&lt;1; carry &rArr; ^0x87</text>
+
+            <!-- Tweak tap lines down to pre-XOR and post-XOR -->
+            <line x1="544" y1="218" x2="612" y2="218" stroke="#c084fc" stroke-width="1.8"/>
+            <text x="578" y="210" text-anchor="middle" fill="#d8b4fe" font-size="12" font-family="ui-monospace, monospace" font-weight="700">T_j</text>
+            <!-- Branch left to pre-XOR -->
+            <path d="M566,218 L566,262 L252,262 L252,292" fill="none" stroke="#c084fc" stroke-width="1.8" marker-end="url(#arrPurp)"/>
+            <!-- Branch right to post-XOR -->
+            <path d="M612,218 L612,292" fill="none" stroke="#c084fc" stroke-width="1.8" marker-end="url(#arrPurp)"/>
+
+            <!-- Lower lane: Data path -->
+            <rect x="38" y="294" width="144" height="46" rx="9" fill="#0c2342" stroke="#60a5fa" stroke-width="1.6"/>
+            <text x="110" y="314" text-anchor="middle" fill="#93c5fd" font-size="12.5" font-family="ui-monospace, monospace" font-weight="700">Plaintext P_j</text>
+            <text x="110" y="331" text-anchor="middle" fill="#cbd5e1" font-size="11.5" font-family="ui-monospace, monospace">16 bytes (block j)</text>
+
+            <line x1="182" y1="317" x2="230" y2="317" stroke="#60a5fa" stroke-width="1.8" marker-end="url(#arrSky)"/>
+
+            <!-- Pre-XOR circle -->
+            <circle cx="252" cy="317" r="16" fill="#0f172a" stroke="#c084fc" stroke-width="2"/>
+            <text x="252" y="323" text-anchor="middle" fill="#f8fafc" font-size="18" font-family="ui-monospace, monospace">&oplus;</text>
+
+            <line x1="268" y1="317" x2="346" y2="317" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arrGold)"/>
+
+            <!-- Data AES_K1 -->
+            <rect x="352" y="292" width="164" height="50" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="2"/>
+            <text x="434" y="313" text-anchor="middle" fill="#fbbf24" font-size="13.5" font-family="ui-monospace, monospace" font-weight="700">AES-E(K&#8321;)</text>
+            <text x="434" y="332" text-anchor="middle" fill="#fde68a" font-size="11.5" font-family="ui-monospace, monospace">K&#8321; &ne; K&#8322; (512-bit key)</text>
+
+            <line x1="516" y1="317" x2="590" y2="317" stroke="#34d399" stroke-width="1.8" marker-end="url(#arrEm)"/>
+
+            <!-- Post-XOR circle -->
+            <circle cx="612" cy="317" r="16" fill="#0f172a" stroke="#c084fc" stroke-width="2"/>
+            <text x="612" y="323" text-anchor="middle" fill="#f8fafc" font-size="18" font-family="ui-monospace, monospace">&oplus;</text>
+
+            <line x1="628" y1="317" x2="650" y2="317" stroke="#34d399" stroke-width="1.8" marker-end="url(#arrEm)"/>
+
+            <!-- Output C_j -->
+            <rect x="656" y="294" width="70" height="46" rx="9" fill="#052e1c" stroke="#34d399" stroke-width="1.8"/>
+            <text x="691" y="322" text-anchor="middle" fill="#34d399" font-size="13.5" font-family="ui-monospace, monospace" font-weight="700">C_j</text>
+
+            <!-- Bottom callout bar inside zoomed panel -->
+            <rect x="38" y="356" width="688" height="34" rx="8" fill="#2f090c" stroke="#f87171" stroke-width="1.4"/>
+            <text x="382" y="378" text-anchor="middle" fill="#fca5a5" font-size="12" font-family="ui-monospace, monospace">
+              RED-TEAM LIMIT: Flipping 1 bit in C_j garbles only 16B P_j; rewriting an old sector snapshot succeeds silently!
+            </text>
+          </svg>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="rounded-xl border border-amber-800/60 bg-[#0c1322] p-3.5 space-y-1.5">
+            <div class="font-mono text-amber-300 font-bold">WHY TWO KEYS (K&#8321; &ne; K&#8322;) &amp; CIPHERTEXT STEALING?</div>
+            <p class="text-slate-300 leading-relaxed">
+              XTS-AES-256 actually takes a <strong class="text-white">512-bit key</strong> split into independent <code class="font-mono text-amber-200">K&#8321;</code> (data PRP) and <code class="font-mono text-amber-200">K&#8322;</code> (tweak derivation) so tweak inputs never collide with plaintext encryption queries. If a sector isn&rsquo;t a multiple of 16 bytes, XTS applies <strong class="text-white">Ciphertext Stealing</strong> (SC p.70)&mdash;borrowing tail bytes from the penultimate block so ciphertext stays bit-for-bit the exact same length without padding oracles.
+            </p>
+          </div>
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-3.5 space-y-1.5">
+            <div class="font-mono text-rose-300 font-bold">THE EVIL-MAID &amp; ROLLBACK GAP</div>
+            <p class="text-slate-300 leading-relaxed">
+              An adversary with offline disk snapshots at <code class="font-mono">t&#8321;</code> and <code class="font-mono">t&#8322;</code> can see <em>which</em> 16-byte blocks changed, corrupt a single 16-byte block into random noise (which can still crash/bypass naive parsers), or <strong class="text-white">roll back</strong> an entire sector to its older ciphertext. Read-only system partitions (Android, ChromeOS) close this gap by layering a <strong class="text-emerald-300">dm-verity Merkle tree</strong> over the encrypted blocks!
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 03: SECURE CHANNEL -> WIREGUARD                   -->
+      <!-- ========================================================= -->
+      <section id="wireguard-channel" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-xs font-mono px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-700/60">03</span>
+          Secure Channels in the Wild: From PC Ch.8 to WireGuard (PC Ch.8, &sect;9.3 &middot; SC Ch.7&ndash;8)
+        </h2>
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed">
+          In Chapter 8 of <em>Practical Cryptography</em>, Ferguson &amp; Schneier assemble an industrial-grade <strong class="text-white">Secure Channel</strong> out of pure symmetric primitives (AES-CTR + HMAC-SHA-256). Fifteen years later, Jason Donenfeld&rsquo;s <strong class="text-sky-300">WireGuard</strong> VPN kernel tunnel (Noise IK + <code class="font-mono text-xs text-emerald-300">ChaCha20-Poly1305</code> + <code class="font-mono text-xs text-purple-300">BLAKE2s</code>) embodies nearly every single paranoid engineering law from PC Ch.8 and SC Ch.7&ndash;8&mdash;in under 4,000 lines of auditable code.
+        </p>
+
+        <!-- 4 Engineering Laws Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-3.5 space-y-1.5">
+            <div class="font-mono text-emerald-300 font-bold">LAW 1 &middot; DIRECTIONAL KEY ISOLATION (PC &sect;8.4.1)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Never share one key in both directions! PC derives 4 distinct keys from master <code class="font-mono">K</code> using domain labels (<code class="font-mono text-emerald-200">"Enc Alice to Bob"</code>, <code class="font-mono text-emerald-200">"Enc Bob to Alice"</code>, plus two MAC keys); WireGuard&rsquo;s Noise KDF derives independent <code class="font-mono text-sky-200">T<sub>send</sub></code> and <code class="font-mono text-sky-200">T<sub>recv</sub></code> ChaCha20-Poly1305 keys&mdash;blocking reflection attacks and cross-direction nonce reuse.
+            </p>
+          </div>
+          <div class="rounded-xl border border-amber-800/60 bg-[#0c1322] p-3.5 space-y-1.5">
+            <div class="font-mono text-amber-300 font-bold">LAW 2 &middot; STRICT NON-WRAPPING COUNTERS (PC &sect;8.3.1)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Message numbers start at <code class="font-mono text-amber-200">1</code> (eliminating the extra &ldquo;nothing sent yet&rdquo; flag bug!) and <strong class="text-white">never wrap</strong>. Why? Repeating a nonce in AES-GCM cancels <code class="font-mono">AES(K, N&parallel;0)</code> and exposes the GHASH key <code class="font-mono text-rose-300">H = AES(K,0)</code> (SC p.154); repeating a nonce in ChaCha20-Poly1305 breaks both confidentiality and Poly1305&rsquo;s one-time key <code class="font-mono text-rose-300">r</code> (SC p.138). WireGuard triggers rekey at <code class="font-mono">2&sup6;&sup0;</code> msgs / 120s and hard-rejects at <code class="font-mono">2&sup6;&sup4;&minus;2&sup1;&sup3;</code>.
+            </p>
+          </div>
+          <div class="rounded-xl border border-sky-800/60 bg-[#0c1322] p-3.5 space-y-1.5">
+            <div class="font-mono text-sky-300 font-bold">LAW 3 &middot; UNAMBIGUOUS FRAMING &amp; VERIFY FIRST (PC &sect;8.3.2, &sect;8.4.3)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Bind context data unambiguously with explicit lengths: <code class="font-mono text-sky-200">MAC(i &parallel; &ell;(x) &parallel; x &parallel; m)</code> so fields cannot slide across boundaries. And on receive, <strong class="text-rose-300">zeroize and abort</strong> on tag failure&mdash;never release unverified plaintext, or an attacker recovers your keystream byte-for-byte.
+            </p>
+          </div>
+          <div class="rounded-xl border border-purple-800/60 bg-[#0c1322] p-3.5 space-y-1.5">
+            <div class="font-mono text-purple-300 font-bold">LAW 4 &middot; SLIDING REPLAY BITMAP &amp; BOOJUM WIPING (PC &sect;8.4.4, &sect;9.3)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Over UDP, packets arrive out of order. Strict <code class="font-mono">i &gt; MsgCntRec</code> drops valid packets, so IPsec (PC p.125, 32-bit mask) and WireGuard (RFC 6479, <strong class="text-white">2048-bit bitmap</strong>) track <code class="font-mono">[top&minus;W+1, top]</code> in O(1) RAM. On teardown, wipe state <code class="font-mono">S</code>; against DRAM/cache remanence, PC &sect;9.3.4 proposes a <strong class="text-purple-200">Boojum</strong>: store <code class="font-mono">R</code> and <code class="font-mono">R &oplus; K</code> at separated addresses (<code class="font-mono">&Delta;=0x5555</code>) and re-mask every 100 ms.
+            </p>
+          </div>
+        </div>
+
+        <!-- CROSS-SOURCE SYNTHESIS MATRIX -->
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="cryptex-table">
+            <thead>
+              <tr>
+                <th>System Domain<span>Production Workload</span></th>
+                <th>Primitive &amp; Framing<span>Core Construction</span></th>
+                <th>Primary Guarantee<span>What It Solves</span></th>
+                <th>Fatal Footgun<span>Red-Team Break</span></th>
+                <th>Sources<span>Synthesis Map</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-semibold text-emerald-300">Merkle Trees<br/><span class="text-xs text-slate-400 font-normal">Git, BitTorrent, CT, dm-verity</span></td>
+                <td class="font-mono text-xs">H(0x00&parallel;x<sub>i</sub>)<br/>H(0x01&parallel;h<sub>L</sub>&parallel;h<sub>R</sub>)</td>
+                <td>O(1) trusted root; O(log t) chunk proofs</td>
+                <td class="text-rose-300">Missing 0x00/0x01 prefix &rArr; internal node forged as leaf</td>
+                <td class="font-mono text-xs text-slate-400">KL &sect;6.6.1&ndash;6.6.2 (Thm 6.11)</td>
+              </tr>
+              <tr>
+                <td class="font-semibold text-amber-300">XTS-AES Disk<br/><span class="text-xs text-slate-400 font-normal">LUKS2, FileVault, BitLocker</span></td>
+                <td class="font-mono text-xs">T<sub>j</sub>=E<sub>K2</sub>(i)&otimes;&alpha;<sup>j</sup><br/>E<sub>K1</sub>(P<sub>j</sub>&oplus;T<sub>j</sub>)&oplus;T<sub>j</sub></td>
+                <td>Zero-expansion random-access confidentiality</td>
+                <td class="text-rose-300">No MAC &rArr; silent 16B bit-flip garble &amp; sector rollback</td>
+                <td class="font-mono text-xs text-slate-400">SC Ch.1 (p.17), Ch.4 (CTS p.70)</td>
+              </tr>
+              <tr>
+                <td class="font-semibold text-sky-300">AEAD Tunnels<br/><span class="text-xs text-slate-400 font-normal">WireGuard, IPsec, PC Ch.8</span></td>
+                <td class="font-mono text-xs">ChaCha20-Poly1305<br/>4-key split + W-bit mask</td>
+                <td>IND-CCA + INT-CTXT + out-of-order anti-replay</td>
+                <td class="text-rose-300">Nonce wrap / release before MAC / update bitmap before MAC</td>
+                <td class="font-mono text-xs text-slate-400">PC Ch.8, &sect;9.3 &middot; SC Ch.7&ndash;8</td>
+              </tr>
+              <tr>
+                <td class="font-semibold text-purple-300">Misuse-Resistant AEAD<br/><span class="text-xs text-slate-400 font-normal">Key wrapping, offline backups</span></td>
+                <td class="font-mono text-xs">AES-GCM-SIV / SIV<br/>T=PRF(K&#8321;,N&parallel;P)</td>
+                <td>Nonce reuse leaks only exact plaintext equality</td>
+                <td class="text-rose-300">Non-streamable (2 passes &rArr; must buffer full message)</td>
+                <td class="font-mono text-xs text-slate-400">SC Ch.8 (pp.156&ndash;158)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 04: CRYPTEX PLAYGROUND (10 MIN)                   -->
+      <!-- ========================================================= -->
+      <section id="cryptex-lab" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-xs font-mono px-2 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-700/60">04</span>
+          Cryptex Playground: Merkle Forgery Lab &amp; WireGuard Replay Window
+        </h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Test both cryptographic defenses directly in obsidian silicon: first inspect an <code class="font-mono text-xs text-emerald-300">O(log t)</code> Merkle proof and trigger the <strong class="text-rose-300">naive internal-node forge</strong>; then fire reordered, replayed, tampered, and stale packets at a <strong class="text-sky-300">sliding-window anti-replay bitmap</strong>.
+        </p>
+
+        <!-- WIDGET 1: MERKLE TREE PROOF & FORGERY SIMULATOR -->
+        <div class="cryptex-stage p-4 md:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <div class="text-xs font-mono text-emerald-300 font-bold uppercase">Simulator A &middot; Merkle Inclusion Proof &amp; RFC 6962 Domain-Separation Gate</div>
+              <div class="text-xs text-slate-400">Select a leaf chunk to trace its 3-hash proof, tamper its payload, or launch the internal-node second-preimage forge.</div>
+            </div>
+            <label class="flex items-center gap-2 text-xs font-mono px-2.5 py-1.5 rounded-lg bg-[#090e1a] border border-slate-700 cursor-pointer">
+              <input id="mkDomainToggle" type="checkbox" checked class="accent-emerald-400"/>
+              <span class="text-emerald-300">RFC 6962 0x00/0x01 Prefix</span>
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+            <span class="text-slate-400">Leaf:</span>
+            <div id="mkLeafBtns" class="flex flex-wrap gap-1.5"></div>
+            <button id="mkTamperBtn" class="cryptex-btn ml-auto px-3 py-1.5 rounded-lg bg-rose-950/90 text-rose-200 border border-rose-700/70">Tamper Selected Leaf</button>
+            <button id="mkForgeBtn" class="cryptex-btn px-3 py-1.5 rounded-lg bg-amber-950/90 text-amber-200 border border-amber-700/70">Forge Internal Node as Leaf</button>
+            <button id="mkResetBtn" class="cryptex-btn px-2.5 py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-slate-700">Reset</button>
+          </div>
+
+          <div class="overflow-x-auto">
+            <svg id="mkSvg" viewBox="0 0 720 210" class="w-full min-w-[540px] h-auto"></svg>
+          </div>
+
+          <div id="mkReadout" class="rounded-xl bg-[#090e1a] border border-slate-800 p-3 font-mono text-xs text-slate-300 leading-relaxed"></div>
+        </div>
+
+        <!-- WIDGET 2: WIREGUARD SLIDING-WINDOW REPLAY BITMAP -->
+        <div class="cryptex-stage p-4 md:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <div class="text-xs font-mono text-sky-300 font-bold uppercase">Simulator B &middot; WireGuard / IPsec Sliding-Window Replay Bitmap (W = 16)</div>
+              <div class="text-xs text-slate-400">Observe how out-of-order UDP packets pass while replays, stale frames, and failed-MAC probes are blocked without mutating state.</div>
+            </div>
+            <label class="flex items-center gap-2 text-xs font-mono px-2.5 py-1.5 rounded-lg bg-[#090e1a] border border-slate-700 cursor-pointer">
+              <input id="wgBadMac" type="checkbox" class="accent-rose-400"/>
+              <span class="text-rose-300">Corrupt Poly1305 Tag</span>
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+            <button onclick="wgInject('next')" class="cryptex-btn px-3 py-1.5 rounded-lg bg-emerald-950 text-emerald-200 border border-emerald-700/70">+ Send Next (top+1)</button>
+            <button onclick="wgInject('skip3')" class="cryptex-btn px-3 py-1.5 rounded-lg bg-sky-950 text-sky-200 border border-sky-700/70">Jump Ahead (+4, Drop 3)</button>
+            <button onclick="wgInject('ooo')" class="cryptex-btn px-3 py-1.5 rounded-lg bg-purple-950 text-purple-200 border border-purple-700/70">Deliver Late Gap</button>
+            <button onclick="wgInject('replay')" class="cryptex-btn px-3 py-1.5 rounded-lg bg-rose-950 text-rose-200 border border-rose-700/70">Replay Last Seen</button>
+            <button onclick="wgInject('stale')" class="cryptex-btn px-3 py-1.5 rounded-lg bg-amber-950 text-amber-200 border border-amber-700/70">Send Stale (top&minus;18)</button>
+            <button onclick="wgReset()" class="cryptex-btn ml-auto px-2.5 py-1.5 rounded-lg bg-slate-900 text-slate-300 border border-slate-700">Reset</button>
+          </div>
+
+          <!-- 16-bit Sliding Window Visual Strip -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between text-xs font-mono text-slate-400">
+              <span>Window Range: <strong id="wgRange" class="text-white"></strong></span>
+              <span>Highest Authenticated <code class="text-sky-300">top</code> = <strong id="wgTop" class="text-emerald-300"></strong></span>
+            </div>
+            <div id="wgBits" class="grid grid-cols-8 sm:grid-cols-[repeat(16,minmax(0,1fr))] gap-1.5 font-mono text-xs"></div>
+          </div>
+
+          <div id="wgLog" class="rounded-xl bg-[#090e1a] border border-slate-800 p-3 font-mono text-xs text-slate-300 space-y-1"></div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 05: RED/BLUE PYTHON HACKER LAB (15 MIN)           -->
+      <!-- ========================================================= -->
+      <section id="hacker-lab" class="space-y-5 scroll-mt-20">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+            <span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60">05</span>
+            Red/Blue Python Hacker Lab (Stdlib-Only)
+          </h2>
+          <a href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-15-a2-app-wireguard-xts-disk-merkle-trees.py" target="_blank" rel="noopener"
+             class="cryptex-btn inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-950/90 text-emerald-300 border border-emerald-600/70 text-xs font-mono font-bold">
+            <span>View Full Lab on GitHub &rarr;</span>
+          </a>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed">
+          The runnable Python 3 stdlib script proves all three Day 15 systems end-to-end: (1) forging a naive Merkle root collision and neutralizing it with RFC 6962 <code class="font-mono text-xs text-emerald-300">0x00/0x01</code> prefixes; (2) implementing IEEE 1619 <code class="font-mono text-xs text-amber-300">GF(2&sup1;&sup2;&sup8;)</code> XTS tweak doubling and demonstrating an Evil-Maid 1-bit flip; and (3) running a 4-key directional WireGuard-style AEAD peer with a 64-bit sliding replay bitmap.
+        </p>
+
+        <div class="rounded-xl border border-slate-700 bg-[#090e1a] overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-2 bg-[#0f172a] border-b border-slate-800 text-xs font-mono">
+            <span class="text-slate-300">day-15-a2-app-wireguard-xts-disk-merkle-trees.py &middot; Core Excerpt</span>
+            <button id="copyLabBtn" class="cryptex-btn px-2.5 py-1 rounded bg-slate-800 text-emerald-300 border border-slate-600 hover:border-emerald-500">Copy Excerpt</button>
+          </div>
+          <pre id="labCode" class="p-4 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed"><code>def gf128_mul_alpha(tweak: bytes) -&gt; bytes:
+    """Multiply 128-bit LE tweak by alpha in GF(2^128) mod x^128+x^7+x^2+x+1."""
+    out = bytearray(16)
+    carry = 0
+    for i in range(16):
+        b = tweak[i]
+        out[i] = ((b &lt;&lt; 1) &amp; 0xFF) | carry
+        carry = (b &gt;&gt; 7) &amp; 1
+    if carry:
+        out[0] ^= 0x87  # IEEE 1619 XTS reduction polynomial
+    return bytes(out)
+
+class ReplayWindow:
+    """RFC 6479 / WireGuard-style O(1) sliding-window anti-replay bitmap."""
+    def __init__(self, width: int = 64):
+        self.width, self.top, self.bitmap = width, 0, 0
+
+    def check_only(self, seq: int) -&gt; tuple[bool, str]:
+        if seq &lt;= 0: return False, "reject: seq must start at 1"
+        if seq &gt; self.top: return True, "accept: advances window"
+        diff = self.top - seq
+        if diff &gt;= self.width: return False, "reject: stale packet"
+        if (self.bitmap &gt;&gt; diff) &amp; 1: return False, "reject: replay in bitmap"
+        return True, f"accept: out-of-order (lag={diff})"
+
+    def commit(self, seq: int) -&gt; None:  # Call ONLY after AEAD MAC passes!
+        if seq &gt; self.top:
+            shift = seq - self.top
+            self.bitmap = 1 if shift &gt;= self.width else ((self.bitmap &lt;&lt; shift) | 1) &amp; ((1 &lt;&lt; self.width) - 1)
+            self.top = seq
+        else:
+            self.bitmap |= 1 &lt;&lt; (self.top - seq)</code></pre>
+        </div>
+
+        <div class="rounded-xl border border-emerald-900/70 bg-[#07111a] p-3.5 font-mono text-xs text-slate-300 space-y-1 overflow-x-auto">
+          <div class="text-emerald-300 font-bold">$ python3 labs/day-15-a2-app-wireguard-xts-disk-merkle-trees.py</div>
+          <div>[RED ] Naive Merkle root COLLISION forged with 4 fake 64-byte leaves! (IDENTICAL!)</div>
+          <div>[BLUE] Domain-separated (0x00/0x01) root rejects forge &amp; verifies chunk #3 in 3 hashes.</div>
+          <div>[RED ] Evil-Maid 1-bit flip in XTS C_1: Block 1 garbled, Blocks 0 &amp; 2 untouched, NO error!</div>
+          <div>[BLUE] WireGuard peer accepts reordered UDP [1,2,5,3,4]; blocks replay, A&rarr;A reflection &amp; stale seq=1.</div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 06: BEYOND THE SEAL & KEEPER'S 3-SEAL CHECK       -->
+      <!-- ========================================================= -->
+      <section id="beyond-seal" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+          <span class="text-xs font-mono px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700/60">06</span>
+          Beyond the Seal &amp; Keeper&rsquo;s 3-Seal Check
+        </h2>
+
+        <!-- 3-Card Progression Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-slate-400 uppercase font-bold">&larr; Reminds</div>
+            <div class="text-white font-semibold">AEAD, Hashes &amp; KDFs</div>
+            <p class="text-slate-400 leading-relaxed">Day 13&rsquo;s Encrypt-then-MAC / ChaCha20-Poly1305 and Day 14&rsquo;s HKDF key separation power WireGuard&rsquo;s 4-key session state.</p>
+          </div>
+          <div class="rounded-xl border border-amber-700/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-amber-300 uppercase font-bold">&#9670; Arc II Finale</div>
+            <div class="text-white font-semibold">Symmetric Systems at Scale</div>
+            <p class="text-slate-300 leading-relaxed">With Merkle trees, XTS disks, and WireGuard channels mastered, our Symmetric Forge is complete&mdash;only key distribution remains unsolved.</p>
+          </div>
+          <div class="rounded-xl border border-purple-700/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-purple-300 uppercase font-bold">Bridges To &rarr;</div>
+            <div class="text-white font-semibold">Arc III: Modular Arithmetic &amp; CRT</div>
+            <p class="text-slate-400 leading-relaxed">Day 16 crosses into the Public-Key Sanctum: how two strangers establish a shared WireGuard key over a hostile wire using number theory.</p>
+          </div>
+        </div>
+
+        <!-- Keeper's 3-Seal Reconstruct Check -->
+        <div class="space-y-2.5">
+          <div class="font-mono text-xs uppercase tracking-wider text-emerald-300 font-bold">Keeper&rsquo;s 3-Seal Check &middot; Click Each Seal to Verify Your Recall</div>
+
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-3.5 text-sm">
+            <summary class="font-semibold text-white flex items-center justify-between gap-2">
+              <span>Seal I &middot; Why does a naive Merkle tree fail collision resistance when the leaf count <code class="font-mono text-xs text-emerald-300">t</code> can vary?</span>
+              <span class="text-xs font-mono text-emerald-400">Reveal &darr;</span>
+            </summary>
+            <p class="mt-2.5 text-xs text-slate-300 leading-relaxed border-t border-slate-800 pt-2.5">
+              Without domain separation, a leaf hash <code class="font-mono">H(x)</code> and an internal hash <code class="font-mono">H(h<sub>L</sub>&parallel;h<sub>R</sub>)</code> are indistinguishable. An attacker takes the concatenated children <code class="font-mono">h<sub>1</sub>&parallel;h<sub>2</sub></code> of a valid tree and passes that 64-byte string as a single leaf in a shallower tree, yielding the exact same root! Prefixing leaves with <code class="font-mono text-emerald-300">0x00</code> and internal nodes with <code class="font-mono text-emerald-300">0x01</code> (RFC 6962) eliminates leaf/node ambiguity.
+            </p>
+          </details>
+
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-3.5 text-sm">
+            <summary class="font-semibold text-white flex items-center justify-between gap-2">
+              <span>Seal II &middot; Why can&rsquo;t a raw 4 KB disk sector simply use AES-GCM, and what threat remains open under XTS-AES?</span>
+              <span class="text-xs font-mono text-amber-400">Reveal &darr;</span>
+            </summary>
+            <p class="mt-2.5 text-xs text-slate-300 leading-relaxed border-t border-slate-800 pt-2.5">
+              AES-GCM requires a fresh nonce on every overwrite plus a 16-byte authentication tag, which expands every 4096-byte hardware sector and breaks fixed-width block-device geometry. XTS-AES keeps exact 0-byte overhead using deterministic tweaks <code class="font-mono text-amber-300">T<sub>j</sub>=E<sub>K2</sub>(i)&otimes;&alpha;<sup>j</sup></code>, but provides <em>no integrity</em>: an offline Evil Maid can flip bits (silently garbling a 16B block) or roll back a sector to an older snapshot unless paired with an integrity tree like <code class="font-mono">dm-verity</code>.
+            </p>
+          </details>
+
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-3.5 text-sm">
+            <summary class="font-semibold text-white flex items-center justify-between gap-2">
+              <span>Seal III &middot; In a UDP secure channel like WireGuard, why must the replay bitmap update strictly <em>after</em> AEAD verification?</span>
+              <span class="text-xs font-mono text-sky-400">Reveal &darr;</span>
+            </summary>
+            <p class="mt-2.5 text-xs text-slate-300 leading-relaxed border-t border-slate-800 pt-2.5">
+              If a peer updated <code class="font-mono">top</code> before checking the Poly1305 tag, any unauthenticated attacker could spoof a single UDP packet with <code class="font-mono text-rose-300">seq = 2&sup6;&sup3;</code>, instantly sliding the 2048-bit window past every legitimate future packet and permanently killing the tunnel (trivial DoS!). Likewise, never release decrypted bytes before verifying the tag (PC &sect;8.4.3), or forged ciphertexts become a keystream oracle.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <!-- STICKY RIGHT "ON THIS SCROLL" TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-5">
+      <div class="rounded-2xl border border-slate-800 bg-[#0b1220]/90 p-4 space-y-3">
+        <div class="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold">On This Scroll</div>
+        <nav id="scrollToc" class="space-y-1">
+          <a href="#myth-hook" class="toc-link active">00 &middot; Gigabytes Under Siege</a>
+          <a href="#merkle-trees" class="toc-link">01 &middot; Merkle Trees &amp; Proofs</a>
+          <a href="#xts-disk-locks" class="toc-link">02 &middot; XTS-AES Disk Locks</a>
+          <a href="#wireguard-channel" class="toc-link">03 &middot; PC Ch.8 &rarr; WireGuard</a>
+          <a href="#cryptex-lab" class="toc-link">04 &middot; Cryptex Playground</a>
+          <a href="#hacker-lab" class="toc-link">05 &middot; Python Hacker Lab</a>
+          <a href="#beyond-seal" class="toc-link">06 &middot; Beyond the Seal</a>
+        </nav>
+      </div>
+
+      <div class="rounded-2xl border border-slate-800 bg-[#0b1220]/90 p-4 text-xs font-mono space-y-2">
+        <div class="text-amber-300 font-bold uppercase">Key Formulas</div>
+        <div class="text-slate-300">Leaf: H(0x00 &parallel; x<sub>i</sub>)</div>
+        <div class="text-slate-300">Node: H(0x01 &parallel; L &parallel; R)</div>
+        <div class="text-slate-300">XTS: E<sub>K1</sub>(P &oplus; T) &oplus; T</div>
+        <div class="text-slate-300">T<sub>j</sub> = E<sub>K2</sub>(sec) &otimes; &alpha;<sup>j</sup></div>
+        <div class="text-slate-400 pt-1 border-t border-slate-800">Replay: [top&minus;W+1, top]</div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SCROLL-SPY TOC
+    // =========================================================================
+    (function initToc() {
+      const links = Array.from(document.querySelectorAll('#scrollToc a'));
+      const secs = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+      const obs = new IntersectionObserver(entries => {
+        entries.forEach(e => {
+          if (e.isIntersecting) {
+            links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + e.target.id));
+          }
+        });
+      }, { rootMargin: '-20% 0px -65% 0px' });
+      secs.forEach(s => obs.observe(s));
+    })();
+
+    // =========================================================================
+    // 2. SIMULATOR A: MERKLE TREE PROOF & INTERNAL-NODE FORGERY LAB
+    // =========================================================================
+    (function initMerkleLab() {
+      const baseChunks = ['blk0:boot', 'blk1:kern', 'blk2:init', 'blk3:auth', 'blk4:keys', 'blk5:net', 'blk6:fs', 'blk7:log'];
+      let selected = 3;
+      let tampered = false;
+      let forged = false;
+
+      // Deterministic fast 32-bit FNV-1a mixer for instant zero-async visual digests
+      function miniHash(str) {
+        let h1 = 0x811c9dc5 >>> 0, h2 = 0x9e3779b9 >>> 0;
+        for (let i = 0; i < str.length; i++) {
+          const c = str.charCodeAt(i);
+          h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+          h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+        }
+        return (h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0')).slice(0, 8);
+      }
+
+      const leafBtns = document.getElementById('mkLeafBtns');
+      const domToggle = document.getElementById('mkDomainToggle');
+      const svg = document.getElementById('mkSvg');
+      const readout = document.getElementById('mkReadout');
+
+      function computeTree(chunks, sep) {
+        const l0 = chunks.map(c => miniHash((sep ? '00:' : '') + c));
+        const l1 = [0, 2, 4, 6].map(i => miniHash((sep ? '01:' : '') + l0[i] + '|' + l0[i + 1]));
+        const l2 = [0, 2].map(i => miniHash((sep ? '01:' : '') + l1[i] + '|' + l1[i + 1]));
+        const l3 = [miniHash((sep ? '01:' : '') + l2[0] + '|' + l2[1])];
+        return [l0, l1, l2, l3];
+      }
+
+      function render() {
+        const sep = domToggle.checked;
+        const orig = computeTree(baseChunks, sep);
+        const curChunks = baseChunks.slice();
+        if (tampered) curChunks[selected] = 'EVIL_PATCH!';
+        const cur = computeTree(curChunks, sep);
+
+        // Compute proof indices for selected leaf
+        const sib0 = selected ^ 1;
+        const p1 = selected >> 1, sib1 = p1 ^ 1;
+        const p2 = p1 >> 1, sib2 = p2 ^ 1;
+
+        // Render buttons
+        leafBtns.innerHTML = '';
+        for (let i = 0; i < 8; i++) {
+          const b = document.createElement('button');
+          b.textContent = 'x' + i;
+          b.className = 'cryptex-btn px-2.5 py-1 rounded-md border ' + (i === selected
+            ? 'bg-emerald-950 text-emerald-300 border-emerald-500 font-bold'
+            : 'bg-slate-900 text-slate-400 border-slate-700');
+          b.onclick = () => { selected = i; tampered = false; forged = false; render(); };
+          leafBtns.appendChild(b);
+        }
+
+        // Draw SVG tree
+        const x0 = [48, 136, 224, 312, 400, 488, 576, 664];
+        const x1 = [92, 268, 444, 620];
+        const x2 = [180, 532];
+        const x3 = [356];
+        const ys = [174, 124, 74, 24];
+        const xs = [x0, x1, x2, x3];
+
+        let out = '';
+        // Edges
+        for (let lvl = 0; lvl < 3; lvl++) {
+          for (let i = 0; i < xs[lvl].length; i++) {
+            const px = xs[lvl + 1][i >> 1], py = ys[lvl + 1] + 13;
+            const cx = xs[lvl][i], cy = ys[lvl] - 13;
+            const onPath = (lvl === 0 && i === selected) || (lvl === 1 && i === p1) || (lvl === 2 && i === p2);
+            const onSib = (lvl === 0 && i === sib0) || (lvl === 1 && i === sib1) || (lvl === 2 && i === sib2);
+            const col = onPath ? (tampered ? '#f87171' : '#34d399') : (onSib ? '#60a5fa' : '#334155');
+            const dash = onSib ? ' stroke-dasharray="4 3"' : '';
+            out += `<line x1="${cx}" y1="${cy}" x2="${px}" y2="${py}" stroke="${col}" stroke-width="${onPath || onSib ? 2.2 : 1.4}"${dash}/>`;
+          }
+        }
+
+        // Nodes
+        for (let lvl = 0; lvl < 4; lvl++) {
+          const w = lvl === 3 ? 136 : (lvl === 2 ? 104 : (lvl === 1 ? 84 : 72));
+          for (let i = 0; i < xs[lvl].length; i++) {
+            const onPath = (lvl === 0 && i === selected) || (lvl === 1 && i === p1) || (lvl === 2 && i === p2) || lvl === 3;
+            const onSib = (lvl === 0 && i === sib0) || (lvl === 1 && i === sib1) || (lvl === 2 && i === sib2);
+            let fill = '#0f172a', stroke = '#475569', txt = '#94a3b8';
+            if (lvl === 3) {
+              fill = tampered ? '#2f090c' : '#2b1905';
+              stroke = tampered ? '#f87171' : '#fbbf24';
+              txt = tampered ? '#fca5a5' : '#fbbf24';
+            } else if (onPath) {
+              fill = tampered ? '#2f090c' : '#052e1c';
+              stroke = tampered ? '#f87171' : '#34d399';
+              txt = tampered ? '#fca5a5' : '#34d399';
+            } else if (onSib) {
+              fill = '#0c2342'; stroke = '#60a5fa'; txt = '#93c5fd';
+            }
+            const label = lvl === 3 ? 'root:' + cur[3][0] : cur[lvl][i];
+            out += `<rect x="${xs[lvl][i] - w / 2}" y="${ys[lvl] - 13}" width="${w}" height="26" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="1.7"/>`;
+            out += `<text x="${xs[lvl][i]}" y="${ys[lvl] + 4}" text-anchor="middle" fill="${txt}" font-size="12" font-family="ui-monospace, monospace" font-weight="${onPath || onSib ? 700 : 400}">${label}</text>`;
+          }
+        }
+        svg.innerHTML = out;
+
+        // Readout status
+        if (forged) {
+          // Forge 4 leaves by feeding level-0 concatenated pairs as leaf strings!
+          const forgedLeaves = [0, 2, 4, 6].map(i => orig[0][i] + '|' + orig[0][i + 1]);
+          const f0 = forgedLeaves.map(c => miniHash((sep ? '00:' : '') + c));
+          const f1 = [0, 2].map(i => miniHash((sep ? '01:' : '') + f0[i] + '|' + f0[i + 1]));
+          const forgedRoot = miniHash((sep ? '01:' : '') + f1[0] + '|' + f1[1]);
+          const collided = forgedRoot === orig[3][0];
+          readout.innerHTML = collided
+            ? `<span class="text-rose-300 font-bold">[FORGE SUCCEEDED — NAIVE MERKLE BROKEN!]</span> Prefix OFF &rArr; 4 fake leaves <code class="text-amber-200">(h0|h1, h2|h3, h4|h5, h6|h7)</code> hash to the <strong class="text-white">exact same root ${forgedRoot}</strong> as the 8-leaf tree! Turn on RFC 6962 <code class="text-emerald-300">0x00/0x01</code> prefix to neutralize.`
+            : `<span class="text-emerald-300 font-bold">[FORGE REJECTED BY RFC 6962!]</span> Prefix ON &rArr; Original 8-leaf root <code class="text-amber-300">${orig[3][0]}</code> &ne; Forged 4-leaf root <code class="text-rose-300">${forgedRoot}</code>. Leaf prefix <code class="text-emerald-200">0x00</code> cannot collide with internal prefix <code class="text-emerald-200">0x01</code>.`;
+        } else if (tampered) {
+          readout.innerHTML = `<span class="text-rose-300 font-bold">[INTEGRITY FAILURE]</span> Tampering <code class="text-rose-200">x${selected}</code> cascades up 3 hashes: computed root <code class="text-rose-300">${cur[3][0]}</code> &ne; trusted root <code class="text-amber-300">${orig[3][0]}</code>. Chunk rejected instantly!`;
+        } else {
+          readout.innerHTML = `<span class="text-emerald-300 font-bold">[PROOF VERIFIED &middot; 3 SIBLING HASHES]</span> Verifying <code class="text-emerald-200">x${selected}</code> (<code class="text-slate-200">${baseChunks[selected]}</code>) needs only proof <code class="text-sky-300">[${orig[0][sib0]}, ${orig[1][sib1]}, ${orig[2][sib2]}]</code> &rarr; matches trusted root <code class="text-amber-300">${orig[3][0]}</code>.`;
+        }
+      }
+
+      domToggle.onchange = () => { render(); };
+      document.getElementById('mkTamperBtn').onclick = () => { tampered = !tampered; forged = false; render(); };
+      document.getElementById('mkForgeBtn').onclick = () => { forged = true; tampered = false; render(); };
+      document.getElementById('mkResetBtn').onclick = () => { selected = 3; tampered = false; forged = false; domToggle.checked = true; render(); };
+      render();
+    })();
+
+    // =========================================================================
+    // 3. SIMULATOR B: WIREGUARD SLIDING-WINDOW REPLAY BITMAP (W = 16)
+    // =========================================================================
+    const WG_W = 16;
+    let wgTop = 5;
+    let wgMask = 0b0000000000011011; // seen: 5, 4, 2, 1 (gap at 3)
+    let wgLogs = ['[INIT] Seeded top=5 with gap at seq=3 (mask covers packets 1..5).'];
+
+    function wgRender() {
+      const lo = Math.max(1, wgTop - WG_W + 1);
+      document.getElementById('wgRange').textContent = `[${lo} .. ${wgTop}]`;
+      document.getElementById('wgTop').textContent = String(wgTop);
+      const grid = document.getElementById('wgBits');
+      grid.innerHTML = '';
+      for (let diff = WG_W - 1; diff >= 0; diff--) {
+        const seq = wgTop - diff;
+        const seen = seq >= 1 && ((wgMask >> diff) & 1) === 1;
+        const cell = document.createElement('div');
+        cell.className = 'rounded-lg border p-1.5 text-center ' + (
+          seq < 1 ? 'border-slate-800 bg-[#070b14] text-slate-600' :
+          seen ? 'border-emerald-600/70 bg-emerald-950/80 text-emerald-300 font-bold' :
+          'border-slate-700 bg-[#090e1a] text-slate-400'
+        );
+        cell.innerHTML = `<div class="text-[10px] opacity-80">#${seq >= 1 ? seq : '-'}</div><div>${seq >= 1 ? (seen ? '1' : '0') : '&middot;'}</div>`;
+        grid.appendChild(cell);
+      }
+      document.getElementById('wgLog').innerHTML = wgLogs.slice(0, 4).map(l => `<div>${l}</div>`).join('');
+    }
+
+    window.wgInject = function (mode) {
+      let seq;
+      if (mode === 'next') seq = wgTop + 1;
+      else if (mode === 'skip3') seq = wgTop + 4;
+      else if (mode === 'replay') seq = wgTop;
+      else if (mode === 'stale') seq = Math.max(1, wgTop - 18);
+      else if (mode === 'ooo') {
+        seq = -1;
+        for (let d = 1; d < WG_W; d++) {
+          if (wgTop - d >= 1 && !((wgMask >> d) & 1)) { seq = wgTop - d; break; }
+        }
+        if (seq === -1) {
+          wgLogs.unshift('<span class="text-slate-400">[INFO] No open gap in window — click "Jump Ahead (+4)" first!</span>');
+          wgRender(); return;
+        }
+      }
+
+      if (document.getElementById('wgBadMac').checked) {
+        wgLogs.unshift(`<span class="text-rose-300">[DROP seq=${seq}] Poly1305 MAC failed &rarr; ZERO plaintext released, replay bitmap UNCHANGED!</span>`);
+        wgRender(); return;
+      }
+
+      if (seq > wgTop) {
+        const shift = seq - wgTop;
+        wgMask = shift >= WG_W ? 1 : (((wgMask << shift) | 1) & ((1 << WG_W) - 1));
+        wgTop = seq;
+        wgLogs.unshift(`<span class="text-emerald-300">[ACCEPT seq=${seq}] Tag valid &rarr; shifted window by +${shift}, new top=${wgTop}.</span>`);
+      } else {
+        const diff = wgTop - seq;
+        if (diff >= WG_W) {
+          wgLogs.unshift(`<span class="text-amber-300">[DROP seq=${seq}] Stale packet (lag=${diff} &ge; W=${WG_W}) rejected in O(1).</span>`);
+        } else if ((wgMask >> diff) & 1) {
+          wgLogs.unshift(`<span class="text-rose-300">[DROP seq=${seq}] Replay attack! Bit at lag=${diff} is already 1.</span>`);
+        } else {
+          wgMask |= (1 << diff);
+          wgLogs.unshift(`<span class="text-purple-300">[ACCEPT seq=${seq}] Out-of-order UDP packet filled gap at lag=${diff} &rarr; bit set to 1.</span>`);
+        }
+      }
+      wgRender();
+    };
+
+    window.wgReset = function () {
+      wgTop = 5;
+      wgMask = 0b0000000000011011;
+      document.getElementById('wgBadMac').checked = false;
+      wgLogs = ['[RESET] Restored top=5 with open gap at seq=3.'];
+      wgRender();
+    };
+    wgRender();
+
+    // =========================================================================
+    // 4. COPY LAB EXCERPT BUTTON
+    // =========================================================================
+    document.getElementById('copyLabBtn').onclick = function () {
+      const text = document.getElementById('labCode').innerText;
+      navigator.clipboard.writeText(text).then(() => {
+        this.textContent = 'Copied!';
+        setTimeout(() => { this.textContent = 'Copy Excerpt'; }, 1500);
+      });
+    };
+  </script>
+</body>
+</html>
