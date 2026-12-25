@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 25 &mdash; Computational Indistinguishability &amp; Crypto PRGs</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 125%; }
+    .visual-stage { background: #ffffff; color: #111827; border: 1px solid var(--border); border-radius: 16px; }
+    .guide-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; color: #111827; background: #ffffff; }
+    .guide-table th, .guide-table td { border: 1.5px solid #1f2937; padding: 10px 12px; text-align: left; vertical-align: top; }
+    .guide-table th { text-align: center; font-weight: 700; background: #f8fafc; }
+    .guide-table th span { display: block; font-weight: 400; font-style: italic; color: #475569; font-size: 0.74rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: var(--muted-foreground); font-size: 0.84rem; text-decoration: none; transition: color 0.15s, border-color 0.15s; }
+    .toc-link:hover, .toc-link.active { color: var(--primary); border-left-color: var(--primary); font-weight: 600; }
+    .btn-pill { transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease; cursor: pointer; }
+    .btn-pill:active { transform: scale(0.97); }
+    input[type="range"] { accent-color: #d97706; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #ffffff;
+    --content: #f8fafc;
+    --card: #ffffff;
+    --sidebar: #f8fafc;
+    --border: #e2e8f0;
+    --card-border: #e2e8f0;
+    --foreground: #0f172a;
+    --muted-foreground: #475569;
+    --placeholder: #94a3b8;
+    --code-foreground: #0f172a;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --secondary: #eff6ff;
+    --secondary-foreground: #1d4ed8;
+    --accent: #dbeafe;
+    --link: #2563eb;
+    --success: #16a34a;
+    --warning: #d97706;
+    --error: #dc2626;
+    --chart-1: #2563eb;
+    --chart-2: #0d9488;
+    --chart-3: #d97706;
+    --chart-4: #16a34a;
+    --chart-5: #7c3aed;
+    --chart-6: #dc2626;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .pub-nav-bar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #475569;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../math-comp.html">&larr; Math &amp; Computation</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/math-comp/labs/day-25-ch07-indistinguishability-part1.py" target="_blank" rel="noopener">Hands-On Lab (GitHub)</a></div><div class="pub-nav-pills"><a href="day-24-ch07-weakness-and-prgs.html">&larr; Day 24</a> &middot; <span style="font-weight:600;color:#0f172a;">Day 25 / 75 &middot; §7.3 (Part 1)</span></div></div></nav>
+
+
+  <!-- TOP DOCS HEADER BAR -->
+  <header class="sticky top-0 z-20 bg-[var(--card)] border-b border-[var(--border)] px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="w-6 h-6 shrink-0 rounded-md flex items-center justify-center text-xs font-bold text-white" style="background: #2563eb">&#10022;</span>
+        <span class="font-semibold text-sm tracking-tight truncate">Computational Indistinguishability &amp; Crypto PRGs</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs shrink-0">
+        <span class="px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium">Day 25 / 75</span>
+        <span class="hidden sm:inline text-[var(--muted-foreground)]">Ch. 7 &middot; &sect;7.3 (Part 1) &middot; pp. 75&ndash;78</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN 2-COLUMN READING LAYOUT -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER READING ARTICLE -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- HERO & PARADOX HOOK                                       -->
+      <!-- ========================================================= -->
+      <section id="paradox" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Arc 2: Randomness, Proofs &amp; Quantum Reality &rsaquo; Chapter 7 &middot; &sect;7.3 (Part 1)</div>
+        <h1 class="text-3xl md:text-4xl font-bold tracking-tight leading-tight">
+          Computational Indistinguishability &amp; Crypto PRGs
+        </h1>
+        <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+          Suppose you want to encrypt a single secret bit&mdash;<strong style="color:#2563eb;">0</strong> or <strong style="color:#15803d;">1</strong>&mdash;so that an authorized recipient can always decode it with zero ambiguity, yet no eavesdropper can guess it better than a coin flip.
+          For unambiguous decoding, the ciphertexts of <strong style="color:#2563eb;">0</strong> (<span class="font-mono text-[var(--foreground)]">D<sub>0</sub></span>) and <strong style="color:#15803d;">1</strong> (<span class="font-mono text-[var(--foreground)]">D<sub>1</sub></span>) must be <strong class="text-[var(--foreground)]">100% disjoint</strong>&mdash;sharing not a single string in common!
+          How can two worlds that never overlap look completely identical?
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          That apparent impossibility is the birth certificate of modern cryptography.
+          For centuries, probability theory, physics, and information theory treated randomness as an <em>objective</em> property of a coin or signal.
+          Computational complexity flipped the table: <strong class="text-[var(--foreground)]">randomness is subjective&mdash;it lives in the eye of the computationally bounded observer.</strong>
+        </p>
+
+        <!-- Note Admonition & Color Legend -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm leading-relaxed flex gap-3">
+          <div class="shrink-0 w-1 rounded-full" style="background: #2563eb"></div>
+          <div>
+            <div class="font-semibold text-xs uppercase tracking-wider mb-1" style="color: #2563eb">Core Idea &middot; Semantic Color Legend</div>
+            <p class="text-[var(--muted-foreground)] m-0">
+              Two distributions <span class="font-mono text-[var(--foreground)]">D<sub>0</sub></span> and <span class="font-mono text-[var(--foreground)]">D<sub>1</sub></span> can sit at maximum statistical distance (<span class="font-mono text-[var(--foreground)]">L<sub>1</sub> = 1</span>) yet stay within <span class="font-mono text-[var(--foreground)]">&epsilon;</span> to every fast <strong style="color:#7c3aed;">observer circuit C</strong>.
+              And by Yao's next-bit theorem, fooling every <strong style="color:#7c3aed;">bounded distinguisher</strong> is equivalent to making every single bit <strong style="color:#d97706;">unpredictable</strong> from the bits before it.
+              <span class="block mt-1.5">
+                <span class="font-semibold" style="color:#2563eb;">Blue</span> = Uniform <span class="font-mono">U<sub>n</sub></span> / Bit-0 World <span class="font-mono">D<sub>0</sub></span> &middot;
+                <span class="font-semibold" style="color:#15803d;">Green</span> = PRG <span class="font-mono">G</span> / Bit-1 World <span class="font-mono">D<sub>1</sub></span> / Trapdoor &middot;
+                <span class="font-semibold" style="color:#7c3aed;">Violet</span> = Bounded Observer / Predictor <span class="font-mono">C</span> &middot;
+                <span class="font-semibold" style="color:#d97706;">Amber</span> = Seed <span class="font-mono">U<sub>m</sub></span> / Focal Hybrid Step &middot;
+                <span class="font-semibold" style="color:#dc2626;">Red</span> = Hardness Wall / Unbounded <span class="font-mono">L<sub>1</sub></span> Gap.
+              </span>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: DISCOVERY BEFORE DEFINITION                    -->
+      <!-- ========================================================= -->
+      <section id="indistinguishability" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">1. Discovery First: Disjoint Supports, Identical Worlds</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          In 1984, Shafi Goldwasser and Silvio Micali showed how to hide a single bit modulo <span class="font-mono text-[var(--foreground)]">N = p &middot; q</span>.
+          To encrypt <strong style="color:#2563eb;">0</strong>, pick a random square <span class="font-mono text-[var(--foreground)]">r<sup>2</sup> mod N</span> (<strong style="color:#2563eb;">D<sub>0</sub></strong>).
+          To encrypt <strong style="color:#15803d;">1</strong>, multiply a random square by a public quadratic non-residue <span class="font-mono text-[var(--foreground)]">z</span> with Jacobi symbol <span class="font-mono text-[var(--foreground)]">+1</span> (<strong style="color:#15803d;">D<sub>1</sub></strong>).
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Test the scheme live below before reading the formal definition. Notice that <strong style="color:#2563eb;">D<sub>0</sub></strong> and <strong style="color:#15803d;">D<sub>1</sub></strong> never touch a single common tile&mdash;yet every fast test without the secret factors <span class="font-mono text-[var(--foreground)]">(p, q)</span> sees pure 50/50 static!
+        </p>
+
+        <!-- INTERACTIVE STAGE 1: GOLDWASSER-MICALI DISJOINT SUPPORT EXPLORER -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div>
+              <div class="text-sm font-bold text-slate-900">Probabilistic Bit-Encryption Explorer (Modulus N = p &middot; q)</div>
+              <div class="text-xs text-slate-600">Blue tiles = <span class="font-mono font-bold text-blue-700">D<sub>0</sub></span> (squares mod N) &middot; Green tiles = <span class="font-mono font-bold text-green-700">D<sub>1</sub></span> (pseudo-squares) &middot; 0% overlap</div>
+            </div>
+            <span id="gm-verdict" class="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-green-100 text-green-900 border border-green-500">FOOLED (|&Delta;| &le; 0.05)</span>
+          </div>
+
+          <!-- Controls row -->
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-bold text-slate-700">Observer C:</span>
+              <button data-obs="lsb" class="gm-obs-btn btn-pill px-2.5 py-1 rounded-lg font-semibold border-2 border-slate-900 bg-purple-100 text-purple-950">Bounded: Parity (LSB)</button>
+              <button data-obs="half" class="gm-obs-btn btn-pill px-2.5 py-1 rounded-lg font-semibold border border-slate-300 bg-white text-slate-800">Bounded: Upper Half</button>
+              <button data-obs="jacobi" class="gm-obs-btn btn-pill px-2.5 py-1 rounded-lg font-semibold border border-slate-300 bg-white text-slate-800">Bounded: Jacobi (+1)</button>
+              <button data-obs="trapdoor" class="gm-obs-btn btn-pill px-2.5 py-1 rounded-lg font-semibold border border-red-400 bg-red-50 text-red-900">Trapdoor (knows p, q)</button>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="gm-play" class="btn-pill px-3 py-1 rounded-lg font-semibold bg-blue-600 text-white border border-slate-900">&#9654; Auto-Sample</button>
+              <button id="gm-step" class="btn-pill px-2.5 py-1 rounded-lg font-semibold bg-white text-slate-900 border border-slate-900">+20 Samples</button>
+              <button id="gm-reset" class="btn-pill px-2.5 py-1 rounded-lg font-semibold bg-slate-100 text-slate-800 border border-slate-400">Reset</button>
+            </div>
+          </div>
+
+          <!-- SVG Grid + Meter -->
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <div class="md:col-span-7 overflow-x-auto">
+              <svg id="gm-svg" viewBox="0 0 420 218" class="w-full min-w-[320px] h-auto" role="img" aria-label="Disjoint ciphertext supports modulo 77"></svg>
+            </div>
+            <div class="md:col-span-5 space-y-3 text-xs">
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-300 space-y-2">
+                <div class="font-bold text-slate-900">Live Observer Acceptance Rates</div>
+                <div>
+                  <div class="flex justify-between font-mono mb-1">
+                    <span class="text-blue-700 font-bold">Pr[C(D<sub>0</sub>) = 1]</span>
+                    <span id="gm-p0" class="font-bold text-slate-900">0.500</span>
+                  </div>
+                  <div class="h-3.5 rounded bg-slate-200 border border-slate-400 overflow-hidden">
+                    <div id="gm-bar0" class="h-full transition-all duration-200" style="width:50%; background:#93c5fd;"></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between font-mono mb-1">
+                    <span class="text-green-700 font-bold">Pr[C(D<sub>1</sub>) = 1]</span>
+                    <span id="gm-p1" class="font-bold text-slate-900">0.500</span>
+                  </div>
+                  <div class="h-3.5 rounded bg-slate-200 border border-slate-400 overflow-hidden">
+                    <div id="gm-bar1" class="h-full transition-all duration-200" style="width:50%; background:#86efac;"></div>
+                  </div>
+                </div>
+                <div class="pt-1 border-t border-slate-200 flex justify-between font-mono">
+                  <span class="text-slate-600">Measured Gap |C(D<sub>0</sub>) &minus; C(D<sub>1</sub>)|:</span>
+                  <span id="gm-gap" class="font-bold text-slate-900">0.000</span>
+                </div>
+                <div class="flex justify-between font-mono">
+                  <span class="text-slate-600">True L<sub>1</sub> Statistical Distance:</span>
+                  <span class="font-bold text-red-700">1.000 (MAX!)</span>
+                </div>
+              </div>
+              <p id="gm-note" class="text-xs text-slate-700 leading-relaxed m-0"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- FORMAL DEFINITION 7.11 (Emerges After Discovery) -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-2 text-sm">
+          <div class="font-bold text-[var(--foreground)]">Definition 7.11 &mdash; Computational Indistinguishability <span class="font-normal text-xs text-[var(--muted-foreground)]">(Goldwasser &amp; Micali, 1984)</span></div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed m-0">
+            Let <strong style="color:#7c3aed;"><span class="font-mono">&Cscr;</span></strong> be a family of circuits (observers / distinguishers). Two distributions <strong style="color:#2563eb;"><span class="font-mono">D</span></strong> and <strong style="color:#15803d;"><span class="font-mono">D'</span></strong> on <span class="font-mono">n</span> bits are <strong class="text-[var(--foreground)]">(<span class="font-mono">&Cscr;, &epsilon;</span>)-indistinguishable</strong> if for every <span class="font-mono" style="color:#7c3aed;">C &isin; &Cscr;</span>:
+          </p>
+          <div class="text-center font-mono text-base font-bold py-2 px-3 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+            |<span style="color:#7c3aed;">C</span>(<span style="color:#2563eb;">D</span>) &minus; <span style="color:#7c3aed;">C</span>(<span style="color:#15803d;">D'</span>)| &le; <span style="color:#d97706;">&epsilon;</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed m-0">
+            Notice two immediate consequences: (1) A distribution <span class="font-mono">D</span> is <strong>pseudo-random</strong> iff <span class="font-mono">D</span> and <span class="font-mono">U<sub>n</sub></span> are indistinguishable. (2) If <span class="font-mono">&Cscr;</span> contains <em>all</em> Boolean functions, the condition shrinks to statistical distance <span class="font-mono">&frac12;&Vert;D &minus; D'&Vert;<sub>1</sub> &le; &epsilon;</span>. Restricting <span class="font-mono">&Cscr;</span> to polynomial-size circuits <strong>coarsens the L<sub>1</sub> metric</strong>, pulling disjoint worlds arbitrarily close together!
+          </p>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: ORIGIN STORY & SUBJECTIVE RANDOMNESS           -->
+      <!-- ========================================================= -->
+      <section id="origin-story" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">2. Origin Story: From "State of Sin" to Subjective Randomness</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Long before complexity theory, engineers needed streams of random digits for Monte-Carlo physics and weather simulation on early computers.
+          In 1951, John von Neumann&mdash;running simulations on the IAS machine in Princeton&mdash;issued his famous warning: <em>&ldquo;Anyone who considers arithmetical methods of producing random digits is, of course, in a state of sin.&rdquo;</em>
+          Yet von Neumann promptly ignored his own sermon and used arithmetic generators anyway (prompting Robert Coveyou's 1969 quip: <em>&ldquo;Random number generation is too important to be left to chance&rdquo;</em>).
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          For three decades those ad-hoc formulas lived in theoretical limbo&mdash;until cryptography forced a conceptual revolution between 1982 and 1984.
+          Adi Shamir (1983) asked what makes a deterministic stream safe for secrets: <strong>unpredictability</strong>.
+          Manuel Blum and Silvio Micali (1984) proved you can actually build one from the hardness of discrete logarithms.
+          Goldwasser and Micali (1984) abstracted the entire security game into <strong>computational indistinguishability</strong>, with a <em>trapdoor</em> so the legitimate receiver can tell <span class="font-mono">D<sub>0</sub></span> and <span class="font-mono">D<sub>1</sub></span> apart while every efficient attacker cannot.
+          And Andrew Yao (1982) fused every piece together, proving that unpredictability is not just one nice test&mdash;it fools <em>every</em> efficient statistical test simultaneously!
+        </p>
+
+        <!-- COMPARISON TABLE -->
+        <div class="overflow-x-auto">
+          <table class="guide-table">
+            <thead>
+              <tr>
+                <th>Lens on Randomness<span>Who decides if a string is "random"?</span></th>
+                <th>Observer Power<span>Class <span class="font-mono">&Cscr;</span></span></th>
+                <th>Distance Metric<span>When are <span class="font-mono">D, D'</span> close?</span></th>
+                <th>Disjoint Supports / Low Entropy?<span>Can they look uniform?</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Classical / Information-Theoretic</strong><br /><span class="text-xs text-slate-600">Probability, Physics, Shannon, Kolmogorov</span></td>
+                <td><strong style="color:#dc2626;">Unbounded</strong><br /><span class="text-xs text-slate-600">All Boolean functions <span class="font-mono">f</span></span></td>
+                <td>Statistical (<span class="font-mono">L<sub>1</sub></span>) distance:<br /><span class="font-mono">&frac12;&Vert;D &minus; D'&Vert;<sub>1</sub> &le; &epsilon;</span></td>
+                <td><strong style="color:#dc2626;">Impossible.</strong> Disjoint supports always have <span class="font-mono">L<sub>1</sub> = 1</span>. Randomness is <em>objective</em>.</td>
+              </tr>
+              <tr>
+                <td><strong>Computational Pseudo-Randomness</strong><br /><span class="text-xs text-slate-600">Goldwasser&ndash;Micali, Blum&ndash;Micali, Yao</span></td>
+                <td><strong style="color:#7c3aed;">Bounded (<span class="font-mono">P/poly</span>)</strong><br /><span class="text-xs text-slate-600">Polynomial-size circuits</span></td>
+                <td>Coarsened <span class="font-mono">L<sub>1</sub></span> metric:<br /><span class="font-mono">|C(D) &minus; C(D')| &le; &epsilon;</span></td>
+                <td><strong style="color:#15803d;">Yes!</strong> Disjoint encryptions and tiny-seed PRGs sit <span class="font-mono">&epsilon;</span>-close. Randomness is <em>subjective</em>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: PROJECTED-COMPONENT DIAGRAM — YAO NEXT-BIT     -->
+      <!-- ========================================================= -->
+      <section id="yao-next-bit" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">3. Yao's Next-Bit Theorem: Unpredictable &hArr; Pseudo-Random</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Call a distribution <span class="font-mono text-[var(--foreground)]">D</span> on <span class="font-mono">n</span> bits <strong class="text-[var(--foreground)]">(<span class="font-mono">&Cscr;, &epsilon;</span>)-unpredictable</strong> (Definition 7.12) if no bounded circuit <span class="font-mono" style="color:#7c3aed;">C &isin; &Cscr;</span> seeing the first <span class="font-mono">i &minus; 1</span> bits can guess the <span class="font-mono">i</span>-th bit with probability above <span class="font-mono">&frac12; + &epsilon;</span>:
+          <span class="font-mono text-[var(--foreground)]">Pr[C(D<sub>[i&minus;1]</sub>) = D<sub>i</sub>] &le; &frac12; + &epsilon;</span>.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Pause and test your intuition on Wigderson's puzzle: <em>if a stream is unpredictable left-to-right, must it also be unpredictable right-to-left?</em>
+          Amazingly, <strong>yes!</strong> Yao proved that passing just the left-to-right next-bit test guarantees <span class="font-mono">D</span> fools <em>every</em> efficient test in any order.
+          The engine of the proof is the <strong style="color:#d97706;">hybrid walk</strong> below: morph <span class="font-mono" style="color:#2563eb;">U<sub>n</sub></span> into <span class="font-mono" style="color:#15803d;">D</span> one bit at a time (<span class="font-mono">H<sub>0</sub>, H<sub>1</sub>, &dots;, H<sub>n</sub></span>). If a global distinguisher <span class="font-mono" style="color:#7c3aed;">C</span> spots a gap <span class="font-mono">&epsilon;</span> between the endpoints, then by the triangle inequality it must jump by at least <span class="font-mono">&epsilon;/n</span> at some single bit <strong style="color:#d97706;">i*</strong>&mdash;and that jump immediately turns <span class="font-mono" style="color:#7c3aed;">C</span> into a next-bit predictor!
+        </p>
+
+        <!-- PROJECTED-COMPONENT DIAGRAM (Overview -> Focal Hybrid Block -> Zoomed Detail Panel) -->
+        <div class="visual-stage p-5 space-y-4 overflow-x-auto">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+            <div>
+              <div class="text-sm font-bold text-slate-900">Architecture &amp; Zoom: How Yao Converts Any Distinguisher into a Next-Bit Predictor</div>
+              <div class="text-xs text-slate-600">Top: hybrid chain from <span class="font-mono">H<sub>0</sub>=U<sub>n</sub></span> to <span class="font-mono">H<sub>n</sub>=D</span> &middot; Bottom: zoomed projection of the focal jump <span class="font-mono">H<sub>i&minus;1</sub> &rarr; H<sub>i</sub></span></div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-amber-100 text-amber-950 border border-amber-500">Gap &ge; &epsilon; / n</span>
+          </div>
+
+          <svg viewBox="0 0 740 420" class="w-full min-w-[600px] h-auto" role="img" aria-label="Projected-component diagram of Yao's hybrid reduction from distinguisher to next-bit predictor">
+            <defs>
+              <marker id="arr-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+              </marker>
+            </defs>
+
+            <!-- TOP OVERVIEW STRIP: HYBRID CHAIN -->
+            <text x="16" y="22" font-size="13" font-weight="700" fill="#111827">Overview: Hybrid Interpolation Chain (n bits)</text>
+            <text x="724" y="22" text-anchor="end" font-size="12" fill="#475569">Total gap |C(D) &minus; C(U)| &ge; &epsilon;</text>
+
+            <!-- H_0 box -->
+            <rect x="18" y="38" width="118" height="62" rx="10" fill="#dbeafe" stroke="#111827" stroke-width="1.8" />
+            <text x="77" y="61" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">H&#8320; = U&#8345;</text>
+            <text x="77" y="81" text-anchor="middle" font-size="12" fill="#1e40af">u&#8321; u&#8322; ... u&#8345;</text>
+            <line x1="136" y1="69" x2="176" y2="69" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-dark)" />
+
+            <!-- H_1 box -->
+            <rect x="182" y="38" width="102" height="62" rx="10" fill="#e8d9be" stroke="#111827" stroke-width="1.5" />
+            <text x="233" y="61" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">H&#8321;</text>
+            <text x="233" y="81" text-anchor="middle" font-size="12" fill="#374151">d&#8321; u&#8322; ... u&#8345;</text>
+            <line x1="284" y1="69" x2="322" y2="69" stroke="#111827" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-dark)" />
+
+            <!-- FOCAL COMPONENT: H_{i-1} -> H_i -->
+            <rect x="328" y="32" width="196" height="74" rx="12" fill="#fef3b0" stroke="#111827" stroke-width="2.4" stroke-dasharray="6 3" />
+            <text x="426" y="54" text-anchor="middle" font-size="13" font-weight="700" fill="#92400e">Focal Step: H&#7522;&#8331;&#8321; &rarr; H&#7522;</text>
+            <text x="426" y="74" text-anchor="middle" font-size="12" fill="#111827">Only bit i flips: u&#7522; &rarr; d&#7522;</text>
+            <text x="426" y="93" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">Jump |&Delta;&#7522;| &ge; &epsilon; / n</text>
+
+            <line x1="524" y1="69" x2="574" y2="69" stroke="#111827" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-dark)" />
+
+            <!-- H_n box -->
+            <rect x="580" y="38" width="142" height="62" rx="10" fill="#c5f0b4" stroke="#111827" stroke-width="1.8" />
+            <text x="651" y="61" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">H&#8345; = G(U&#8344;)</text>
+            <text x="651" y="81" text-anchor="middle" font-size="12" fill="#166534">d&#8321; d&#8322; ... d&#8345;</text>
+
+            <!-- PROJECTED CONE + DASHED GUIDE RAYS -->
+            <polygon points="328,106 524,106 724,174 18,174" fill="#dbeafe" opacity="0.35" />
+            <line x1="328" y1="106" x2="18" y2="174" stroke="#64748b" stroke-width="1.6" stroke-dasharray="5 4" />
+            <line x1="524" y1="106" x2="724" y2="174" stroke="#64748b" stroke-width="1.6" stroke-dasharray="5 4" />
+
+            <!-- ZOOMED DETAIL PANEL -->
+            <rect x="18" y="174" width="706" height="232" rx="14" fill="#f8fafc" stroke="#111827" stroke-width="2" />
+            <text x="36" y="200" font-size="14" font-weight="700" fill="#111827">Zoomed Projection: Inside Yao's Next-Bit Predictor P&#7522; (Given Prefix d&#8321;...d&#7522;&#8331;&#8321;)</text>
+
+            <!-- Input 1: Known PRG Prefix -->
+            <rect x="36" y="220" width="152" height="44" rx="8" fill="#c5f0b4" stroke="#111827" stroke-width="1.6" />
+            <text x="112" y="239" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Known Prefix</text>
+            <text x="112" y="256" text-anchor="middle" font-size="12" fill="#14532d">d&#8321;, ..., d&#7522;&#8331;&#8321;</text>
+
+            <!-- Input 2: Random Probe Bit r -->
+            <rect x="36" y="276" width="152" height="44" rx="8" fill="#fef3b0" stroke="#111827" stroke-width="1.8" />
+            <text x="112" y="295" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Random Guess Bit r</text>
+            <text x="112" y="312" text-anchor="middle" font-size="12" fill="#92400e">r &isin; {0, 1} (50/50)</text>
+
+            <!-- Input 3: Uniform Tail -->
+            <rect x="36" y="332" width="152" height="44" rx="8" fill="#dbeafe" stroke="#111827" stroke-width="1.6" />
+            <text x="112" y="351" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Fresh Random Tail</text>
+            <text x="112" y="368" text-anchor="middle" font-size="12" fill="#1e3a8a">u&#7522;&#8330;&#8321;, ..., u&#8345;</text>
+
+            <!-- Arrows into Distinguisher C -->
+            <line x1="188" y1="242" x2="254" y2="282" stroke="#111827" stroke-width="1.6" marker-end="url(#arr-dark)" />
+            <line x1="188" y1="298" x2="254" y2="298" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-dark)" />
+            <line x1="188" y1="354" x2="254" y2="314" stroke="#111827" stroke-width="1.6" marker-end="url(#arr-dark)" />
+
+            <!-- Distinguisher Circuit C -->
+            <rect x="260" y="256" width="166" height="84" rx="10" fill="#e9c5f5" stroke="#111827" stroke-width="2" />
+            <text x="343" y="284" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Distinguisher C</text>
+            <text x="343" y="304" text-anchor="middle" font-size="12" fill="#4c1d95">Runs on spliced</text>
+            <text x="343" y="322" text-anchor="middle" font-size="12" fill="#4c1d95">n-bit hybrid input</text>
+
+            <!-- Arrow to Decision Rule -->
+            <line x1="426" y1="298" x2="474" y2="298" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-dark)" />
+
+            <!-- Decision Rule Box -->
+            <rect x="480" y="232" width="224" height="132" rx="10" fill="#ffffff" stroke="#111827" stroke-width="1.8" />
+            <text x="592" y="256" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Prediction Rule for d&#7522;</text>
+            <rect x="494" y="268" width="196" height="36" rx="6" fill="#c5f0b4" stroke="#111827" stroke-width="1.2" />
+            <text x="592" y="290" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">If C outputs 1 &rarr; keep r</text>
+            <rect x="494" y="314" width="196" height="36" rx="6" fill="#fca5a5" stroke="#111827" stroke-width="1.2" />
+            <text x="592" y="336" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">If C outputs 0 &rarr; flip 1&minus;r</text>
+
+            <!-- Dashed o---- callout below C -->
+            <circle cx="343" cy="340" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+            <line x1="343" y1="344" x2="343" y2="376" stroke="#111827" stroke-width="1.4" stroke-dasharray="3 3" />
+            <text x="343" y="393" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">Pr[P&#7522; guesses d&#7522;] &ge; 1/2 + &epsilon; / n &nbsp;&rArr;&nbsp; Contradiction!</text>
+          </svg>
+        </div>
+
+        <!-- INTERACTIVE STAGE 2: ANIMATED HYBRID WALK MORPH -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+            <div>
+              <div class="text-sm font-bold text-slate-900">Interactive Hybrid Walk Morph (Spot the Hidden Bit Leak!)</div>
+              <div class="text-xs text-slate-600">Drag the hybrid knob <span class="font-mono font-bold text-amber-700">i</span> from <span class="font-mono">0</span> (<span class="font-mono">U<sub>8</sub></span>) to <span class="font-mono">8</span> (<span class="font-mono">D<sub>8</sub></span>) to watch <span class="font-mono">C(H<sub>i</sub>)</span> jump at bit 5</div>
+            </div>
+            <div class="flex items-center gap-1.5 text-xs">
+              <button id="hyb-play" class="btn-pill px-3 py-1 rounded-lg font-semibold bg-amber-500 text-white border border-slate-900">&#9654; Play Walk</button>
+              <button id="hyb-step" class="btn-pill px-2.5 py-1 rounded-lg font-semibold bg-white text-slate-900 border border-slate-900">Step i+1</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4 text-xs">
+            <label class="flex items-center gap-2 font-bold text-slate-800">
+              Hybrid Index <span id="hyb-idx-lbl" class="font-mono px-2 py-0.5 rounded bg-amber-100 border border-amber-500 text-amber-950">i = 0</span>
+              <input id="hyb-slider" type="range" min="0" max="8" step="1" value="0" class="w-44" />
+            </label>
+            <span id="hyb-status" class="font-mono text-slate-700">H<sub>0</sub> = Pure Uniform U<sub>8</sub></span>
+          </div>
+
+          <!-- 8-bit visual strip -->
+          <div id="hyb-bits" class="grid grid-cols-8 gap-1.5 text-center font-mono text-xs"></div>
+
+          <!-- SVG curve of C(H_i) -->
+          <div class="overflow-x-auto">
+            <svg id="hyb-svg" viewBox="0 0 680 170" class="w-full min-w-[520px] h-auto" role="img" aria-label="Distinguisher output probability across hybrid distributions H0 through H8"></svg>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: BMY, HILL99 & GGM86 CRYPTO EQUIVALENCE         -->
+      <!-- ========================================================= -->
+      <section id="bmy-equivalence" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">4. BMY Generators, HILL99 Equivalence &amp; Unlearnable Functions</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          PRGs built from one-way functions are called <strong class="text-[var(--foreground)]">cryptographic (or BMY) generators</strong> after Blum, Micali, and Yao.
+          Their superpower is asymmetry: the generator runs at the speed of the <strong style="color:#15803d;">easy direction</strong> (polynomial time on your laptop), while security rests on the <strong style="color:#dc2626;">hard direction</strong> (resisting even super-polynomial or subexponential adversaries).
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Yao (1982) showed that one-way permutations already deliver nontrivial de-randomization (Theorem 7.13: <span class="font-mono text-[var(--foreground)]">BPP &sube; DTIME(2<sup>n<sup>&epsilon;</sup></sup>)</span> for every <span class="font-mono">&epsilon; &gt; 0</span>).
+          Then H&aring;stad, Impagliazzo, Levin, and Luby [HILL99] closed the last gap (Theorem 7.14): <strong class="text-[var(--foreground)]">One-way functions exist if and only if cryptographic PRGs exist!</strong>
+        </p>
+
+        <!-- SVG: CRYPTO PRIMITIVES EQUIVALENCE MAP -->
+        <div class="visual-stage p-5 overflow-x-auto">
+          <svg viewBox="0 0 720 245" class="w-full min-w-[560px] h-auto" role="img" aria-label="Equivalence between One-Way Functions, Cryptographic PRGs, and Pseudo-Random Functions">
+            <defs>
+              <marker id="arr-eq" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+              </marker>
+            </defs>
+
+            <!-- Box 1: One-Way Function -->
+            <rect x="18" y="34" width="186" height="104" rx="12" fill="#fca5a5" stroke="#111827" stroke-width="2" />
+            <text x="111" y="60" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">One-Way Function</text>
+            <text x="111" y="80" text-anchor="middle" font-size="12" fill="#7f1d1d">Easy: x &rarr; f(x)</text>
+            <text x="111" y="98" text-anchor="middle" font-size="12" fill="#7f1d1d">Hard: f(x) &rarr; x</text>
+            <text x="111" y="122" text-anchor="middle" font-size="12" font-style="italic" fill="#111827">(e.g. Discrete Log)</text>
+
+            <!-- Bidirectional arrow HILL99 -->
+            <line x1="206" y1="74" x2="266" y2="74" stroke="#111827" stroke-width="2" marker-end="url(#arr-eq)" />
+            <line x1="266" y1="98" x2="206" y2="98" stroke="#111827" stroke-width="2" marker-end="url(#arr-eq)" />
+            <text x="236" y="62" text-anchor="middle" font-size="12" font-weight="700" fill="#15803d">HILL99</text>
+            <text x="236" y="118" text-anchor="middle" font-size="12" fill="#475569">IFF</text>
+
+            <!-- Box 2: Crypto PRG -->
+            <rect x="272" y="34" width="186" height="104" rx="12" fill="#c5f0b4" stroke="#111827" stroke-width="2" />
+            <text x="365" y="60" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Crypto PRG (BMY)</text>
+            <text x="365" y="80" text-anchor="middle" font-size="12" fill="#14532d">G: {0,1}&#8344; &rarr; {0,1}&#8345;</text>
+            <text x="365" y="98" text-anchor="middle" font-size="12" fill="#14532d">Fools all P/poly</text>
+            <text x="365" y="122" text-anchor="middle" font-size="12" font-style="italic" fill="#111827">Any n = poly(m)</text>
+
+            <!-- Arrow GGM86 -->
+            <line x1="460" y1="86" x2="514" y2="86" stroke="#111827" stroke-width="2" marker-end="url(#arr-eq)" />
+            <text x="487" y="74" text-anchor="middle" font-size="12" font-weight="700" fill="#7c3aed">GGM86</text>
+
+            <!-- Box 3: PRF -->
+            <rect x="520" y="34" width="184" height="104" rx="12" fill="#e9c5f5" stroke="#111827" stroke-width="2" />
+            <text x="612" y="60" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Pseudo-Random Fn</text>
+            <text x="612" y="80" text-anchor="middle" font-size="12" fill="#4c1d95">Exponentially long</text>
+            <text x="612" y="98" text-anchor="middle" font-size="12" fill="#4c1d95">virtual truth table</text>
+            <text x="612" y="122" text-anchor="middle" font-size="12" font-style="italic" fill="#111827">Fools adaptive queries</text>
+
+            <!-- Two astonishing consequences of PRFs below -->
+            <line x1="572" y1="138" x2="572" y2="168" stroke="#111827" stroke-width="1.6" stroke-dasharray="3 3" />
+            <line x1="652" y1="138" x2="652" y2="168" stroke="#111827" stroke-width="1.6" stroke-dasharray="3 3" />
+
+            <rect x="34" y="170" width="322" height="58" rx="10" fill="#fef3b0" stroke="#111827" stroke-width="1.6" />
+            <text x="195" y="193" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">1. Natural Proofs Barrier (Ch. 5, &sect;5.2.4)</text>
+            <text x="195" y="213" text-anchor="middle" font-size="12" fill="#374151">Distinguishing PRFs breaks factoring &amp; OWFs</text>
+            <line x1="572" y1="168" x2="356" y2="196" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4 3" />
+
+            <rect x="378" y="170" width="326" height="58" rx="10" fill="#dbeafe" stroke="#111827" stroke-width="1.6" />
+            <text x="541" y="193" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">2. Computational Learning Theory</text>
+            <text x="541" y="213" text-anchor="middle" font-size="12" fill="#1e3a8a">Some functions are easy to compute, hard to learn!</text>
+          </svg>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 5: INTERACTIVE LAB — BLUM-MICALI PRG              -->
+      <!-- ========================================================= -->
+      <section id="interactive-lab" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">5. Hands-On Lab: Build &amp; Attack a Blum&ndash;Micali PRG</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Experience a real cryptographic PRG right in your browser.
+          The Blum&ndash;Micali generator iterates modular exponentiation <span class="font-mono text-[var(--foreground)]">x<sub>k+1</sub> = g<sup>x<sub>k</sub></sup> mod p</span> (fast!) and extracts one hard-core bit per step: <span class="font-mono text-[var(--foreground)]">b<sub>k</sub> = 1</span> if <span class="font-mono text-[var(--foreground)]">x<sub>k</sub> &le; (p&minus;1)/2</span>, else <span class="font-mono text-[var(--foreground)]">0</span> (emitted in reverse order so predicting the next bit means inverting discrete log!).
+        </p>
+
+        <!-- INTERACTIVE STAGE 3: BLUM-MICALI GENERATOR & ATTACKER -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div>
+              <div class="text-sm font-bold text-slate-900">Blum&ndash;Micali Discrete-Log PRG Sandbox</div>
+              <div class="text-xs text-slate-600">Easy direction: <span class="font-mono">x &rarr; g<sup>x</sup> mod p</span> &middot; Hard direction: recover <span class="font-mono">x</span> from <span class="font-mono">g<sup>x</sup> mod p</span></div>
+            </div>
+            <span id="bm-badge" class="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-blue-100 text-blue-950 border border-blue-500">p = 107 &middot; g = 2</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3 text-xs">
+            <label class="flex items-center gap-1.5 font-semibold text-slate-800">
+              Prime p:
+              <select id="bm-prime" class="rounded-lg border border-slate-400 bg-white px-2 py-1 font-mono text-slate-900">
+                <option value="23,5">p = 23 (g = 5)</option>
+                <option value="47,5">p = 47 (g = 5)</option>
+                <option value="107,2" selected>p = 107 (g = 2)</option>
+                <option value="509,2">p = 509 (g = 2)</option>
+              </select>
+            </label>
+            <label class="flex items-center gap-1.5 font-semibold text-slate-800">
+              Secret Seed x<sub>0</sub>:
+              <input id="bm-seed" type="range" min="1" max="105" value="19" class="w-32" />
+              <span id="bm-seed-val" class="font-mono font-bold px-1.5 py-0.5 rounded bg-amber-100 border border-amber-500 text-amber-950">19</span>
+            </label>
+            <button id="bm-attack" class="btn-pill px-3 py-1 rounded-lg font-semibold bg-red-600 text-white border border-slate-900">Run Brute-Force DLog Attack</button>
+          </div>
+
+          <!-- Bit stream readout -->
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-300 space-y-2">
+            <div class="flex flex-wrap justify-between text-xs">
+              <span class="font-bold text-slate-900">24-Bit Output Stream (emitted in reverse state order)</span>
+              <span id="bm-balance" class="font-mono text-slate-700">12 zeros &middot; 12 ones</span>
+            </div>
+            <div id="bm-stream" class="flex flex-wrap gap-1 font-mono text-xs"></div>
+          </div>
+
+          <!-- Predictor comparison -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div class="p-3 rounded-xl bg-purple-50 border border-purple-300">
+              <div class="font-bold text-purple-950">Bounded: Repeat Prev Bit</div>
+              <div id="bm-pred-prev" class="font-mono text-lg font-bold text-purple-900 mt-1">52.2%</div>
+              <div class="text-slate-600">Near 50% coin-flip baseline</div>
+            </div>
+            <div class="p-3 rounded-xl bg-purple-50 border border-purple-300">
+              <div class="font-bold text-purple-950">Bounded: XOR Last 2 Bits</div>
+              <div id="bm-pred-xor" class="font-mono text-lg font-bold text-purple-900 mt-1">45.5%</div>
+              <div class="text-slate-600">No linear shortcut survives</div>
+            </div>
+            <div class="p-3 rounded-xl bg-red-50 border border-red-300">
+              <div class="font-bold text-red-950">Unbounded DLog Inverter</div>
+              <div id="bm-pred-dlog" class="font-mono text-lg font-bold text-red-700 mt-1">Click Attack</div>
+              <div id="bm-dlog-cost" class="text-slate-600">Cost scales as O(p) = 2<sup>log p</sup></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PYTHON LAB REPO CARD -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+          <div class="space-y-1">
+            <div class="font-bold text-[var(--foreground)]">Runnable Python Companion Lab (Standard Library Only)</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">
+              Reproduces all four experiments from &sect;7.3: Goldwasser&ndash;Micali disjoint encryption (<span class="font-mono">L<sub>1</sub> = 1</span> vs. bounded tests), Blum&ndash;Micali PRG, Yao's hybrid distinguisher-to-predictor reduction, and a 65,536-input GGM86 PRF tree.
+            </p>
+          </div>
+          <a href="https://github.com/khoa-nd/blog/blob/main/books/math-comp/labs/day-25-ch07-indistinguishability-part1.py" target="_blank" rel="noopener noreferrer" class="btn-pill shrink-0 px-3.5 py-2 rounded-lg text-xs font-semibold text-white no-underline" style="background:#2563eb;">
+            View Python Lab on GitHub &rarr;
+          </a>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 6: EXPLAIN-IT-SIMPLY CHECK                        -->
+      <!-- ========================================================= -->
+      <section id="takeaway" class="space-y-3 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">6. Explain-It-Simply Check</h2>
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-2.5 text-sm leading-relaxed">
+          <div class="text-xs font-bold uppercase tracking-wider" style="color:#15803d;">Three Sentences Without Symbols</div>
+          <p class="m-0 text-[var(--foreground)]">
+            <strong>1.</strong> Randomness is no longer a fixed property of a coin or signal&mdash;it is a relationship between a process and the computational power of the person watching it.
+          </p>
+          <p class="m-0 text-[var(--foreground)]">
+            <strong>2.</strong> Two encrypted worlds can share zero messages in common yet look identical to every fast computer, while a secret trapdoor lets the intended receiver tell them apart effortlessly.
+          </p>
+          <p class="m-0 text-[var(--foreground)]">
+            <strong>3.</strong> Whenever a one-way mathematical problem is easy to run forward and hard to reverse, we can stretch a tiny secret seed into a bit stream so unpredictable that no fast test can ever separate it from pure chance.
+          </p>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 7: WHAT'S NEXT (3-CARD GRID)                      -->
+      <!-- ========================================================= -->
+      <section id="whats-next" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">What's Next</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-1.5">
+            <div class="text-xs font-semibold" style="color: #2563eb">Day 26 &middot; &sect;7.3 (Part 2)</div>
+            <div class="font-bold text-sm">Hardness vs. Randomness &amp; NW Generators</div>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed m-0">
+              How Nisan&ndash;Wigderson and Impagliazzo&ndash;Wigderson trade one-way functions for circuit lower bounds to reach <span class="font-mono">P = BPP</span>.
+            </p>
+          </div>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-1.5">
+            <div class="text-xs font-semibold" style="color: #7c3aed">Day 27 &middot; &sect;8.1&ndash;8.3</div>
+            <div class="font-bold text-sm">Haystacks &amp; the Riemann Hypothesis</div>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed m-0">
+              Generalizing pseudo-randomness from bit strings to prime numbers, graphs, and finding hay in haystacks.
+            </p>
+          </div>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-1.5">
+            <div class="text-xs font-semibold" style="color: #15803d">Day 34 &middot; &sect;10.2</div>
+            <div class="font-bold text-sm">Zero-Knowledge Proofs</div>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed m-0">
+              Using computational indistinguishability to prove a theorem is true without leaking a single bit of why.
+            </p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- RIGHT STICKY "ON THIS PAGE" TOC -->
+    <aside class="hidden lg:block lg:col-span-3 sticky top-20 space-y-2">
+      <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] pl-3 mb-2">On This Page</div>
+      <nav id="toc-nav" class="space-y-1 border-l border-[var(--border)]">
+        <a href="#paradox" class="toc-link active">The Disjoint-Worlds Paradox</a>
+        <a href="#indistinguishability" class="toc-link">1. Disjoint Supports &amp; Def. 7.11</a>
+        <a href="#origin-story" class="toc-link">2. Origin Story &amp; Subjectivity</a>
+        <a href="#yao-next-bit" class="toc-link">3. Yao's Next-Bit Theorem</a>
+        <a href="#bmy-equivalence" class="toc-link">4. BMY, HILL99 &amp; GGM86</a>
+        <a href="#interactive-lab" class="toc-link">5. Blum&ndash;Micali PRG Lab</a>
+        <a href="#takeaway" class="toc-link">6. Explain-It-Simply Check</a>
+        <a href="#whats-next" class="toc-link">What's Next</a>
+      </nav>
+    </aside>
+
+  </div>
+
+  <script>
+    // 1. Goldwasser-Micali Disjoint Support Explorer (N = 7 * 11 = 77)
+    const GM_N = 77, GM_Z = 6;
+    const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
+    function modPow(base, exp, mod) {
+      let res = 1, b = ((base % mod) + mod) % mod, e = exp;
+      while (e > 0) { if (e & 1) res = (res * b) % mod; b = (b * b) % mod; e >>= 1; }
+      return res;
+    }
+    const qrSet = new Set(), qnrSet = new Set();
+    for (let x = 1; x < GM_N; x++) {
+      if (gcd(x, GM_N) !== 1) continue;
+      const sq = (x * x) % GM_N;
+      qrSet.add(sq); qnrSet.add((sq * GM_Z) % GM_N);
+    }
+    const qrArr = [...qrSet].sort((a, b) => a - b), qnrArr = [...qnrSet].sort((a, b) => a - b);
+    const gmAll = [...qrArr.map(v => ({ v, b: 0 })), ...qnrArr.map(v => ({ v, b: 1 }))].sort((a, b) => a.v - b.v);
+    let gmObs = 'lsb', gmCounts0 = 0, gmHits0 = 0, gmCounts1 = 0, gmHits1 = 0, gmRecent = new Set(), gmTimer = null;
+    const gmEval = (v, o) => o === 'lsb' ? v % 2 : o === 'half' ? (v > GM_N / 2 ? 1 : 0) : o === 'jacobi' ? 1 : (qnrSet.has(v) ? 1 : 0);
+    const gmNotes = {
+      lsb: 'LSB Parity checks whether ciphertext c is odd. Both D0 (squares) and D1 (pseudo-squares) are roughly half odd, half even—bounded test is fooled!',
+      half: 'Upper Half checks whether c > N/2. Multiplication mod N scrambles magnitudes uniformly across both supports—bounded test is fooled!',
+      jacobi: 'Jacobi Symbol (c/N) is computable in poly-time WITHOUT factoring N, yet equals +1 on 100% of BOTH D0 and D1—zero distinguishing gap!',
+      trapdoor: 'TRAPDOOR ACTIVATED: Knowing (p=7, q=11), the receiver checks c^((p-1)/2) mod p instantly—100% separation, revealing the true L1 = 1.0 gap!'
+    };
+    function updateGmUI() {
+      const p0 = gmCounts0 ? gmHits0 / gmCounts0 : 0.5, p1 = gmCounts1 ? gmHits1 / gmCounts1 : 0.5, gap = Math.abs(p0 - p1);
+      document.getElementById('gm-p0').textContent = p0.toFixed(3);
+      document.getElementById('gm-p1').textContent = p1.toFixed(3);
+      document.getElementById('gm-gap').textContent = gap.toFixed(3);
+      document.getElementById('gm-bar0').style.width = `${Math.max(3, p0 * 100)}%`;
+      document.getElementById('gm-bar1').style.width = `${Math.max(3, p1 * 100)}%`;
+      document.getElementById('gm-note').textContent = gmNotes[gmObs];
+      const badge = document.getElementById('gm-verdict');
+      const broken = gmObs === 'trapdoor' || gap > 0.25;
+      badge.textContent = `${broken ? 'DISTINGUISHED' : 'FOOLED'} (|Δ| = ${gap.toFixed(2)})`;
+      badge.className = `px-2.5 py-1 rounded-full text-xs font-mono font-bold border ${broken ? 'bg-red-100 text-red-900 border-red-500' : 'bg-green-100 text-green-900 border-green-500'}`;
+      document.getElementById('gm-svg').innerHTML = gmAll.map((item, idx) => {
+        const x = 18 + (idx % 6) * 64, y = 12 + Math.floor(idx / 6) * 34, hit = gmRecent.has(item.v);
+        const fill = item.b === 0 ? (hit ? '#93c5fd' : '#dbeafe') : (hit ? '#86efac' : '#c5f0b4');
+        return `<rect x="${x}" y="${y}" width="58" height="28" rx="6" fill="${fill}" stroke="${hit ? '#d97706' : '#111827'}" stroke-width="${hit ? 2.4 : 1.3}" /><text x="${x + 29}" y="${y + 18}" text-anchor="middle" font-size="12" font-weight="${hit ? 700 : 600}" fill="#111827">${item.v}</text>`;
+      }).join('');
+    }
+    function sampleGmBatch(k) {
+      gmRecent = new Set();
+      for (let i = 0; i < k; i++) {
+        const v0 = qrArr[Math.floor(Math.random() * qrArr.length)], v1 = qnrArr[Math.floor(Math.random() * qnrArr.length)];
+        gmCounts0++; gmHits0 += gmEval(v0, gmObs); gmCounts1++; gmHits1 += gmEval(v1, gmObs);
+        if (i >= k - 3) { gmRecent.add(v0); gmRecent.add(v1); }
+      }
+      updateGmUI();
+    }
+    const resetGm = () => { gmCounts0 = gmHits0 = gmCounts1 = gmHits1 = 0; sampleGmBatch(60); };
+    document.querySelectorAll('.gm-obs-btn').forEach(btn => btn.addEventListener('click', () => {
+      gmObs = btn.dataset.obs;
+      document.querySelectorAll('.gm-obs-btn').forEach(b => {
+        const active = b.dataset.obs === gmObs, isTrap = b.dataset.obs === 'trapdoor';
+        b.className = `gm-obs-btn btn-pill px-2.5 py-1 rounded-lg font-semibold ${active ? (isTrap ? 'border-2 border-slate-900 bg-red-200 text-red-950' : 'border-2 border-slate-900 bg-purple-100 text-purple-950') : (isTrap ? 'border border-red-400 bg-red-50 text-red-900' : 'border border-slate-300 bg-white text-slate-800')}`;
+      });
+      resetGm();
+    }));
+    document.getElementById('gm-step').addEventListener('click', () => sampleGmBatch(20));
+    document.getElementById('gm-reset').addEventListener('click', resetGm);
+    document.getElementById('gm-play').addEventListener('click', (e) => {
+      if (gmTimer) { clearInterval(gmTimer); gmTimer = null; e.target.textContent = '\u25B6 Auto-Sample'; }
+      else { gmTimer = setInterval(() => sampleGmBatch(10), 450); e.target.textContent = '\u23F8 Pause'; }
+    });
+    resetGm();
+
+    // =========================================================================
+    // 2. YAO HYBRID WALK ANIMATED MORPH
+    // =========================================================================
+    // Flawed 8-bit PRG where bit 5 = bit 1 XOR bit 3 with prob 0.85; global test C checks b1^b3^b5 == 0
+    const hybRates = [0.50, 0.50, 0.50, 0.50, 0.50, 0.85, 0.85, 0.85, 0.85];
+    const hybSlider = document.getElementById('hyb-slider');
+    let hybTimer = null;
+
+    function renderHybrid(i) {
+      document.getElementById('hyb-idx-lbl').textContent = `i = ${i}`;
+      const status = document.getElementById('hyb-status');
+      if (i === 0) status.textContent = 'H₀ = Pure Uniform U₈  ·  Pr[C(H₀)=1] = 0.50';
+      else if (i === 8) status.textContent = 'H₈ = Full PRG D₈  ·  Pr[C(H₈)=1] = 0.85 (Total Gap ε = 0.35)';
+      else if (i === 5) status.textContent = 'CLIFF AT BIT 5! Switching u₅ → d₅ causes Δ = +0.35 jump ⇒ Next-Bit Predictor wins 85.0% (0.5 + Δ)!';
+      else status.textContent = `H_${i}: ${i} PRG bits + ${8 - i} Uniform bits  ·  Pr[C(H_${i})=1] = ${hybRates[i].toFixed(2)}`;
+
+      // Render 8-bit hybrid strip
+      const strip = document.getElementById('hyb-bits');
+      strip.innerHTML = '';
+      for (let b = 1; b <= 8; b++) {
+        const isPrg = b <= i;
+        const isFrontier = b === i;
+        const div = document.createElement('div');
+        div.className = 'py-2 rounded-lg border font-bold transition-all duration-200';
+        div.style.background = isFrontier ? '#fef3b0' : (isPrg ? '#c5f0b4' : '#dbeafe');
+        div.style.borderColor = isFrontier ? '#d97706' : '#111827';
+        div.style.borderWidth = isFrontier ? '2.5px' : '1.5px';
+        div.style.color = '#111827';
+        div.innerHTML = `<div>${isPrg ? 'd' : 'u'}<sub>${b}</sub></div><div class="text-xs font-normal">${isPrg ? 'PRG' : 'Unif'}</div>`;
+        strip.appendChild(div);
+      }
+
+      // Render SVG curve
+      const svg = document.getElementById('hyb-svg');
+      const x0 = 58, x1 = 640, yTop = 24, yBot = 132;
+      const xs = idx => x0 + (idx / 8) * (x1 - x0);
+      const ys = val => yBot - ((val - 0.40) / 0.55) * (yBot - yTop);
+      let s = '';
+      // Grid lines
+      [0.50, 0.70, 0.85].forEach(v => {
+        const y = ys(v);
+        s += `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="#cbd5e1" stroke-dasharray="4 3" stroke-width="1.2" />`;
+        s += `<text x="${x0 - 8}" y="${y + 4}" text-anchor="end" font-size="12" fill="#475569">${v.toFixed(2)}</text>`;
+      });
+      // Highlight jump zone between H4 and H5
+      s += `<rect x="${xs(4)}" y="${yTop}" width="${xs(5) - xs(4)}" height="${yBot - yTop}" fill="#fef3b0" opacity="0.65" />`;
+      s += `<text x="${(xs(4) + xs(5)) / 2}" y="${yTop + 16}" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">Jump +0.35</text>`;
+
+      // Polyline
+      const pts = hybRates.map((v, idx) => `${xs(idx)},${ys(v)}`).join(' ');
+      s += `<polyline points="${pts}" fill="none" stroke="#7c3aed" stroke-width="2.8" />`;
+
+      // Points & axis labels
+      hybRates.forEach((v, idx) => {
+        const cx = xs(idx), cy = ys(v);
+        const active = idx === i;
+        s += `<circle cx="${cx}" cy="${cy}" r="${active ? 8 : 5}" fill="${active ? '#d97706' : '#ffffff'}" stroke="#111827" stroke-width="2" />`;
+        s += `<text x="${cx}" y="${yBot + 20}" text-anchor="middle" font-size="12" font-weight="${active ? '700' : '500'}" fill="${active ? '#111827' : '#475569'}">H${idx}</text>`;
+      });
+      svg.innerHTML = s;
+    }
+
+    hybSlider.addEventListener('input', () => renderHybrid(parseInt(hybSlider.value, 10)));
+    document.getElementById('hyb-step').addEventListener('click', () => {
+      const next = (parseInt(hybSlider.value, 10) + 1) % 9;
+      hybSlider.value = next;
+      renderHybrid(next);
+    });
+    document.getElementById('hyb-play').addEventListener('click', () => {
+      const btn = document.getElementById('hyb-play');
+      if (hybTimer) { clearInterval(hybTimer); hybTimer = null; btn.textContent = '\u25B6 Play Walk'; }
+      else {
+        btn.textContent = '\u23F8 Pause';
+        hybTimer = setInterval(() => {
+          const next = (parseInt(hybSlider.value, 10) + 1) % 9;
+          hybSlider.value = next;
+          renderHybrid(next);
+        }, 700);
+      }
+    });
+    renderHybrid(0);
+
+    // =========================================================================
+    // 3. BLUM-MICALI DISCRETE-LOG PRG SANDBOX
+    // =========================================================================
+    const bmPrimeSel = document.getElementById('bm-prime');
+    const bmSeedSl = document.getElementById('bm-seed');
+    const bmSeedVal = document.getElementById('bm-seed-val');
+    let bmStates = [], bmBits = [];
+
+    function runBlumMicali() {
+      const [p, g] = bmPrimeSel.value.split(',').map(Number);
+      bmSeedSl.max = p - 2;
+      if (parseInt(bmSeedSl.value, 10) > p - 2) bmSeedSl.value = Math.min(19, p - 2);
+      const seed = parseInt(bmSeedSl.value, 10);
+      bmSeedVal.textContent = seed;
+      document.getElementById('bm-badge').textContent = `p = ${p} \u00B7 g = ${g}`;
+
+      let x = seed;
+      const half = Math.floor((p - 1) / 2);
+      bmStates = [];
+      const rawBits = [];
+      for (let k = 0; k < 24; k++) {
+        bmStates.push(x);
+        rawBits.push(x <= half ? 1 : 0);
+        x = modPow(g, x, p);
+      }
+      bmBits = rawBits.slice().reverse();
+
+      const ones = bmBits.reduce((a, b) => a + b, 0);
+      document.getElementById('bm-balance').textContent = `${24 - ones} zeros \u00B7 ${ones} ones`;
+
+      const streamEl = document.getElementById('bm-stream');
+      streamEl.innerHTML = '';
+      bmBits.forEach((bit, idx) => {
+        const sp = document.createElement('span');
+        sp.className = 'w-7 h-7 rounded-md flex items-center justify-center font-bold border border-slate-900';
+        sp.style.background = bit === 1 ? '#c5f0b4' : '#dbeafe';
+        sp.style.color = '#111827';
+        sp.title = `Output bit #${idx + 1}`;
+        sp.textContent = bit;
+        streamEl.appendChild(sp);
+      });
+
+      let hitPrev = 0, hitXor = 0;
+      for (let i = 1; i < bmBits.length; i++) if (bmBits[i] === bmBits[i - 1]) hitPrev++;
+      for (let i = 2; i < bmBits.length; i++) if (bmBits[i] === (bmBits[i - 1] ^ bmBits[i - 2])) hitXor++;
+      document.getElementById('bm-pred-prev').textContent = `${((hitPrev / 23) * 100).toFixed(1)}%`;
+      document.getElementById('bm-pred-xor').textContent = `${((hitXor / 22) * 100).toFixed(1)}%`;
+      document.getElementById('bm-pred-dlog').textContent = 'Ready';
+      document.getElementById('bm-dlog-cost').textContent = `Brute-force search space: up to ${p - 1} steps`;
+    }
+
+    document.getElementById('bm-attack').addEventListener('click', () => {
+      const [p, g] = bmPrimeSel.value.split(',').map(Number);
+      const target = bmStates[bmStates.length - 1];
+      let steps = 0, found = -1;
+      for (let cand = 1; cand < p; cand++) {
+        steps++;
+        if (modPow(g, cand, p) === target) { found = cand; break; }
+      }
+      const pred = found <= Math.floor((p - 1) / 2) ? 1 : 0;
+      const actual = bmBits[1];
+      document.getElementById('bm-pred-dlog').textContent = `100% (bit=${pred}, true=${actual})`;
+      document.getElementById('bm-dlog-cost').textContent = `Inverted y=${target} \u2192 x=${found} in ${steps} steps (exponential in log p!)`;
+    });
+
+    bmPrimeSel.addEventListener('change', runBlumMicali);
+    bmSeedSl.addEventListener('input', runBlumMicali);
+    runBlumMicali();
+
+    // =========================================================================
+    // 4. SCROLL-SPY FOR RIGHT TOC
+    // =========================================================================
+    const tocLinks = Array.from(document.querySelectorAll('#toc-nav a'));
+    const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          tocLinks.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + entry.target.id));
+        }
+      });
+    }, { rootMargin: '-20% 0px -65% 0px' });
+    sections.forEach(s => observer.observe(s));
+  </script>
+</body>
+</html>
