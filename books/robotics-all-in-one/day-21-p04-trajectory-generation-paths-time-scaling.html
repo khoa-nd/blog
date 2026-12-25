@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ngày 21 &middot; Sinh Quỹ Đạo (Trajectory Generation): Đa Thức, Hình Thang &amp; SLERP</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 125%; }
+    .visual-stage { background: #ffffff; color: #111827; border: 1px solid var(--border); border-radius: 16px; }
+    .spec-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; color: #111827; background: #ffffff; }
+    .spec-table th, .spec-table td { border: 1.5px solid #1f2937; padding: 9px 12px; text-align: left; vertical-align: top; }
+    .spec-table th { text-align: center; font-weight: 700; background: #f8fafc; }
+    .spec-table th span { display: block; font-weight: 400; font-style: italic; color: #475569; font-size: 0.78rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: var(--muted-foreground); font-size: 0.85rem; text-decoration: none; transition: color 0.15s, border-color 0.15s; }
+    .toc-link:hover, .toc-link.active { color: var(--primary); border-left-color: var(--primary); font-weight: 600; }
+    input[type="range"] { accent-color: #2563eb; }
+    .pill-btn { transition: all 0.15s ease; }
+    .pill-btn.active { background: #111827; color: #ffffff; border-color: #111827; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #ffffff;
+    --content: #f8fafc;
+    --card: #ffffff;
+    --sidebar: #f8fafc;
+    --border: #e2e8f0;
+    --card-border: #e2e8f0;
+    --foreground: #0f172a;
+    --muted-foreground: #475569;
+    --placeholder: #94a3b8;
+    --code-foreground: #0f172a;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --secondary: #eff6ff;
+    --secondary-foreground: #1d4ed8;
+    --accent: #dbeafe;
+    --link: #2563eb;
+    --success: #16a34a;
+    --warning: #d97706;
+    --error: #dc2626;
+    --chart-1: #2563eb;
+    --chart-2: #0d9488;
+    --chart-3: #d97706;
+    --chart-4: #16a34a;
+    --chart-5: #7c3aed;
+    --chart-6: #dc2626;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .pub-nav-bar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #475569;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../robotics-all-in-one.html">&larr; Mục lục Robotics All-in-One</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/robotics-all-in-one/labs/day-21-p04-trajectory-generation-paths-time-scaling.py" target="_blank" rel="noopener">Python Lab (GitHub)</a></div><div class="pub-nav-pills"><a href="day-20-p04-motors-gearing-reflected-inertia-friction.html">&larr; Ngày 20</a> &middot; <span style="font-weight:600;color:#0f172a;">Ngày 21 / 50 &middot; MR §9.1–9.3 · RVC §3.1, §7.4</span></div></div></nav>
+
+
+  <!-- TOP DOCS HEADER -->
+  <header class="sticky top-0 z-20 bg-[var(--card)] border-b border-[var(--border)] px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold text-white" style="background: #2563eb">&#10022;</span>
+        <span class="font-semibold text-sm tracking-tight">Robotics All-in-One &middot; Ngày 21 / 50</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium">Phần 4 &middot; Động lực học &amp; Quỹ đạo</span>
+        <span class="hidden sm:inline text-[var(--muted-foreground)]">MR &sect;9.1&ndash;9.3 &middot; RVC &sect;3.1, &sect;7.4</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING LAYOUT -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER READING COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- HERO -->
+      <section id="overview" class="space-y-4">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Phần 4: Động Lực Học Robot, Truyền Động &amp; Quỹ Đạo (Dynamics &amp; Trajectories) &rsaquo; MR &sect;9.1&ndash;9.3 &middot; RVC &sect;3.1, &sect;7.4</div>
+        <h1 class="text-3xl md:text-4xl font-bold tracking-tight leading-tight">
+          Sinh Quỹ Đạo (Trajectory Generation): Đa Thức, Hình Thang &amp; SLERP
+        </h1>
+        <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+          Động cơ robot không thể dịch chuyển tức thời từ điểm A sang điểm B mà không phá hỏng hộp số hay làm rung lắc toàn bộ khung máy. Câu hỏi nguyên lý gốc hôm nay là: <strong class="text-[var(--foreground)]">vì sao ta nên tách rời NƠI robot đi qua (đường đi hình học <code class="font-mono text-xs">&theta;(s)</code>) khỏi TỐC ĐỘ robot đi (định tỉ lệ thời gian <code class="font-mono text-xs">s(t)</code>) &mdash; và tại sao đa thức bậc năm (quintic polynomial) lại triệt tiêu được xung giật (jerk) ở hai đầu?</strong>
+        </p>
+
+        <!-- First-Principles Axiom Box -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm leading-relaxed flex gap-3">
+          <div class="shrink-0 w-1 rounded-full" style="background: #2563eb"></div>
+          <div class="space-y-1">
+            <div class="font-semibold text-xs uppercase tracking-wider" style="color: #2563eb">Tiên Đề Cốt Lõi (Tách Hình Học &ndash; Thời Gian, Đếm Điều Kiện Biên &amp; Đa Tạp Cong)</div>
+            <p class="text-[var(--muted-foreground)] m-0">
+              Ba nguyên lý gốc định hình toàn bộ bài toán <strong class="text-[var(--foreground)]">sinh quỹ đạo (trajectory generation)</strong>: (1) <strong class="text-[var(--foreground)]">Luật đạo hàm hàm hợp (Chain Rule)</strong> trên <code class="font-mono text-xs">&theta;(t) = &theta;(s(t))</code> buộc cả <code class="font-mono text-xs">&theta;(s)</code> lẫn <code class="font-mono text-xs">s(t)</code> phải khả vi bậc 2 (<code class="font-mono text-xs">C&sup2;</code>) thì mô-men <code class="font-mono text-xs">&tau; = M&theta;&#776; + c + g</code> mới hữu hạn; (2) <strong class="text-[var(--foreground)]">Số bậc đa thức bằng số điều kiện biên trừ 1</strong> &mdash; muốn gia tốc bằng 0 ở hai đầu để triệt tiêu độ giật vô hạn (<code class="font-mono text-xs">jerk = d&sup3;s/dt&sup3;</code>) thì cần đúng 6 ràng buộc &rArr; bậc 5; (3) <strong class="text-[var(--foreground)]">Không gian quay <code class="font-mono text-xs">SO(3)</code> là đa tạp cong</strong> nên nội suy tuyến tính ma trận sẽ phá vỡ trực chuẩn &mdash; bắt buộc đi theo đường trắc địa (geodesic) bằng hàm mũ Lie hoặc <strong class="text-[var(--foreground)]">SLERP</strong> trên mặt cầu đơn vị <code class="font-mono text-xs">S&sup3;</code>.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- SECTION 1: PROJECTED-COMPONENT TRAJECTORY PIPELINE           -->
+      <!-- ============================================================ -->
+      <section id="decoupling" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">1. Tách Rời Đường Đi Hình Học &amp; Định Tỉ Lệ Thời Gian</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Một <strong class="text-[var(--foreground)]">đường đi (path)</strong> <code class="font-mono text-xs">&theta;: [0, 1] &rarr; &Theta;</code> chỉ là tập hợp hình học các cấu hình từ điểm đầu (<code class="font-mono text-xs">s = 0</code>) tới điểm cuối (<code class="font-mono text-xs">s = 1</code>), hoàn toàn không chứa khái niệm giây hay vận tốc. Một <strong class="text-[var(--foreground)]">hàm định tỉ lệ thời gian (time scaling)</strong> <code class="font-mono text-xs">s: [0, T] &rarr; [0, 1]</code> quyết định robot có mặt tại mốc <code class="font-mono text-xs">s</code> vào đúng thời điểm <code class="font-mono text-xs">t</code> nào.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Khi ghép hai ánh xạ thành <strong class="text-[var(--foreground)]">quỹ đạo (trajectory)</strong> <code class="font-mono text-xs">&theta;(t) = &theta;(s(t))</code>, luật đạo hàm hàm hợp (MR Eqs. 9.1&ndash;9.2) tách rành mạch gia tốc khớp thành hai nguồn gốc vật lý: <strong class="text-[var(--foreground)]">gia tốc tiếp tuyến</strong> <code class="font-mono text-xs">(d&theta;/ds)&middot;s&#776;</code> do tăng/giảm ga, cộng với <strong class="text-[var(--foreground)]">gia tốc cong (hướng tâm)</strong> <code class="font-mono text-xs">(d&sup2;&theta;/ds&sup2;)&middot;s&#775;&sup2;</code> do đường đi bị uốn cong.
+        </p>
+
+        <!-- PROJECTED-COMPONENT ARCHITECTURE SVG -->
+        <div class="visual-stage p-5 overflow-x-auto">
+          <svg viewBox="0 0 740 420" class="w-full min-w-[600px] h-auto" role="img" aria-label="Sơ đồ tổng thể chuỗi sinh quỹ đạo robot và phóng lớn kiến trúc tách đường đi và định tỉ lệ thời gian">
+            <defs>
+              <marker id="arr-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+              </marker>
+              <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+              </marker>
+            </defs>
+
+            <!-- TOP OVERVIEW BAR -->
+            <text x="18" y="22" font-size="13.5" font-weight="700" fill="#111827">Chuỗi Điều Khiển Chuyển Động Robot (Từ Đích Tới Lệnh Khớp 1 kHz)</text>
+            <rect x="16" y="32" width="708" height="90" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+
+            <!-- Task / Path Planner -->
+            <rect x="28" y="48" width="122" height="54" rx="8" fill="#dbeafe" stroke="#111827" stroke-width="1.6" />
+            <text x="89" y="71" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">Mục Tiêu / Via</text>
+            <text x="89" y="89" text-anchor="middle" font-size="12" fill="#1e3a8a">&theta;_start &rarr; &theta;_end</text>
+            <line x1="150" y1="75" x2="174" y2="75" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <!-- FOCAL HIGHLIGHTED COMPONENT: TRAJECTORY GENERATOR -->
+            <rect x="178" y="42" width="218" height="66" rx="9" fill="#fef3b0" stroke="#2563eb" stroke-width="2.4" stroke-dasharray="5 3" />
+            <text x="287" y="65" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Bộ Sinh Quỹ Đạo (Hôm Nay)</text>
+            <text x="287" y="84" text-anchor="middle" font-size="12" font-weight="600" fill="#1e3a8a">&theta;(s(t)) = Đường &theta;(s) &compfn; Thời gian s(t)</text>
+            <text x="287" y="100" text-anchor="middle" font-size="12" font-style="italic" fill="#475569">mượt C&sup2;, không giật, bám giới hạn</text>
+            <line x1="396" y1="75" x2="420" y2="75" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <!-- IK (Optional for task space) -->
+            <rect x="424" y="48" width="102" height="54" rx="8" fill="#e9c5f5" stroke="#111827" stroke-width="1.6" />
+            <text x="475" y="71" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">IK (Nếu Tác Vụ)</text>
+            <text x="475" y="89" text-anchor="middle" font-size="12" fill="#581c87">T(t) &rarr; &theta;_d(t)</text>
+            <line x1="526" y1="75" x2="548" y2="75" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <!-- Controller -->
+            <rect x="552" y="48" width="100" height="54" rx="8" fill="#c5f0b4" stroke="#111827" stroke-width="1.6" />
+            <text x="602" y="71" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">Điều Khiển</text>
+            <text x="602" y="89" text-anchor="middle" font-size="12" fill="#14532d">1 kHz &rarr; &tau;(t)</text>
+            <line x1="652" y1="75" x2="668" y2="75" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <!-- Robot Pill -->
+            <rect x="671" y="54" width="46" height="42" rx="8" fill="#111827" />
+            <text x="694" y="79" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Arm</text>
+
+            <!-- DIVERGING PROJECTION CONE & DASHED GUIDE RAYS -->
+            <polygon points="178,108 396,108 724,166 16,166" fill="#dbeafe" opacity="0.38" />
+            <line x1="178" y1="108" x2="16" y2="166" stroke="#475569" stroke-width="1.5" stroke-dasharray="5 4" />
+            <line x1="396" y1="108" x2="724" y2="166" stroke="#475569" stroke-width="1.5" stroke-dasharray="5 4" />
+
+            <!-- ZOOMED-IN COMPONENT PANEL -->
+            <rect x="16" y="166" width="708" height="242" rx="14" fill="#ffffff" stroke="#111827" stroke-width="2" />
+            <text x="32" y="190" font-size="13.5" font-weight="700" fill="#2563eb">Phóng Lớn: Kiến Trúc Tách Rời Hình Học &theta;(s) &amp; Định Tỉ Lệ Thời Gian s(t)</text>
+
+            <!-- LEFT MODULE: GEOMETRIC PATH -->
+            <rect x="32" y="204" width="318" height="114" rx="10" fill="#dbeafe" stroke="#111827" stroke-width="1.6" />
+            <text x="46" y="225" font-size="13" font-weight="700" fill="#111827">1. Đường Đi Hình Học (WHERE) &middot; s &isin; [0, 1]</text>
+            <rect x="46" y="236" width="290" height="22" rx="5" fill="#ffffff" stroke="#111827" stroke-width="1.2" />
+            <text x="56" y="251" font-size="12" fill="#111827"><tspan font-weight="700">Khớp:</tspan> &theta;(s) = &theta;_start + s(&theta;_end &minus; &theta;_start)</text>
+            <rect x="46" y="262" width="290" height="22" rx="5" fill="#ffffff" stroke="#111827" stroke-width="1.2" />
+            <text x="56" y="277" font-size="12" fill="#111827"><tspan font-weight="700">Vít SE(3):</tspan> T(s) = T_0 exp(log(T_0&supmin;&sup1; T_1) s)</text>
+            <rect x="46" y="288" width="290" height="22" rx="5" fill="#ffffff" stroke="#111827" stroke-width="1.2" />
+            <text x="56" y="303" font-size="12" fill="#111827"><tspan font-weight="700">Tách rời:</tspan> p(s) thẳng + SLERP(q_0, q_1; s)</text>
+
+            <!-- RIGHT MODULE: TIME SCALING -->
+            <rect x="386" y="204" width="322" height="114" rx="10" fill="#fef3b0" stroke="#111827" stroke-width="1.6" />
+            <text x="400" y="225" font-size="13" font-weight="700" fill="#111827">2. Định Tỉ Lệ Thời Gian (HOW FAST) &middot; t &isin; [0, T]</text>
+            <rect x="400" y="236" width="142" height="32" rx="5" fill="#ffffff" stroke="#111827" stroke-width="1.2" />
+            <text x="471" y="256" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">Bậc 3 (Cubic, 4 BC)</text>
+            <rect x="552" y="236" width="142" height="32" rx="5" fill="#c5f0b4" stroke="#111827" stroke-width="1.4" />
+            <text x="623" y="256" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Bậc 5 (Quintic, 6 BC)</text>
+            <rect x="400" y="276" width="142" height="32" rx="5" fill="#e8d9be" stroke="#111827" stroke-width="1.2" />
+            <text x="471" y="296" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">Hình Thang (LSPB)</text>
+            <rect x="552" y="276" width="142" height="32" rx="5" fill="#c5f0b4" stroke="#111827" stroke-width="1.4" />
+            <text x="623" y="296" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">S-Curve (7 pha, J&lt;&infin;)</text>
+
+            <!-- COMPOSE ARROWS DOWN -->
+            <line x1="191" y1="318" x2="191" y2="338" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+            <line x1="547" y1="318" x2="547" y2="338" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <!-- CHAIN RULE COMBINER -->
+            <rect x="32" y="340" width="676" height="56" rx="10" fill="#c5f0b4" stroke="#111827" stroke-width="1.8" />
+            <text x="48" y="363" font-size="13" font-weight="700" fill="#111827">Luật Đạo Hàm Hợp (Chain Rule &rarr; Cấp cho Động Lực Học):</text>
+            <text x="48" y="384" font-size="13" font-weight="700" fill="#14532d">&theta;&#775;(t) = (d&theta;/ds)&middot;s&#775;      |      &theta;&#776;(t) = (d&theta;/ds)&middot;s&#776;  +  (d&sup2;&theta;/ds&sup2;)&middot;s&#775;&sup2;</text>
+
+            <!-- Dashed annotation pill on right -->
+            <circle cx="510" cy="379" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.5" />
+            <line x1="514" y1="379" x2="542" y2="379" stroke="#111827" stroke-width="1.4" stroke-dasharray="3 3" />
+            <text x="548" y="375" font-size="12" font-weight="700" fill="#111827">Tiếp tuyến + Cong</text>
+            <text x="548" y="390" font-size="12" font-style="italic" fill="#14532d">(triệt tiêu nếu đi thẳng)</text>
+          </svg>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- SECTION 2: TIME SCALING PROFILES & INTERACTIVE EXPLORER      -->
+      <!-- ============================================================ -->
+      <section id="time-scaling" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">2. Định Tỉ Lệ Thời Gian: Bậc 3, Bậc 5, Hình Thang &amp; S-Curve</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Muốn đi từ nghỉ đến nghỉ trong thời gian <code class="font-mono text-xs">T</code>, ta cần tối thiểu 4 điều kiện biên: <code class="font-mono text-xs">s(0)=0, s&#775;(0)=0, s(T)=1, s&#775;(T)=0</code>. Giải hệ 4 phương trình cho đa thức bậc 3 (MR &sect;9.2.2.1) cho ngay <code class="font-mono text-xs">s(t) = 3(t/T)&sup2; &minus; 2(t/T)&sup3;</code> với đỉnh vận tốc <code class="font-mono text-xs">s&#775;<sub>max</sub> = 3/(2T)</code>, nhưng gia tốc ở hai biên lại <strong class="text-[var(--foreground)]">nhảy bậc đột ngột</strong> tới <code class="font-mono text-xs">s&#776;(0) = +6/T&sup2;</code> và <code class="font-mono text-xs">s&#776;(T) = &minus;6/T&sup2;</code> &mdash; gây <strong class="text-[var(--foreground)]">độ giật vô hạn (infinite jerk)</strong> làm rung cơ khí và vọt dòng động cơ.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Áp thêm 2 ràng buộc <code class="font-mono text-xs">s&#776;(0) = s&#776;(T) = 0</code> cần 6 hệ số &rArr; <strong class="text-[var(--foreground)]">đa thức bậc 5 (quintic / RVC <code class="font-mono text-xs">tpoly</code>)</strong>: <code class="font-mono text-xs">s(u) = 10u&sup3; &minus; 15u&sup4; + 6u&sup5;</code> (<code class="font-mono text-xs">u = t/T</code>). Gia tốc trở thành đường bậc 3 êm ái và độ giật là một parabol hữu hạn; đổi lại vận tốc trung bình chỉ bằng <strong class="text-[var(--foreground)]">53.3%</strong> vận tốc đỉnh (<code class="font-mono text-xs">s&#775;<sub>max</sub> = 15/(8T)</code>, RVC &sect;3.1.1).
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Để chạy nhanh gần ngưỡng tốc độ khớp, công nghiệp chuộng <strong class="text-[var(--foreground)]">hồ sơ hình thang (Trapezoidal / RVC <code class="font-mono text-xs">lspb</code>)</strong> gồm 3 pha: tăng tốc đều <code class="font-mono text-xs">+a</code> trong <code class="font-mono text-xs">t<sub>a</sub> = v/a</code>, chạy đều vận tốc <code class="font-mono text-xs">v</code>, rồi giảm tốc <code class="font-mono text-xs">&minus;a</code> (cần <code class="font-mono text-xs">1 &lt; vT &le; 2</code>, suy ra <code class="font-mono text-xs">a = v&sup2;/(vT &minus; 1)</code>; nếu <code class="font-mono text-xs">v&sup2;/a &gt; 1</code> thì suy biến thành tam giác bang-bang). Khi cần vừa nhanh vừa không có 4 bước nhảy gia tốc tại <code class="font-mono text-xs">{0, t<sub>a</sub>, T&minus;t<sub>a</sub>, T}</code>, ta làm tròn góc bằng <strong class="text-[var(--foreground)]">S-Curve 7 pha</strong> giới hạn độ giật <code class="font-mono text-xs">|s&#8411;| &le; J</code> (MR &sect;9.2.2.3).
+        </p>
+
+        <!-- INTERACTIVE WIDGET 1: LIVE TIME-SCALING PROFILE EXPLORER -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-sm font-bold text-[#111827]">Phòng Thí Nghiệm Tương Tác 1: So Sánh Hồ Sơ Thời Gian s(t), s&#775;(t), s&#776;(t)</div>
+              <div class="text-xs text-[#475569]">Chọn dạng hồ sơ, kéo thời gian <code class="font-mono">T</code> hoặc vận tốc chạy đều <code class="font-mono">v&middot;T</code> để quan sát xung giật (vạch đỏ) và hiệu suất vận tốc.</div>
+            </div>
+            <button id="ts-play-btn" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#111827] bg-[#111827] text-white cursor-pointer">&#9654; Chạy mô phỏng</button>
+          </div>
+
+          <!-- Profile Mode Pills -->
+          <div id="ts-modes" class="flex flex-wrap gap-2">
+            <button data-mode="cubic" class="pill-btn px-3 py-1.5 rounded-full text-xs font-semibold border border-[#cbd5e1] bg-[#f8fafc] text-[#111827] cursor-pointer">Bậc 3 (Cubic)</button>
+            <button data-mode="quintic" class="pill-btn active px-3 py-1.5 rounded-full text-xs font-semibold border border-[#cbd5e1] bg-[#f8fafc] text-[#111827] cursor-pointer">Bậc 5 (Quintic / tpoly)</button>
+            <button data-mode="trap" class="pill-btn px-3 py-1.5 rounded-full text-xs font-semibold border border-[#cbd5e1] bg-[#f8fafc] text-[#111827] cursor-pointer">Hình Thang (LSPB)</button>
+            <button data-mode="scurve" class="pill-btn px-3 py-1.5 rounded-full text-xs font-semibold border border-[#cbd5e1] bg-[#f8fafc] text-[#111827] cursor-pointer">S-Curve (7 pha)</button>
+          </div>
+
+          <!-- Controls Row -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#f8fafc] rounded-xl p-3 border border-[#e2e8f0] text-xs">
+            <label class="flex flex-col gap-1">
+              <span class="flex justify-between font-semibold text-[#111827]"><span>Thời gian T</span><span id="ts-T-val" class="font-mono text-[#2563eb]">2.0 s</span></span>
+              <input id="ts-T" type="range" min="1.0" max="4.0" step="0.2" value="2.0" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="flex justify-between font-semibold text-[#111827]"><span>Tỉ số v&middot;T (LSPB)</span><span id="ts-vt-val" class="font-mono text-[#2563eb]">1.50</span></span>
+              <input id="ts-vt" type="range" min="1.10" max="1.95" step="0.05" value="1.50" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="flex justify-between font-semibold text-[#111827]"><span>Con trỏ thời gian t/T</span><span id="ts-u-val" class="font-mono text-[#2563eb]">0.50</span></span>
+              <input id="ts-u" type="range" min="0" max="1" step="0.01" value="0.50" />
+            </label>
+          </div>
+
+          <!-- Stacked 3-Plot SVG -->
+          <div class="overflow-x-auto">
+            <svg viewBox="0 0 720 330" class="w-full min-w-[580px] h-auto" role="img" aria-label="Biểu đồ tương tác vị trí s(t), vận tốc ṡ(t) và gia tốc s̈(t) của các hồ sơ định tỉ lệ thời gian">
+              <!-- Panel 1: s(t) -->
+              <rect x="54" y="14" width="440" height="86" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" />
+              <text x="14" y="61" font-size="13" font-weight="700" fill="#111827">s(t)</text>
+              <text x="48" y="26" text-anchor="end" font-size="12" fill="#475569">1</text>
+              <text x="48" y="96" text-anchor="end" font-size="12" fill="#475569">0</text>
+              <polyline id="ts-path-s" fill="none" stroke="#2563eb" stroke-width="2.6" points="" />
+              <line id="ts-cur-1" x1="274" y1="14" x2="274" y2="100" stroke="#111827" stroke-width="1.2" stroke-dasharray="3 3" />
+              <circle id="ts-dot-s" cx="274" cy="57" r="4.8" fill="#2563eb" stroke="#ffffff" stroke-width="1.5" />
+
+              <!-- Panel 2: s_dot(t) -->
+              <rect x="54" y="114" width="440" height="86" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" />
+              <text x="14" y="161" font-size="13" font-weight="700" fill="#111827">s&#775;(t)</text>
+              <text id="ts-v-top" x="48" y="128" text-anchor="end" font-size="12" fill="#475569">1.0</text>
+              <text x="48" y="196" text-anchor="end" font-size="12" fill="#475569">0</text>
+              <polygon id="ts-area-v" fill="#c5f0b4" opacity="0.45" points="" />
+              <polyline id="ts-path-v" fill="none" stroke="#15803d" stroke-width="2.6" points="" />
+              <line id="ts-cur-2" x1="274" y1="114" x2="274" y2="200" stroke="#111827" stroke-width="1.2" stroke-dasharray="3 3" />
+              <circle id="ts-dot-v" cx="274" cy="157" r="4.8" fill="#15803d" stroke="#ffffff" stroke-width="1.5" />
+
+              <!-- Panel 3: s_ddot(t) -->
+              <rect x="54" y="214" width="440" height="92" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" />
+              <line x1="54" y1="260" x2="494" y2="260" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3 3" />
+              <text x="14" y="264" font-size="13" font-weight="700" fill="#111827">s&#776;(t)</text>
+              <text id="ts-a-top" x="48" y="226" text-anchor="end" font-size="12" fill="#475569">+2</text>
+              <text id="ts-a-bot" x="48" y="302" text-anchor="end" font-size="12" fill="#475569">&minus;2</text>
+              <g id="ts-jerk-spikes"></g>
+              <polyline id="ts-path-a" fill="none" stroke="#7c3aed" stroke-width="2.6" points="" />
+              <line id="ts-cur-3" x1="274" y1="214" x2="274" y2="306" stroke="#111827" stroke-width="1.2" stroke-dasharray="3 3" />
+              <circle id="ts-dot-a" cx="274" cy="260" r="4.8" fill="#7c3aed" stroke="#ffffff" stroke-width="1.5" />
+              <text x="54" y="322" font-size="12" fill="#475569">0</text>
+              <text x="274" y="322" text-anchor="middle" font-size="12" fill="#475569">T/2</text>
+              <text id="ts-axis-T" x="494" y="322" text-anchor="end" font-size="12" fill="#475569">T = 2.0 s</text>
+
+              <!-- RIGHT TELEMETRY CARD -->
+              <rect x="510" y="14" width="200" height="292" rx="12" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+              <text x="524" y="38" font-size="13" font-weight="700" fill="#111827">Thông Số Thời Điểm t</text>
+              <rect x="524" y="48" width="172" height="28" rx="6" fill="#dbeafe" stroke="#111827" stroke-width="1.2" />
+              <text id="ts-read-s" x="534" y="67" font-size="12.5" font-weight="700" fill="#111827">s = 0.500</text>
+              <rect x="524" y="84" width="172" height="28" rx="6" fill="#c5f0b4" stroke="#111827" stroke-width="1.2" />
+              <text id="ts-read-v" x="534" y="103" font-size="12.5" font-weight="700" fill="#111827">s&#775; = 0.938 /s</text>
+              <rect x="524" y="120" width="172" height="28" rx="6" fill="#e9c5f5" stroke="#111827" stroke-width="1.2" />
+              <text id="ts-read-a" x="534" y="139" font-size="12.5" font-weight="700" fill="#111827">s&#776; = 0.000 /s&sup2;</text>
+
+              <line x1="524" y1="162" x2="696" y2="162" stroke="#cbd5e1" stroke-width="1.2" />
+              <text x="524" y="182" font-size="12.5" font-weight="700" fill="#111827">Đánh Giá Toàn Hồ Sơ</text>
+              <text id="ts-stat-vmax" x="524" y="202" font-size="12" fill="#334155">Đỉnh s&#775;_max: 0.938 /s</text>
+              <text id="ts-stat-eff" x="524" y="220" font-size="12" fill="#334155">Hiệu suất v&#772;/v_max: 53.3%</text>
+              <text id="ts-stat-amax" x="524" y="238" font-size="12" fill="#334155">Đỉnh |s&#776;|: 1.443 /s&sup2;</text>
+
+              <rect id="ts-jerk-box" x="524" y="252" width="172" height="42" rx="8" fill="#c5f0b4" stroke="#111827" stroke-width="1.4" />
+              <text id="ts-jerk-title" x="610" y="270" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Độ giật: Hữu hạn &#10003;</text>
+              <text id="ts-jerk-sub" x="610" y="286" text-anchor="middle" font-size="12" fill="#14532d">s&#776;(0) = s&#776;(T) = 0</text>
+            </svg>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- SECTION 3: JOINT VS TASK SPACE, SE(3) SCREW & SLERP          -->
+      <!-- ============================================================ -->
+      <section id="space-slerp" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">3. Khớp vs. Tác Vụ, Nội Suy SE(3) &amp; Phép Quay SLERP</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Đường thẳng trong <strong class="text-[var(--foreground)]">không gian khớp (joint space)</strong> <code class="font-mono text-xs">&theta;(s) = &theta;<sub>start</sub> + s(&theta;<sub>end</sub> &minus; &theta;<sub>start</sub>)</code> luôn nằm trọn bên trong hộp giới hạn khớp lồi <code class="font-mono text-xs">&Theta;<sub>free</sub></code>, miễn nhiễm hoàn toàn với điểm kì dị (singularity) và cho phép đổi dáng tay (ví dụ tay phải &harr; tay trái, RVC &sect;7.4.4). Ngược lại, đường thẳng trong <strong class="text-[var(--foreground)]">không gian tác vụ (task space / Cartesian)</strong> giữ đầu công tác đi thẳng nhưng có thể cắt vào vùng không với tới (MR Fig. 9.1) hoặc đi sát kì dị cổ tay <code class="font-mono text-xs">q<sub>5</sub> &approx; 0</code> khiến khớp <code class="font-mono text-xs">q<sub>4</sub>, q<sub>6</sub></code> quay điên cuồng (RVC &sect;7.4.3).
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Trong 3D, tuyệt đối không lấy trung bình tuyến tính ma trận quay <code class="font-mono text-xs">(1&minus;s)R<sub>0</sub> + sR<sub>1</sub></code> vì tập <code class="font-mono text-xs">SO(3)</code> bị cong &mdash; phép trộn thẳng làm co độ dài cột và phá trực chuẩn (với ví dụ RVC &sect;3.1.4, sai số <code class="font-mono text-xs">||R<sup>T</sup>R &minus; I||<sub>F</sub> = 1.294</code>!). Thay vào đó, ta có hai cách chuẩn mực trên nhóm Lie:
+        </p>
+        <ul class="list-disc pl-6 text-sm text-[var(--muted-foreground)] space-y-1.5">
+          <li><strong class="text-[var(--foreground)]">Đường xoắn hằng số trong <code class="font-mono text-xs">SE(3)</code> (MR Eq. 9.6):</strong> <code class="font-mono text-xs">T(s) = T<sub>start</sub> exp(log(T<sub>start</sub><sup>&minus;1</sup> T<sub>end</sub>)&middot;s)</code> &mdash; quay và tịnh tiến đồng thời quanh đúng một trục vít cố định (gốc tọa độ vẽ cung xoắn).</li>
+          <li><strong class="text-[var(--foreground)]">Tách rời tịnh tiến + quay trắc địa (MR Eqs. 9.7&ndash;9.8 &amp; RVC <code class="font-mono text-xs">trinterp / ctraj</code>):</strong> <code class="font-mono text-xs">p(s) = p<sub>0</sub> + s(p<sub>1</sub>&minus;p<sub>0</sub>)</code> đi thẳng, còn hướng xoay quanh một trục cố định theo <code class="font-mono text-xs">R(s) = R<sub>0</sub> exp(log(R<sub>0</sub><sup>T</sup>R<sub>1</sub>)&middot;s)</code> &mdash; <em>trùng khớp tuyệt đối tới <code class="font-mono text-xs">10<sup>&minus;16</sup></code></em> với <strong class="text-[var(--foreground)]">SLERP</strong> trên mặt cầu đơn vị <code class="font-mono text-xs">S&sup3;</code>: <code class="font-mono text-xs">q(s) = [sin((1&minus;s)&Omega;)q<sub>0</sub> + sin(s&Omega;)q<sub>1</sub>] / sin&Omega;</code> (lật dấu <code class="font-mono text-xs">q<sub>1</sub></code> nếu <code class="font-mono text-xs">q<sub>0</sub>&middot;q<sub>1</sub> &lt; 0</code> để đi cung ngắn nhất).</li>
+        </ul>
+
+        <!-- INTERACTIVE WIDGET 2: DUAL-MODE 2R ARM & 3D SE(3)/SLERP EXPLORER -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-sm font-bold text-[#111827]">Phòng Thí Nghiệm Tương Tác 2: Khớp vs. Tác Vụ (2R) &amp; Nội Suy SE(3) / SLERP</div>
+              <div class="text-xs text-[#475569]">Chuyển đổi giữa bài toán 2R (MR Fig. 9.1) và bài toán nội suy tư thế 3D (MR Fig. 9.2 / RVC &sect;3.1.5).</div>
+            </div>
+            <div id="w2-tabs" class="flex gap-2">
+              <button data-tab="2r" class="pill-btn active px-3 py-1.5 rounded-full text-xs font-semibold border border-[#cbd5e1] bg-[#f8fafc] text-[#111827] cursor-pointer">Tay máy 2R (C-Space vs Work)</button>
+              <button data-tab="se3" class="pill-btn px-3 py-1.5 rounded-full text-xs font-semibold border border-[#cbd5e1] bg-[#f8fafc] text-[#111827] cursor-pointer">3D SE(3): Screw vs SLERP</button>
+            </div>
+          </div>
+
+          <!-- TAB A: 2R PLANAR ARM -->
+          <div id="panel-2r" class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-[#f8fafc] p-3 rounded-xl border border-[#e2e8f0] text-xs">
+              <div id="arm-modes" class="flex flex-wrap gap-2">
+                <button data-am="joint" class="pill-btn active px-2.5 py-1 rounded-full font-semibold border border-[#cbd5e1] bg-white text-[#111827] cursor-pointer">Đường thẳng Khớp &theta;(s)</button>
+                <button data-am="task" class="pill-btn px-2.5 py-1 rounded-full font-semibold border border-[#cbd5e1] bg-white text-[#111827] cursor-pointer">Đường thẳng Tác vụ (x,y)</button>
+              </div>
+              <label class="flex items-center gap-2 font-semibold text-[#111827]">
+                <span>Tiến độ s =</span>
+                <input id="arm-s" type="range" min="0" max="1" step="0.01" value="0.50" class="w-28 sm:w-36" />
+                <span id="arm-s-val" class="font-mono text-[#2563eb] w-10">0.50</span>
+              </label>
+              <button id="arm-play" class="px-2.5 py-1 rounded-lg font-semibold border border-[#111827] bg-[#111827] text-white cursor-pointer">&#9654; Chạy</button>
+            </div>
+
+            <div class="overflow-x-auto">
+              <svg viewBox="0 0 720 275" class="w-full min-w-[580px] h-auto" role="img" aria-label="So sánh đường thẳng trong không gian khớp và không gian tác vụ trên tay máy 2R có giới hạn khớp">
+                <!-- LEFT: C-SPACE (theta1, theta2) -->
+                <rect x="14" y="10" width="332" height="252" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3" />
+                <text x="180" y="30" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Không Gian Khớp (&theta;&sub1;, &theta;&sub2;) &mdash; Tập Lồi</text>
+                <!-- Allowed Joint Limit Box: th1 in [0,180], th2 in [0,150] -->
+                <!-- Map: th1 in [-20,200] -> x in [52,324]; th2 in [-40,180] -> y in [238,48] -->
+                <rect x="76.7" y="73.9" width="222.5" height="129.5" fill="#c5f0b4" fill-opacity="0.45" stroke="#15803d" stroke-width="1.8" stroke-dasharray="4 3" />
+                <text x="188" y="90" text-anchor="middle" font-size="12" font-weight="600" fill="#14532d">Vùng hợp lệ &Theta;_free (0&deg;&le;&theta;&sub1;&le;180&deg;, 0&deg;&le;&theta;&sub2;&le;150&deg;)</text>
+                <!-- Axes -->
+                <line x1="52" y1="203.4" x2="328" y2="203.4" stroke="#64748b" stroke-width="1.2" />
+                <line x1="76.7" y1="46" x2="76.7" y2="244" stroke="#64748b" stroke-width="1.2" />
+                <text x="328" y="218" text-anchor="end" font-size="12" fill="#475569">&theta;&sub1; (&deg;)</text>
+                <text x="64" y="54" text-anchor="end" font-size="12" fill="#475569">&theta;&sub2;</text>
+                <!-- Curves in C-space -->
+                <polyline id="c-joint-line" fill="none" stroke="#2563eb" stroke-width="2.4" points="" />
+                <polyline id="c-task-line" fill="none" stroke="#dc2626" stroke-width="2.2" stroke-dasharray="5 3" points="" />
+                <circle id="c-start" cx="0" cy="0" r="5" fill="#111827" />
+                <circle id="c-end" cx="0" cy="0" r="5" fill="#111827" />
+                <circle id="c-cur" cx="0" cy="0" r="6.5" fill="#fef3b0" stroke="#111827" stroke-width="2" />
+                <text x="28" y="252" font-size="12" fill="#334155"><tspan fill="#2563eb" font-weight="700">&mdash; Khớp</tspan>  <tspan fill="#dc2626" font-weight="700">- - Tác vụ (vượt &theta;&sub2;&gt;150&deg;!)</tspan></text>
+
+                <!-- RIGHT: WORKSPACE (x, y) -->
+                <rect x="364" y="10" width="342" height="252" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3" />
+                <text x="535" y="30" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Không Gian Tác Vụ (x, y) &mdash; Không Lồi</text>
+                <!-- Reachable workspace cloud (approximate outer ring) -->
+                <circle cx="535" cy="175" r="106" fill="#dbeafe" fill-opacity="0.32" stroke="#93c5fd" stroke-width="1.2" stroke-dasharray="4 3" />
+                <circle cx="535" cy="175" r="27.4" fill="#fca5a5" fill-opacity="0.38" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="3 3" />
+                <!-- Base -->
+                <circle cx="535" cy="175" r="6" fill="#111827" />
+                <!-- Paths in workspace -->
+                <polyline id="w-joint-line" fill="none" stroke="#2563eb" stroke-width="2.4" points="" />
+                <polyline id="w-task-line" fill="none" stroke="#dc2626" stroke-width="2.2" stroke-dasharray="5 3" points="" />
+                <!-- Arm links -->
+                <line id="arm-l1" x1="535" y1="175" x2="585" y2="145" stroke="#111827" stroke-width="6" stroke-linecap="round" />
+                <line id="arm-l2" x1="585" y1="145" x2="625" y2="120" stroke="#475569" stroke-width="5" stroke-linecap="round" />
+                <circle id="arm-j2" cx="585" cy="145" r="5" fill="#fef3b0" stroke="#111827" stroke-width="1.8" />
+                <circle id="arm-ee" cx="625" cy="120" r="6" fill="#2563eb" stroke="#ffffff" stroke-width="1.6" />
+                <!-- Status badge -->
+                <rect id="arm-badge-bg" x="378" y="226" width="314" height="28" rx="7" fill="#c5f0b4" stroke="#111827" stroke-width="1.3" />
+                <text id="arm-badge-txt" x="535" y="244" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Hợp lệ: &theta;&sub1;=95&deg;, &theta;&sub2;=80&deg;</text>
+              </svg>
+            </div>
+          </div>
+
+          <!-- TAB B: 3D SE(3) SCREW VS DECOUPLED SLERP -->
+          <div id="panel-se3" class="hidden space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-[#f8fafc] p-3 rounded-xl border border-[#e2e8f0] text-xs">
+              <div id="se3-modes" class="flex flex-wrap gap-2">
+                <button data-sm="decoupled" class="pill-btn active px-2.5 py-1 rounded-full font-semibold border border-[#cbd5e1] bg-white text-[#111827] cursor-pointer">Tách rời p(s) + SLERP</button>
+                <button data-sm="screw" class="pill-btn px-2.5 py-1 rounded-full font-semibold border border-[#cbd5e1] bg-white text-[#111827] cursor-pointer">Đường xoắn SE(3) (MR Eq. 9.6)</button>
+                <button data-sm="naive" class="pill-btn px-2.5 py-1 rounded-full font-semibold border border-[#cbd5e1] bg-white text-[#111827] cursor-pointer">Trộn tuyến tính (Sai!)</button>
+              </div>
+              <label class="flex items-center gap-2 font-semibold text-[#111827]">
+                <span>s =</span>
+                <input id="se3-s" type="range" min="0" max="1" step="0.01" value="0.50" class="w-28 sm:w-36" />
+                <span id="se3-s-val" class="font-mono text-[#2563eb] w-10">0.50</span>
+              </label>
+            </div>
+
+            <div class="overflow-x-auto">
+              <svg viewBox="0 0 720 275" class="w-full min-w-[580px] h-auto" role="img" aria-label="Minh họa trực quan phép nội suy 3D giữa đường xoắn SE(3), tách rời SLERP và trộn tuyến tính ma trận">
+                <rect x="14" y="10" width="446" height="254" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3" />
+                <text x="237" y="30" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Quỹ Đạo Khung Tọa Độ 3D (Ví Dụ RVC &sect;3.1.5: T&sub0; &rarr; T&sub1;)</text>
+                <!-- Reference Origin Paths -->
+                <polyline id="se3-path-dec" fill="none" stroke="#15803d" stroke-width="2.4" stroke-dasharray="5 3" points="" />
+                <polyline id="se3-path-scr" fill="none" stroke="#7c3aed" stroke-width="2.4" points="" />
+                <!-- Ghost Start & End Frames -->
+                <g id="se3-frame-0" opacity="0.45"></g>
+                <g id="se3-frame-1" opacity="0.45"></g>
+                <!-- Active Moving Frame -->
+                <g id="se3-frame-cur"></g>
+                <text x="28" y="252" font-size="12" fill="#334155"><tspan fill="#15803d" font-weight="700">- - Gốc Tách rời (thẳng)</tspan>  <tspan fill="#7c3aed" font-weight="700">&mdash; Gốc Xoắn SE(3) (cong)</tspan>  <tspan fill="#dc2626" font-weight="700">x</tspan>/<tspan fill="#16a34a" font-weight="700">y</tspan>/<tspan fill="#2563eb" font-weight="700">z</tspan></text>
+
+                <!-- Right Diagnostics -->
+                <rect x="474" y="10" width="232" height="254" rx="12" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+                <text x="488" y="34" font-size="13" font-weight="700" fill="#111827">Kiểm Tra Đa Tạp SO(3)</text>
+                <text id="se3-pos-txt" x="488" y="58" font-size="12" fill="#334155">p(s) = [0.00, 0.00, 0.15]</text>
+                <text id="se3-det-txt" x="488" y="80" font-size="12" fill="#334155">det(R) = +1.0000</text>
+                <rect id="se3-err-box" x="488" y="96" width="204" height="54" rx="8" fill="#c5f0b4" stroke="#111827" stroke-width="1.4" />
+                <text id="se3-err-title" x="590" y="118" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">||R&#7488;R &minus; I||_F = 0.0000</text>
+                <text id="se3-err-sub" x="590" y="138" text-anchor="middle" font-size="12" fill="#14532d">Hợp lệ tuyệt đối trên SO(3)</text>
+
+                <rect x="488" y="164" width="204" height="86" rx="8" fill="#dbeafe" stroke="#111827" stroke-width="1.2" />
+                <text x="498" y="185" font-size="12" font-weight="700" fill="#111827">Đồng nhất MR &harr; RVC:</text>
+                <text x="498" y="204" font-size="12" fill="#1e3a8a">||R_SLERP &minus; R_exp||_F = 0.00</text>
+                <text x="498" y="222" font-size="12" fill="#1e3a8a">SLERP trên S&sup3; chính là</text>
+                <text x="498" y="239" font-size="12" fill="#1e3a8a">đường trắc địa exp/log SO(3)!</text>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- SECTION 4: VIA-POINT TRAJECTORIES (MR §9.3 VS RVC MSTRAJ)    -->
+      <!-- ============================================================ -->
+      <section id="via-points" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">4. Quỹ Đạo Qua Điểm Trung Gian: Đa Thức Bậc 3 vs. Bo Tròn Góc</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Khi robot cần đi qua một chuỗi <code class="font-mono text-xs">k</code> điểm trung gian (<strong class="text-[var(--foreground)]">via points</strong>) mà không dừng lại ở giữa, hai cuốn sách trình bày hai triết lý bổ sung hoàn hảo cho nhau:
+        </p>
+
+        <!-- VISUAL COMPARISON DIAGRAM: MR CUBIC VIA VS RVC MSTRAJ BLEND -->
+        <div class="visual-stage p-5 overflow-x-auto">
+          <svg viewBox="0 0 720 238" class="w-full min-w-[580px] h-auto" role="img" aria-label="So sánh nội suy đa thức bậc ba chính xác qua điểm trung gian và nội suy đoạn thẳng kèm bo tròn góc mstraj">
+            <defs>
+              <marker id="arr-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626" />
+              </marker>
+            </defs>
+
+            <!-- LEFT: MR §9.3 EXACT CUBIC VIA POINTS -->
+            <rect x="14" y="12" width="336" height="214" rx="12" fill="#dbeafe" fill-opacity="0.35" stroke="#111827" stroke-width="1.6" />
+            <text x="182" y="34" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1e3a8a">MR &sect;9.3: Nội Suy Bậc 3 Chính Xác</text>
+            <text x="182" y="51" text-anchor="middle" font-size="12" font-style="italic" fill="#334155">Đi ĐÚNG qua mọi điểm &beta;_j với vận tốc &beta;&#775;_j</text>
+
+            <!-- Smooth cubic curve passing through 4 via points -->
+            <path d="M 66,184 C 66,136 52,96 106,92 C 166,88 214,82 238,112 C 262,142 260,168 278,184" fill="none" stroke="#2563eb" stroke-width="2.8" />
+            <!-- Tangent velocity arrows at via 2 & 3 -->
+            <line x1="106" y1="92" x2="152" y2="92" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#arr-v)" />
+            <line x1="238" y1="112" x2="238" y2="154" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#arr-v)" />
+            <!-- Points -->
+            <circle cx="66" cy="184" r="5" fill="#111827" />
+            <circle cx="106" cy="92" r="5.5" fill="#fef3b0" stroke="#111827" stroke-width="1.8" />
+            <circle cx="238" cy="112" r="5.5" fill="#fef3b0" stroke="#111827" stroke-width="1.8" />
+            <circle cx="278" cy="184" r="5" fill="#111827" />
+            <text x="52" y="204" font-size="12" font-weight="600" fill="#111827">Start</text>
+            <text x="92" y="79" font-size="12" font-weight="600" fill="#111827">Via 2 (&beta;&#775;&sub2;)</text>
+            <text x="246" y="108" font-size="12" font-weight="600" fill="#111827">Via 3</text>
+            <text x="278" y="204" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">End</text>
+            <text x="182" y="217" text-anchor="middle" font-size="12" fill="#1e3a8a">Nhược: dễ vọt lố ra ngoài bao lồi nếu &beta;&#775;_j xấu</text>
+
+            <!-- RIGHT: RVC §3.1.3 MSTRAJ LINEAR + BLENDS -->
+            <rect x="370" y="12" width="336" height="214" rx="12" fill="#c5f0b4" fill-opacity="0.35" stroke="#111827" stroke-width="1.6" />
+            <text x="538" y="34" text-anchor="middle" font-size="13.5" font-weight="700" fill="#14532d">RVC &sect;3.1.3 (mstraj): Đoạn Thẳng + Bo Góc</text>
+            <text x="538" y="51" text-anchor="middle" font-size="12" font-style="italic" fill="#334155">Đánh đổi chạm đỉnh góc lấy chạy đều tốc độ &amp; êm</text>
+
+            <!-- Dashed straight segments -->
+            <polyline points="422,184 468,86 604,104 654,184" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="4 3" />
+            <!-- Straight blue linear segments + red blend curves -->
+            <line x1="422" y1="184" x2="454" y2="116" stroke="#2563eb" stroke-width="2.8" />
+            <path d="M 454,116 Q 469,89 496,90" fill="none" stroke="#dc2626" stroke-width="3.2" />
+            <line x1="496" y1="90" x2="574" y2="100" stroke="#2563eb" stroke-width="2.8" />
+            <path d="M 574,100 Q 604,104 619,128" fill="none" stroke="#dc2626" stroke-width="3.2" />
+            <line x1="619" y1="128" x2="654" y2="184" stroke="#2563eb" stroke-width="2.8" />
+
+            <circle cx="422" cy="184" r="5" fill="#111827" />
+            <circle cx="468" cy="86" r="5" fill="#111827" />
+            <circle cx="604" cy="104" r="5" fill="#111827" />
+            <circle cx="654" cy="184" r="5" fill="#111827" />
+            <text x="482" y="78" font-size="12" font-weight="700" fill="#dc2626">Vùng bo t_acc</text>
+            <text x="538" y="217" text-anchor="middle" font-size="12" fill="#14532d">Xanh: vận tốc đều &middot; Đỏ: bo góc bậc 5 (không vượt bao lồi)</text>
+          </svg>
+        </div>
+
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Trong <strong class="text-[var(--foreground)]">MR &sect;9.3</strong>, mỗi đoạn <code class="font-mono text-xs">j</code> có độ dài <code class="font-mono text-xs">&Delta;T<sub>j</sub></code> được giải đóng trực tiếp bằng 4 công thức (9.26&ndash;9.29) khớp đúng <code class="font-mono text-xs">(&beta;<sub>j</sub>, &beta;&#775;<sub>j</sub>)</code>. Trong <strong class="text-[var(--foreground)]">RVC &sect;3.1.3 (<code class="font-mono text-xs">mstraj</code>)</strong>, mỗi đoạn chạy đều với tốc độ bị chi phối bởi <strong class="text-[var(--foreground)]">trục chậm nhất</strong> để mọi trục tới đích cùng lúc, và bắt đầu bo tròn bằng đa thức bậc 5 trước góc một khoảng <code class="font-mono text-xs">t<sub>acc</sub>/2</code> &mdash; hy sinh độ chính xác tại đỉnh góc đổi lấy không dừng và không vọt lố (tương tự tính chất bao lồi của <strong class="text-[var(--foreground)]">B-spline</strong>).
+        </p>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- SECTION 5: CROSS-BOOK SYNTHESIS TABLE                        -->
+      <!-- ============================================================ -->
+      <section id="synthesis" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">5. Hợp Nhất Ký Hiệu &amp; Thuật Toán: MR vs. RVC</h2>
+        <div class="overflow-x-auto">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Khái niệm<span>(First-Principles Concept)</span></th>
+                <th>Modern Robotics<span>(Lynch &amp; Park &sect;9.1&ndash;9.3)</span></th>
+                <th>Robotics, Vision &amp; Control<span>(Peter Corke &sect;3.1, &sect;7.4)</span></th>
+                <th>Ý nghĩa vật lý &amp; lưu ý thực chiến<span>(Engineering Takeaway)</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Tách đường &amp; thời gian</strong></td>
+                <td><code class="font-mono text-xs">&theta;(s(t))</code>, <code class="font-mono text-xs">s &isin; [0,1]</code></td>
+                <td><code class="font-mono text-xs">trinterp(T0, T1, s)</code>, <code class="font-mono text-xs">s = lspb(...)</code></td>
+                <td>Đổi vận tốc không cần vẽ lại hình học; bắt buộc <code class="font-mono text-xs">C&sup2;</code> cho động lực học.</td>
+              </tr>
+              <tr>
+                <td><strong>Đa thức mượt bậc 5</strong></td>
+                <td><code class="font-mono text-xs">QuinticTimeScaling</code> (6 ràng buộc)</td>
+                <td><code class="font-mono text-xs">tpoly</code>, <code class="font-mono text-xs">jtraj</code></td>
+                <td><code class="font-mono text-xs">s&#776;(0)=s&#776;(T)=0</code> triệt tiêu xung giật; hiệu suất <code class="font-mono text-xs">v&#772;/v<sub>max</sub> &approx; 53%</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Vận tốc hình thang</strong></td>
+                <td><code class="font-mono text-xs">Trapezoidal</code> (<code class="font-mono text-xs">1 &lt; vT &le; 2</code>)</td>
+                <td><code class="font-mono text-xs">lspb</code> (Linear + Parabolic Blend)</td>
+                <td>Nhanh nhất dưới giới hạn <code class="font-mono text-xs">(v<sub>lim</sub>, a<sub>lim</sub>)</code> hằng; cần S-curve để chặn jerk.</td>
+              </tr>
+              <tr>
+                <td><strong>Nội suy tư thế 3D</strong></td>
+                <td><code class="font-mono text-xs">ScrewTrajectory</code> &amp; <code class="font-mono text-xs">CartesianTrajectory</code></td>
+                <td><code class="font-mono text-xs">ctraj</code> + <code class="font-mono text-xs">Quaternion.interp</code> (SLERP)</td>
+                <td>SLERP trên <code class="font-mono text-xs">S&sup3;</code> khớp chính xác <code class="font-mono text-xs">R<sub>0</sub>exp(log(R<sub>0</sub><sup>T</sup>R<sub>1</sub>)s)</code>; tránh RPY/trộn ma trận.</td>
+              </tr>
+              <tr>
+                <td><strong>Nhiều điểm trung gian</strong></td>
+                <td>Piecewise cubic Hermite (Eqs. 9.26&ndash;9.29)</td>
+                <td><code class="font-mono text-xs">mstraj</code> (đoạn thẳng + bo góc <code class="font-mono text-xs">t<sub>acc</sub></code>)</td>
+                <td>Cubic chạm chính xác via point; <code class="font-mono text-xs">mstraj</code> / B-spline tránh vọt lố bao lồi.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- SECTION 6: HANDS-ON PYTHON LAB                               -->
+      <!-- ============================================================ -->
+      <section id="lab" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">6. Thực Hành Python: Kiểm Chứng Đa Thức, LSPB &amp; SLERP</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Đoạn mã rút gọn dưới đây (chạy hoàn toàn bằng thư viện chuẩn Python, không cần cài gói ngoài) kiểm chứng hiệu suất vận tốc của Cubic/Quintic/LSPB và chứng minh sự trùng khớp chính xác giữa <strong class="text-[var(--foreground)]">SLERP</strong> và hàm mũ <code class="font-mono text-xs">SO(3)</code>.
+        </p>
+
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[var(--border)] bg-[var(--secondary)]">
+            <span class="font-mono text-xs font-semibold text-[var(--secondary-foreground)]">day-21-p04-trajectory-generation-paths-time-scaling.py (Core Snippet)</span>
+            <div class="flex items-center gap-2">
+              <button id="copy-lab-btn" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-[#111827] text-white cursor-pointer">Sao chép mã</button>
+              <a href="https://github.com/khoa-nd/blog/blob/main/books/robotics-all-in-one/labs/day-21-p04-trajectory-generation-paths-time-scaling.py" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-md text-xs font-semibold border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] no-underline hover:border-blue-500">Mở bản đầy đủ trên GitHub &rarr;</a>
+            </div>
+          </div>
+          <pre id="lab-code" class="p-4 text-xs font-mono overflow-x-auto leading-relaxed text-[var(--foreground)] m-0"><code>import math
+
+def quintic(t: float, T: float):
+    u = t / T
+    s   = 10*u**3 - 15*u**4 + 6*u**5
+    sd  = (30*u**2 - 60*u**3 + 30*u**4) / T
+    sdd = (60*u - 180*u**2 + 120*u**3) / (T**2)
+    return s, sd, sdd
+
+def lspb(t: float, T: float, v: float):
+    assert 1.0 &lt; v * T &lt;= 2.0, "Require 1 &lt; v*T &lt;= 2"
+    a = (v**2) / (v * T - 1.0)
+    ta = v / a
+    if t &lt;= ta:       return 0.5*a*t**2, a*t, a
+    if t &lt;= T - ta:   return v*t - v**2/(2*a), v, 0.0
+    return (2*a*v*T - 2*v**2 - a**2*(t - T)**2)/(2*a), a*(T - t), -a
+
+def slerp(q0, q1, s: float):
+    dot = sum(a*b for a, b in zip(q0, q1))
+    if dot &lt; 0.0: q1, dot = [-c for c in q1], -dot
+    omega = math.acos(min(1.0, dot))
+    if omega &lt; 1e-10: return q0
+    c0, c1 = math.sin((1 - s)*omega)/math.sin(omega), math.sin(s*omega)/math.sin(omega)
+    return [c0*a + c1*b for a, b in zip(q0, q1)]
+
+# Quick sanity check for T = 2.0 s:
+print("Quintic mid:", quintic(1.0, 2.0))   # s=0.5, sd=0.9375 (15/8T), sdd=0
+print("LSPB mid:   ", lspb(1.0, 2.0, 0.75)) # s=0.5, sd=0.75, sdd=0</code></pre>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- SECTION 7: FIRST-PRINCIPLES RECONSTRUCT CHECK & WHAT'S NEXT  -->
+      <!-- ============================================================ -->
+      <section id="reconstruct" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">7. Kiểm Tra Tái Tạo Từ Nguyên Lý Gốc</h2>
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3 text-sm">
+          <div class="font-semibold text-xs uppercase tracking-wider text-blue-600">Nếu ngày mai quên hết công thức, chỉ cần nhớ 3 tiên đề này để tự dựng lại:</div>
+          <ol class="list-decimal pl-5 space-y-2 text-[var(--muted-foreground)] m-0">
+            <li><strong class="text-[var(--foreground)]">Tách <code class="font-mono text-xs">&theta;(s(t))</code> bằng Chain Rule:</strong> Lấy đạo hàm 2 lần sẽ tự bật ra hai thành phần gia tốc (tiếp tuyến theo <code class="font-mono text-xs">s&#776;</code> + độ cong theo <code class="font-mono text-xs">s&#775;&sup2;</code>) và giải thích vì sao đường đi hình học lẫn hồ sơ thời gian đều phải trơn bậc 2.</li>
+            <li><strong class="text-[var(--foreground)]">Đếm điều kiện biên &amp; diện tích vận tốc:</strong> 4 điều kiện biên (vị trí + vận tốc ở hai đầu) ra bậc 3 nhưng gia tốc nhảy bậc (jerk vô hạn); thêm 2 điều kiện <code class="font-mono text-xs">s&#776;(0)=s&#776;(T)=0</code> bắt buộc nâng lên bậc 5; còn muốn tối đa tốc độ trung bình dưới trần <code class="font-mono text-xs">(v, a)</code> thì chỉ cần dựng hình thang diện tích <code class="font-mono text-xs">&int;s&#775;dt = 1</code>.</li>
+            <li><strong class="text-[var(--foreground)]">Nội suy trên đa tạp cong chứ không cộng ma trận:</strong> Vì <code class="font-mono text-xs">SO(3)</code> và <code class="font-mono text-xs">SE(3)</code> là không gian cong, mọi phép nội suy hợp lệ đều phải đi dọc theo đường trắc địa: <code class="font-mono text-xs">T<sub>0</sub>exp(log(T<sub>0</sub><sup>&minus;1</sup>T<sub>1</sub>)s)</code> cho chuyển động vít, hoặc tịnh tiến thẳng kèm <code class="font-mono text-xs">SLERP</code> trên <code class="font-mono text-xs">S&sup3;</code>.</li>
+          </ol>
+        </div>
+
+        <!-- WHAT'S NEXT 3-CARD GRID -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 text-xs">
+          <a href="day-08-p02-twists-screws-exponential-se3.html" class="block rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 no-underline hover:border-blue-500 transition">
+            <div class="text-[var(--muted-foreground)] font-semibold mb-1">&larr; Ôn nền tảng (Ngày 8)</div>
+            <div class="font-bold text-sm text-[var(--foreground)] mb-1">Twists, Screw Theory &amp; Hàm Mũ SE(3)</div>
+            <p class="text-[var(--muted-foreground)] m-0">Xem lại nguồn gốc của <code class="font-mono">exp</code>/<code class="font-mono">log</code> trên <code class="font-mono">SE(3)</code> &mdash; nền tảng cho đường xoắn hằng số hôm nay.</p>
+          </a>
+          <a href="day-22-p04-time-optimal-time-scaling.html" class="block rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 no-underline hover:border-blue-500 transition">
+            <div class="text-blue-600 font-semibold mb-1">Bài tiếp theo (Ngày 22) &rarr;</div>
+            <div class="font-bold text-sm text-[var(--foreground)] mb-1">Định Tỉ Lệ Thời Gian Tối Ưu Trong Mặt Phẳng Pha (s, s&#775;)</div>
+            <p class="text-[var(--muted-foreground)] m-0">Khi giới hạn mô-men phụ thuộc trạng thái, làm sao chạy sát ngưỡng vật lý tối đa mà không bão hòa động cơ?</p>
+          </a>
+          <a href="../robotics-all-in-one.html" class="block rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 no-underline hover:border-blue-500 transition">
+            <div class="text-[var(--muted-foreground)] font-semibold mb-1">Cầu nối Phần 5 &rarr;</div>
+            <div class="font-bold text-sm text-[var(--foreground)] mb-1">Lập Kế Hoạch Chuyển Động &amp; Né Vật Cản</div>
+            <p class="text-[var(--muted-foreground)] m-0">Sau khi biết cách định thời cho đường đi, ta sẽ học cách tìm đường <code class="font-mono">&theta;(s)</code> né chướng ngại vật trong C-Space.</p>
+          </a>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- STICKY RIGHT TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-3">
+      <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] px-3">Trong Bài Này</div>
+      <nav id="toc-nav" class="space-y-0.5">
+        <a href="#overview" class="toc-link active">Tổng quan &amp; Tiên đề</a>
+        <a href="#decoupling" class="toc-link">1. Tách đường đi &amp; thời gian</a>
+        <a href="#time-scaling" class="toc-link">2. Bậc 3, Bậc 5, LSPB &amp; S-Curve</a>
+        <a href="#space-slerp" class="toc-link">3. Khớp vs. Tác vụ &amp; SLERP</a>
+        <a href="#via-points" class="toc-link">4. Quỹ đạo qua điểm trung gian</a>
+        <a href="#synthesis" class="toc-link">5. Hợp nhất ký hiệu MR &amp; RVC</a>
+        <a href="#lab" class="toc-link">6. Thực hành Python</a>
+        <a href="#reconstruct" class="toc-link">7. Kiểm tra tái tạo</a>
+      </nav>
+    </aside>
+
+  </div>
+
+  <script>
+  (function () {
+    const $ = id => document.getElementById(id);
+    const setAttr = (id, m) => { const el = $(id); for (const [k, v] of Object.entries(m)) el.setAttribute(k, v); };
+
+    // 1. SCROLL-SPY TOC & COPY LAB CODE
+    const tocLinks = Array.from(document.querySelectorAll('.toc-link'));
+    const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    window.addEventListener('scroll', () => {
+      let cur = sections[0];
+      for (const s of sections) if (s.getBoundingClientRect().top <= 130) cur = s;
+      tocLinks.forEach(a => a.classList.toggle('active', cur && a.getAttribute('href') === '#' + cur.id));
+    }, { passive: true });
+
+    const copyBtn = $('copy-lab-btn');
+    if (copyBtn) copyBtn.addEventListener('click', () => {
+      navigator.clipboard.writeText($('lab-code').innerText).then(() => {
+        const orig = copyBtn.textContent; copyBtn.textContent = 'Đã sao chép ✓';
+        setTimeout(() => { copyBtn.textContent = orig; }, 1600);
+      });
+    });
+
+    // 2. WIDGET 1: TIME-SCALING EXPLORER
+    let tsMode = 'quintic', tsAnim = null;
+    const tsT = $('ts-T'), tsVT = $('ts-vt'), tsU = $('ts-u');
+    const tsBtns = Array.from(document.querySelectorAll('#ts-modes .pill-btn'));
+
+    function evalProfile(mode, t, T, vt) {
+      const u = t / T;
+      if (mode === 'cubic') return [3*u*u - 2*u**3, (6*u - 6*u*u)/T, (6 - 12*u)/(T*T)];
+      if (mode === 'quintic') return [10*u**3 - 15*u**4 + 6*u**5, (30*u**2 - 60*u**3 + 30*u**4)/T, (60*u - 180*u**2 + 120*u**3)/(T*T)];
+      if (mode === 'trap') {
+        const v = vt / T, a = (v*v)/(v*T - 1), ta = v / a;
+        if (t <= ta) return [0.5*a*t*t, a*t, a];
+        if (t <= T - ta) return [v*t - v*v/(2*a), v, 0];
+        return [(2*a*v*T - 2*v*v - a*a*(t - T)**2)/(2*a), a*(T - t), -a];
+      }
+      const tj = 0.14*T, ta = 0.12*T, t1 = tj, t2 = t1+ta, t3 = t2+tj, t4 = T-t3, t5 = t4+tj, t6 = t5+ta;
+      const J = 1 / (tj*(tj+ta)*(T-t3));
+      let s = 0, sd = 0, sdd = 0;
+      for (const [ts0, te, jv] of [[0,t1,J],[t1,t2,0],[t2,t3,-J],[t3,t4,0],[t4,t5,-J],[t5,t6,0],[t6,T,J]]) {
+        if (t <= ts0) break;
+        const dt = Math.min(t, te) - ts0;
+        s += sd*dt + 0.5*sdd*dt*dt + (jv/6)*dt**3; sd += sdd*dt + 0.5*jv*dt*dt; sdd += jv*dt;
+        if (t <= te) break;
+      }
+      return [s, sd, sdd];
+    }
+
+    function updateTS() {
+      const T = +tsT.value, vt = +tsVT.value, u = +tsU.value, x0 = 54, W = 440;
+      $('ts-T-val').textContent = `${T.toFixed(1)} s`; $('ts-vt-val').textContent = vt.toFixed(2);
+      $('ts-u-val').textContent = u.toFixed(2); $('ts-axis-T').textContent = `T = ${T.toFixed(1)} s`;
+      let vMax = 0, aMax = 0; const samples = [], ptsS = [], ptsV = [], ptsA = [];
+      for (let i = 0; i <= 160; i++) {
+        const uu = i/160, vals = evalProfile(tsMode, uu*T, T, vt);
+        samples.push([uu, ...vals]); vMax = Math.max(vMax, vals[1]); aMax = Math.max(aMax, Math.abs(vals[2]));
+      }
+      const vSc = Math.max(vMax*1.15, 0.2), aSc = Math.max(aMax*1.18, 0.5);
+      for (const [uu, s, sd, sdd] of samples) {
+        const x = (x0 + uu*W).toFixed(1);
+        ptsS.push(`${x},${(96 - s*78).toFixed(1)}`);
+        ptsV.push(`${x},${(196 - (sd/vSc)*74).toFixed(1)}`);
+        ptsA.push(`${x},${(260 - (sdd/aSc)*40).toFixed(1)}`);
+      }
+      setAttr('ts-path-s', { points: ptsS.join(' ') }); setAttr('ts-path-v', { points: ptsV.join(' ') });
+      setAttr('ts-area-v', { points: `${x0},196 ${ptsV.join(' ')} ${x0+W},196` }); setAttr('ts-path-a', { points: ptsA.join(' ') });
+      $('ts-v-top').textContent = vSc.toFixed(2); $('ts-a-top').textContent = `+${aSc.toFixed(1)}`; $('ts-a-bot').textContent = `−${aSc.toFixed(1)}`;
+
+      const spikeUs = tsMode === 'cubic' ? [0, 1] : tsMode === 'trap' ? [0, (vt-1)/vt, 1-(vt-1)/vt, 1] : [];
+      $('ts-jerk-spikes').innerHTML = spikeUs.map(su => {
+        const sx = (x0 + su*W).toFixed(1);
+        return `<line x1="${sx}" y1="216" x2="${sx}" y2="304" stroke="#dc2626" stroke-width="2" stroke-dasharray="3 2" opacity="0.8"/><circle cx="${sx}" cy="222" r="3.5" fill="#dc2626"/>`;
+      }).join('');
+
+      const [sc, sdc, sddc] = evalProfile(tsMode, u*T, T, vt), cx = (x0 + u*W).toFixed(1);
+      ['ts-cur-1','ts-cur-2','ts-cur-3'].forEach(id => setAttr(id, { x1: cx, x2: cx }));
+      setAttr('ts-dot-s', { cx, cy: (96 - sc*78).toFixed(1) });
+      setAttr('ts-dot-v', { cx, cy: (196 - (sdc/vSc)*74).toFixed(1) });
+      setAttr('ts-dot-a', { cx, cy: (260 - (sddc/aSc)*40).toFixed(1) });
+      $('ts-read-s').textContent = `s = ${sc.toFixed(3)}`; $('ts-read-v').textContent = `ṡ = ${sdc.toFixed(3)} /s`;
+      $('ts-read-a').textContent = `s̈ = ${sddc >= 0 ? '+' : ''}${sddc.toFixed(3)} /s²`;
+      $('ts-stat-vmax').textContent = `Đỉnh ṡ_max: ${vMax.toFixed(3)} /s`;
+      $('ts-stat-eff').textContent = `Hiệu suất v̄/v_max: ${(((1/T)/vMax)*100).toFixed(1)}%`;
+      $('ts-stat-amax').textContent = `Đỉnh |s̈|: ${aMax.toFixed(3)} /s²`;
+      setAttr('ts-jerk-box', { fill: spikeUs.length ? '#fca5a5' : '#c5f0b4' });
+      $('ts-jerk-title').textContent = spikeUs.length ? `Xung giật: Vô hạn! (${spikeUs.length} điểm)` : 'Độ giật: Hữu hạn ✓';
+      $('ts-jerk-sub').textContent = spikeUs.length
+        ? (tsMode === 'cubic' ? 's̈ nhảy bậc ở t=0 và t=T' : 's̈ nhảy bậc tại 4 góc hình thang')
+        : (tsMode === 'quintic' ? 's̈(0) = s̈(T) = 0, mượt C²' : 'S-Curve 7 pha, |J| bị chặn');
+    }
+    tsBtns.forEach(b => b.addEventListener('click', () => { tsBtns.forEach(x => x.classList.toggle('active', x===b)); tsMode = b.dataset.mode; updateTS(); }));
+    [tsT, tsVT, tsU].forEach(el => el.addEventListener('input', updateTS));
+    $('ts-play-btn').addEventListener('click', function () {
+      if (tsAnim) { cancelAnimationFrame(tsAnim); tsAnim = null; this.textContent = '▶ Chạy mô phỏng'; return; }
+      this.textContent = '⏸ Tạm dừng'; let u = +tsU.value >= 0.99 ? 0 : +tsU.value, last = performance.now();
+      const step = now => { u = (u + (now-last)/1000/+tsT.value) % 1; last = now; tsU.value = u.toFixed(3); updateTS(); tsAnim = requestAnimationFrame(step); };
+      tsAnim = requestAnimationFrame(step);
+    });
+    updateTS();
+
+    // 3. WIDGET 2 TABS: 2R ARM (MR Fig. 9.1) & 3D SE(3) SLERP (RVC §3.1.5)
+    const w2Tabs = Array.from(document.querySelectorAll('#w2-tabs .pill-btn'));
+    w2Tabs.forEach(b => b.addEventListener('click', () => {
+      w2Tabs.forEach(x => x.classList.toggle('active', x===b));
+      const is2R = b.dataset.tab === '2r';
+      $('panel-2r').classList.toggle('hidden', !is2R); $('panel-se3').classList.toggle('hidden', is2R);
+    }));
+
+    let armMode = 'joint', armAnim = null;
+    const armS = $('arm-s'), armBtns = Array.from(document.querySelectorAll('#arm-modes .pill-btn'));
+    const fk2r = (q1, q2) => [Math.cos(q1), Math.sin(q1), Math.cos(q1)+Math.cos(q1+q2), Math.sin(q1)+Math.sin(q1+q2)];
+    const ik2r = (x, y) => {
+      const c2 = Math.max(-1, Math.min(1, (x*x + y*y - 2)/2)), q2 = Math.atan2(Math.sqrt(Math.max(0, 1-c2*c2)), c2);
+      return [Math.atan2(y, x) - Math.atan2(Math.sin(q2), 1+Math.cos(q2)), q2];
+    };
+    const cX = d => 52 + ((d+20)/220)*272, cY = d => 238 - ((d+40)/220)*190, wX = x => 535 + x*53, wY = y => 175 - y*53;
+    const qA = [15*Math.PI/180, 130*Math.PI/180], qB = [165*Math.PI/180, 125*Math.PI/180];
+    const pA = fk2r(...qA).slice(2), pB = fk2r(...qB).slice(2);
+    (() => {
+      const cj = [], ct = [], wj = [], wt = [];
+      for (let i = 0; i <= 60; i++) {
+        const s = i/60, j1 = qA[0]+s*(qB[0]-qA[0]), j2 = qA[1]+s*(qB[1]-qA[1]), [,,wx,wy] = fk2r(j1, j2);
+        const tx = pA[0]+s*(pB[0]-pA[0]), ty = pA[1]+s*(pB[1]-pA[1]), [tq1, tq2] = ik2r(tx, ty);
+        cj.push(`${cX(j1*180/Math.PI).toFixed(1)},${cY(j2*180/Math.PI).toFixed(1)}`); wj.push(`${wX(wx).toFixed(1)},${wY(wy).toFixed(1)}`);
+        ct.push(`${cX(tq1*180/Math.PI).toFixed(1)},${cY(tq2*180/Math.PI).toFixed(1)}`); wt.push(`${wX(tx).toFixed(1)},${wY(ty).toFixed(1)}`);
+      }
+      setAttr('c-joint-line', { points: cj.join(' ') }); setAttr('c-task-line', { points: ct.join(' ') });
+      setAttr('w-joint-line', { points: wj.join(' ') }); setAttr('w-task-line', { points: wt.join(' ') });
+      setAttr('c-start', { cx: cX(15).toFixed(1), cy: cY(130).toFixed(1) }); setAttr('c-end', { cx: cX(165).toFixed(1), cy: cY(125).toFixed(1) });
+    })();
+    function update2R() {
+      const s = +armS.value; $('arm-s-val').textContent = s.toFixed(2);
+      const [q1, q2] = armMode === 'joint'
+        ? [qA[0]+s*(qB[0]-qA[0]), qA[1]+s*(qB[1]-qA[1])]
+        : ik2r(pA[0]+s*(pB[0]-pA[0]), pA[1]+s*(pB[1]-pA[1]));
+      const d1 = q1*180/Math.PI, d2 = q2*180/Math.PI, [x1, y1, xe, ye] = fk2r(q1, q2);
+      setAttr('c-cur', { cx: cX(d1).toFixed(1), cy: cY(d2).toFixed(1) });
+      setAttr('arm-l1', { x2: wX(x1).toFixed(1), y2: wY(y1).toFixed(1) });
+      setAttr('arm-l2', { x1: wX(x1).toFixed(1), y1: wY(y1).toFixed(1), x2: wX(xe).toFixed(1), y2: wY(ye).toFixed(1) });
+      setAttr('arm-j2', { cx: wX(x1).toFixed(1), cy: wY(y1).toFixed(1) }); setAttr('arm-ee', { cx: wX(xe).toFixed(1), cy: wY(ye).toFixed(1) });
+      const bad = d1 < -0.5 || d1 > 180.5 || d2 < -0.5 || d2 > 150.5;
+      setAttr('arm-badge-bg', { fill: bad ? '#fca5a5' : '#c5f0b4' });
+      $('arm-badge-txt').textContent = bad
+        ? `VI PHẠM GIỚI HẠN! θ₁=${d1.toFixed(0)}°, θ₂=${d2.toFixed(0)}° (>150°)`
+        : `Hợp lệ trong Θ_free: θ₁=${d1.toFixed(0)}°, θ₂=${d2.toFixed(0)}°`;
+    }
+    armBtns.forEach(b => b.addEventListener('click', () => { armBtns.forEach(x => x.classList.toggle('active', x===b)); armMode = b.dataset.am; update2R(); }));
+    armS.addEventListener('input', update2R);
+    $('arm-play').addEventListener('click', function () {
+      if (armAnim) { cancelAnimationFrame(armAnim); armAnim = null; this.textContent = '▶ Chạy'; return; }
+      this.textContent = '⏸ Dừng'; let s = +armS.value >= 0.99 ? 0 : +armS.value, last = performance.now();
+      const step = now => { s = (s + (now-last)/2600) % 1; last = now; armS.value = s.toFixed(3); update2R(); armAnim = requestAnimationFrame(step); };
+      armAnim = requestAnimationFrame(step);
+    });
+    update2R();
+
+    // 3D SE(3) SCREW VS DECOUPLED SLERP VS NAIVE (RVC §3.1.5 exact T0, T1)
+    let se3Mode = 'decoupled';
+    const se3S = $('se3-s'), se3Btns = Array.from(document.querySelectorAll('#se3-modes .pill-btn'));
+    const mm = (A, B) => A.map(r => [0,1,2].map(j => r[0]*B[0][j] + r[1]*B[1][j] + r[2]*B[2][j]));
+    const mv = (A, v) => A.map(r => r[0]*v[0] + r[1]*v[1] + r[2]*v[2]);
+    const tr = A => [0,1,2].map(i => [0,1,2].map(j => A[j][i]));
+    const sk = w => [[0,-w[2],w[1]],[w[2],0,-w[0]],[-w[1],w[0],0]];
+    const n3 = v => Math.hypot(...v);
+    const so3Exp = wt => {
+      const th = n3(wt); if (th < 1e-10) return [[1,0,0],[0,1,0],[0,0,1]];
+      const W = sk(wt.map(c => c/th)), W2 = mm(W, W), s = Math.sin(th), c = 1 - Math.cos(th);
+      return [0,1,2].map(i => [0,1,2].map(j => (i===j?1:0) + s*W[i][j] + c*W2[i][j]));
+    };
+    const so3Log = R => {
+      const th = Math.acos(Math.max(-1, Math.min(1, 0.5*(R[0][0]+R[1][1]+R[2][2]-1))));
+      if (th < 1e-10) return [0,0,0];
+      const f = th/(2*Math.sin(th)); return [f*(R[2][1]-R[1][2]), f*(R[0][2]-R[2][0]), f*(R[1][0]-R[0][1])];
+    };
+    const det3 = R => R[0][0]*(R[1][1]*R[2][2]-R[1][2]*R[2][1]) - R[0][1]*(R[1][0]*R[2][2]-R[1][2]*R[2][0]) + R[0][2]*(R[1][0]*R[2][1]-R[1][1]*R[2][0]);
+    const orthoErr = R => Math.sqrt(mm(tr(R), R).reduce((a, r, i) => a + r.reduce((b, v, j) => b + (v-(i===j?1:0))**2, 0), 0));
+
+    const R0 = [[1,0,0],[0,-1,0],[0,0,-1]], p0 = [0.4, 0.2, 0.0], R1 = [[0,0,1],[1,0,0],[0,1,0]], p1 = [-0.4, -0.2, 0.3];
+    const wRel = so3Log(mm(tr(R0), R1)), thRel = n3(wRel), Wrel = sk(wRel), Wrel2 = mm(Wrel, Wrel);
+    const cGi = 1/(thRel*thRel) - (1+Math.cos(thRel))/(2*thRel*Math.sin(thRel));
+    const vRel = mv([0,1,2].map(i => [0,1,2].map(j => (i===j?1:0) - 0.5*Wrel[i][j] + cGi*Wrel2[i][j])), mv(tr(R0), p1.map((c,i) => c-p0[i])));
+
+    function evalSE3(mode, s) {
+      const pLin = p0.map((c, i) => c + s*(p1[i]-c));
+      if (mode === 'decoupled') return [mm(R0, so3Exp(wRel.map(c => c*s))), pLin];
+      if (mode === 'naive') return [[0,1,2].map(i => [0,1,2].map(j => (1-s)*R0[i][j] + s*R1[i][j])), pLin];
+      const wt = wRel.map(c => c*s), vt = vRel.map(c => c*s), th = n3(wt), Rs = so3Exp(wt);
+      let ps = vt;
+      if (th > 1e-10) {
+        const W = sk(wt), W2 = mm(W, W), c1 = (1-Math.cos(th))/(th*th), c2 = (th-Math.sin(th))/(th**3);
+        ps = mv([0,1,2].map(i => [0,1,2].map(j => (i===j?1:0) + c1*W[i][j] + c2*W2[i][j])), vt);
+      }
+      const Rp = mv(R0, ps); return [mm(R0, Rs), p0.map((c, i) => c + Rp[i])];
+    }
+    const proj3 = p => [235 + p[0]*-220 + p[1]*195, 165 + p[0]*85 + p[1]*95 - p[2]*240];
+    const frameSVG = (R, p, sc, sw) => {
+      const o = proj3(p), cols = ['#dc2626','#16a34a','#2563eb'];
+      return cols.map((c, k) => {
+        const tip = proj3([p[0]+sc*R[0][k], p[1]+sc*R[1][k], p[2]+sc*R[2][k]]);
+        return `<line x1="${o[0].toFixed(1)}" y1="${o[1].toFixed(1)}" x2="${tip[0].toFixed(1)}" y2="${tip[1].toFixed(1)}" stroke="${c}" stroke-width="${sw}" stroke-linecap="round"/>`;
+      }).join('') + `<circle cx="${o[0].toFixed(1)}" cy="${o[1].toFixed(1)}" r="4" fill="#111827"/>`;
+    };
+    const decPts = [], scrPts = [];
+    for (let i = 0; i <= 40; i++) {
+      decPts.push(proj3(evalSE3('decoupled', i/40)[1]).map(v => v.toFixed(1)).join(','));
+      scrPts.push(proj3(evalSE3('screw', i/40)[1]).map(v => v.toFixed(1)).join(','));
+    }
+    setAttr('se3-path-dec', { points: decPts.join(' ') }); setAttr('se3-path-scr', { points: scrPts.join(' ') });
+    $('se3-frame-0').innerHTML = frameSVG(R0, p0, 0.22, 2.2); $('se3-frame-1').innerHTML = frameSVG(R1, p1, 0.22, 2.2);
+    function updateSE3() {
+      const s = +se3S.value; $('se3-s-val').textContent = s.toFixed(2);
+      const [R, p] = evalSE3(se3Mode, s), err = orthoErr(R), d = det3(R), bad = err > 1e-3;
+      $('se3-frame-cur').innerHTML = frameSVG(R, p, 0.28, 3.4);
+      $('se3-pos-txt').textContent = `p(s) = [${p.map(v => v.toFixed(2)).join(', ')}]`;
+      $('se3-det-txt').textContent = `det(R) = ${d >= 0 ? '+' : ''}${d.toFixed(4)}`;
+      $('se3-err-title').textContent = `||RᵀR − I||_F = ${err.toFixed(4)}`;
+      setAttr('se3-err-box', { fill: bad ? '#fca5a5' : '#c5f0b4' });
+      $('se3-err-sub').textContent = bad ? 'HỎNG TRỰC CHUẨN! Không thuộc SO(3)' : 'Hợp lệ tuyệt đối trên SO(3)';
+    }
+    se3Btns.forEach(b => b.addEventListener('click', () => { se3Btns.forEach(x => x.classList.toggle('active', x===b)); se3Mode = b.dataset.sm; updateSE3(); }));
+    se3S.addEventListener('input', updateSE3);
+    updateSE3();
+  })();
+  </script>
+</body>
+</html>
