@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 17 &middot; Hunting Giant Primes: Fermat, Miller&ndash;Rabin &amp; The Factoring/RSA Trapdoor</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 120%; }
+    .cryptex-root {
+      background:
+        radial-gradient(ellipse at 82% 8%, rgba(251, 191, 36, 0.08), transparent 44%),
+        radial-gradient(ellipse at 14% 46%, rgba(52, 211, 153, 0.07), transparent 44%),
+        radial-gradient(ellipse at 78% 84%, rgba(192, 132, 252, 0.08), transparent 42%),
+        #06090f;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .cryptex-stage {
+      background: #0b1220;
+      color: #e2e8f0;
+      border: 1.5px solid #1e293b;
+      border-radius: 16px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+    }
+    .cryptex-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      color: #e2e8f0;
+      background: #090e1a;
+    }
+    .cryptex-table th, .cryptex-table td {
+      border: 1.5px solid #283548;
+      padding: 9px 11px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .cryptex-table th {
+      text-align: center;
+      font-weight: 700;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    .cryptex-table th span {
+      display: block;
+      font-weight: 400;
+      font-style: italic;
+      color: #94a3b8;
+      font-size: 0.72rem;
+      margin-top: 2px;
+    }
+    .toc-link {
+      display: block;
+      padding: 5px 0 5px 12px;
+      border-left: 2px solid transparent;
+      color: #94a3b8;
+      font-size: 0.82rem;
+      text-decoration: none;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .toc-link:hover, .toc-link.active {
+      color: #34d399;
+      border-left-color: #34d399;
+      font-weight: 600;
+    }
+    .cryptex-btn {
+      transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .cryptex-btn:hover { transform: translateY(-1px); }
+    details summary { cursor: pointer; list-style: none; }
+    details summary::-webkit-details-marker { display: none; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #06090f;
+    --content: #090e1a;
+    --card: #0c1322;
+    --sidebar: #090e1a;
+    --border: #1e293b;
+    --card-border: #1e293b;
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --placeholder: #64748b;
+    --code-foreground: #34d399;
+    --primary: #10b981;
+    --primary-foreground: #022c22;
+    --secondary: #052e1c;
+    --secondary-foreground: #6ee7b7;
+    --accent: #2b1905;
+    --link: #34d399;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #f87171;
+    --chart-1: #34d399;
+    --chart-2: #fbbf24;
+    --chart-3: #c084fc;
+    --chart-4: #60a5fa;
+    --chart-5: #f87171;
+    --chart-6: #2dd4bf;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #06090f;
+    color: #e2e8f0;
+  }
+  .pub-nav-bar {
+    background: #090e1a;
+    border-bottom: 1px solid #1e293b;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #34d399;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    color: #fbbf24;
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: #052e1c;
+    border: 1px solid #10b981;
+    color: #6ee7b7 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="cryptex-root antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../cryptography-all-in-one.html">&larr; Codex Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-17-a3-primes-groups-miller-rabin-factoring.py" target="_blank" rel="noopener">Hacker Lab (.py)</a></div><div class="pub-nav-pills"><a href="day-16-a3-complexity-euclid-modular-arithmetic-crt.html">&larr; Day 16</a> &middot; <span style="font-weight:700;color:#fbbf24;">DAY 17 / 56 &middot; KL §9.2 · PC §11.4 · SC Ch.9 · CS255 L9</span></div></div></nav>
+
+
+  <!-- TOP OBSIDIAN TELEMETRY BAR -->
+  <header class="sticky top-0 z-20 bg-[#06090f]/95 backdrop-blur border-b border-slate-800 px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-mono font-bold text-slate-950 bg-amber-400">&#9670;</span>
+        <span class="font-bold text-sm tracking-tight text-slate-100">Cryptography - All-in-one &middot; Day 17 / 56</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-full bg-purple-950/90 text-purple-300 border border-purple-700/70">Arc III &middot; Asymmetric Foundations</span>
+        <span class="px-2.5 py-1 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">~60m Study</span>
+        <span class="hidden md:inline text-slate-400">KL &sect;9.2 &middot; PC &sect;11.4 &middot; SC Ch.9 &middot; CS255 L9</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING GRIMOIRE -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER GRIMOIRE COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- SECTION 00: MYTH & THREAT HOOK (10 MIN)                   -->
+      <!-- ========================================================= -->
+      <section id="myth-hook" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-mono text-amber-300/90">ARC III: NUMBER-THEORY ALCHEMY &amp; TRAPDOORS &rsaquo; KL &sect;9.2 &middot; PC &sect;11.4 &middot; SC Ch.9 &middot; CS255 L9</div>
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-white leading-tight">
+          Hunting Giant Primes: Fermat, Miller&ndash;Rabin &amp; The Factoring/RSA Trapdoor
+        </h1>
+        <p class="text-base text-slate-300 leading-relaxed">
+          Every time your browser generates an RSA key, it reaches into a cosmic haystack of <strong class="text-amber-300">2<sup>1024</sup> integers</strong>&mdash;more numbers than atoms in a trillion observable universes&mdash;and plucks out two genuine 1024-bit primes in milliseconds. Multiply them to form <code class="font-mono text-emerald-300">N = p&middot;q</code>, and Earth&rsquo;s supercomputers cannot tear them apart. Yet this magic rests on a razor edge: deceptive composites called <strong class="text-rose-300">Carmichael numbers</strong> (such as <code class="font-mono text-rose-300">561 = 3&middot;11&middot;17</code> and <code class="font-mono text-rose-300">1729 = 7&middot;13&middot;19</code>) pass Fermat&rsquo;s Little Theorem for <em>100% of coprime bases</em>, and developers who mistake <strong class="text-rose-300">&ldquo;128-bit RSA&rdquo;</strong> for 128-bit security get factored on a laptop in milliseconds.
+        </p>
+
+        <!-- 1-Hour Cognitive Pacing Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-amber-300 font-bold">10m</span> Prime Haystack &amp; Traps</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-emerald-300 font-bold">25m</span> Miller&ndash;Rabin &amp; RSA</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-purple-300 font-bold">10m</span> Cryptex Playground</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-sky-300 font-bold">15m</span> Python Lab &amp; Seals</div>
+        </div>
+
+        <!-- Irreducible Security Seal Admonition -->
+        <div class="rounded-xl border border-amber-500/40 bg-[#0c1322] p-4 flex gap-3.5 items-start shadow-lg">
+          <div class="w-1 self-stretch rounded-full bg-gradient-to-b from-amber-400 via-emerald-400 to-purple-400 shrink-0"></div>
+          <div class="space-y-1.5 text-sm">
+            <div class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold">Irreducible Security Seal &middot; One Algebraic Truth Powers Both Miller&ndash;Rabin &amp; RSA</div>
+            <p class="text-slate-300 leading-relaxed">
+              Modulo an odd prime <code class="font-mono text-emerald-300">p</code>, the equation <code class="font-mono text-amber-300">x<sup>2</sup> &equiv; 1 (mod p)</code> has <strong>only two roots</strong> (<code class="font-mono">&plusmn;1</code>). Modulo an odd composite <code class="font-mono text-purple-300">N = p&middot;q</code>, CRT creates <strong>four square roots of 1</strong>: <code class="font-mono">(&plusmn;1, &plusmn;1)</code> plus two <em>nontrivial</em> ghosts <code class="font-mono">(&plusmn;1, &mp;1)</code>. Catching a nontrivial <code class="font-mono">&radic;1</code> is both how <strong class="text-emerald-300">Miller&ndash;Rabin unmasks Carmichael numbers</strong> AND how <strong class="text-rose-300">KL Theorem 9.50 factors N</strong> whenever an RSA private exponent <code class="font-mono">d</code> leaks!
+            </p>
+          </div>
+        </div>
+
+        <!-- 3-Card Threat Verdict Strip -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+          <div class="rounded-xl border border-amber-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-amber-300 font-bold">PRIMES ARE ABUNDANT</div>
+            <div class="text-slate-300 leading-relaxed">PNT density near <code class="text-amber-200">2<sup>k</sup></code> is <code class="text-emerald-300">&approx; 1/(0.693&middot;k)</code> (~1 in 693 odd 1000-bit integers). KL Thm 9.32 guarantees <code class="text-amber-200">&ge; 1/3n</code>.</div>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-emerald-300 font-bold">64 ROUNDS FOR UNTRUSTED N</div>
+            <div class="text-slate-300 leading-relaxed">PC &sect;11.4.1: 5&ndash;10 bases suffice only for random candidates. Peer-supplied primes need <code class="text-emerald-200">64 MR rounds</code> (<code class="text-sky-300">&le; 2<sup>&minus;128</sup></code> error).</div>
+          </div>
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-rose-300 font-bold">128-BIT RSA &ne; 128-BIT SEC</div>
+            <div class="text-slate-300 leading-relaxed">SC Ch.9: GNFS runs in sub-exponential time. 128-bit RSA falls instantly; <code class="text-amber-200">&ge; 2048-bit</code> minimum, <code class="text-emerald-200">4096-bit</code> for ~128-bit security.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 01: PRIME HAYSTACK & MODULAR EXPONENTIATION       -->
+      <!-- ========================================================= -->
+      <section id="prime-haystack" class="space-y-4 scroll-mt-20">
+        <div class="flex items-center gap-2 text-xs font-mono text-emerald-300 uppercase tracking-wider">
+          <span class="px-2 py-0.5 rounded bg-emerald-950 border border-emerald-700/70">01 &middot; 8m</span>
+          <span>Hunting Random n-Bit Primes (KL &sect;9.2.1 &middot; PC &sect;11.4)</span>
+        </div>
+        <h2 class="text-2xl font-bold text-white">Plucking 1024-Bit Primes from a Cosmic Haystack</h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          To generate a uniform <code class="font-mono text-emerald-300">n</code>-bit prime (<strong class="text-white">KL Algorithm 9.34</strong> &amp; <strong class="text-white">PC &sect;11.4</strong>), we do <em>not</em> sieve all integers up to <code class="font-mono">2<sup>n</sup></code>. Instead, we sample random candidates from a CSPRNG, pin the <strong class="text-amber-300">most-significant bit to 1</strong> (guaranteeing exact length <code class="font-mono">n</code>) and the <strong class="text-amber-300">least-significant bit to 1</strong> (skipping evens, halving trials), and pass survivors through a two-stage crucible:
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-sm">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs text-emerald-300 font-bold">STAGE 1 &middot; SMALL-PRIME SIEVE (PC &sect;11.4)</div>
+            <p class="text-slate-300 text-xs leading-relaxed">
+              Before running any expensive modular exponentiation, test divisibility by all small primes <code class="font-mono text-amber-200">p &le; 1000</code> (168 primes). Because half of odd numbers fail mod 3/5/7/11&hellip;, trial division eliminates <strong class="text-emerald-300">&gt;78% of random odd composites</strong> in microseconds.
+            </p>
+            <div class="font-mono text-xs text-slate-400 bg-[#090e1a] border border-slate-800 rounded-lg px-3 py-2">
+              Fail bound (KL Thm 9.32, t = 3n&sup2;):<br/>
+              <span class="text-emerald-300">(1 &minus; 1/3n)<sup>3n&sup2;</sup> &le; e<sup>&minus;n</sup> = negl(n)</span>
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs text-sky-300 font-bold">ENGINE &middot; SQUARE-AND-MULTIPLY (PC &sect;11.4.2)</div>
+            <p class="text-slate-300 text-xs leading-relaxed">
+              Never compute <code class="font-mono text-rose-300">a<sup>s</sup></code> before reducing mod <code class="font-mono">n</code>&mdash;the universe lacks memory to store <code class="font-mono">a<sup>s</sup></code>! Binary exponentiation reduces mod <code class="font-mono">n</code> after every square/multiply, needing at most <strong class="text-sky-300">2k modular multiplications</strong> for a <code class="font-mono">k</code>-bit exponent (~4,000 mults for 2000-bit primes).
+            </p>
+            <div class="font-mono text-xs text-rose-300/90 bg-[#1a0a0e] border border-rose-900/60 rounded-lg px-3 py-2">
+              Side-Channel Note (PC &sect;11.4.2): Naive branch-on-bit exponentiation leaks secret exponents via timing; production libs use Montgomery multiplication + constant-time ladders.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 02: MILLER-RABIN & ARCHITECTURAL ZOOM DIAGRAM     -->
+      <!-- ========================================================= -->
+      <section id="miller-rabin" class="space-y-4 scroll-mt-20">
+        <div class="flex items-center gap-2 text-xs font-mono text-amber-300 uppercase tracking-wider">
+          <span class="px-2 py-0.5 rounded bg-amber-950 border border-amber-700/70">02 &middot; 9m</span>
+          <span>From Fermat Witnesses to Miller&ndash;Rabin Strong Witnesses (KL &sect;9.2.2 &middot; PC &sect;11.4.1)</span>
+        </div>
+        <h2 class="text-2xl font-bold text-white">Breaking the Carmichael Mirage with Square Roots of 1</h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          By <strong class="text-white">Fermat&rsquo;s Little Theorem</strong>, if <code class="font-mono">N</code> is prime then <code class="font-mono text-emerald-300">a<sup>N&minus;1</sup> &equiv; 1 (mod N)</code> for every <code class="font-mono">a &isin; &#8484;<sub>N</sub>*</code>. <strong class="text-amber-300">KL Theorem 9.38</strong> proves a stunning dichotomy: if a composite <code class="font-mono">N</code> has even <em>one</em> Fermat witness (<code class="font-mono">a<sup>N&minus;1</sup> &ne; 1</code>), then the non-witnesses <code class="font-mono">Bad</code> form a strict subgroup of <code class="font-mono">&#8484;<sub>N</sub>*</code>, so by Lagrange (<strong class="text-white">KL Lemma 9.37</strong>, <code class="font-mono">|H| &le; |G|/2</code>), at least <strong class="text-emerald-300">50% of bases catch it</strong>.
+          The tragedy? Infinitely many <strong class="text-rose-300">Carmichael numbers</strong> (<code class="font-mono">561, 1105, 1729, 2465, &hellip;</code>) satisfy <code class="font-mono">a<sup>N&minus;1</sup> &equiv; 1 (mod N)</code> for <em>every</em> <code class="font-mono">a &isin; &#8484;<sub>N</sub>*</code>&mdash;leaving Fermat blind!
+        </p>
+
+        <!-- ARCHITECTURAL KEY FORGE + ZOOMED MILLER-RABIN SUB-CIRCUIT SVG -->
+        <div class="cryptex-stage p-4 md:p-5 space-y-3 overflow-x-auto">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+            <span class="text-amber-300 font-bold">CRYPTOGRAPHIC KEY FORGE &amp; MILLER&ndash;RABIN SQUARING SUB-CIRCUIT</span>
+            <span class="text-slate-400">KL Alg. 9.44 &middot; PC &sect;11.4.1 &middot; Carmichael N = 561 Trace</span>
+          </div>
+
+          <svg viewBox="0 0 780 420" class="w-full min-w-[660px] h-auto" role="img" aria-label="Cryptographic Key Forge pipeline zooming into the Miller-Rabin strong-witness squaring sub-circuit">
+            <defs>
+              <marker id="arr-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa"/>
+              </marker>
+              <marker id="arr-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+              </marker>
+              <marker id="arr-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
+              </marker>
+            </defs>
+
+            <!-- TOP-LEVEL PIPELINE BACKDROP -->
+            <rect x="10" y="10" width="760" height="104" rx="12" fill="#090e1a" stroke="#1e293b" stroke-width="1.5"/>
+            <text x="24" y="30" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" font-weight="700">TOP-LEVEL KEY FORGE (GenModulus &rarr; GenRSA)</text>
+
+            <!-- Node 1: CSPRNG -->
+            <rect x="24" y="42" width="128" height="56" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="88" y="65" text-anchor="middle" fill="#f1f5f9" font-size="12" font-family="ui-monospace, monospace" font-weight="700">CSPRNG n-bit</text>
+            <text x="88" y="83" text-anchor="middle" fill="#93c5fd" font-size="12" font-family="ui-monospace, monospace">MSB=1, LSB=1</text>
+
+            <line x1="152" y1="70" x2="178" y2="70" stroke="#60a5fa" stroke-width="1.75" marker-end="url(#arr-sky)"/>
+
+            <!-- Node 2: Sieve -->
+            <rect x="182" y="42" width="134" height="56" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75"/>
+            <text x="249" y="65" text-anchor="middle" fill="#f1f5f9" font-size="12" font-family="ui-monospace, monospace" font-weight="700">Small Sieve</text>
+            <text x="249" y="83" text-anchor="middle" fill="#6ee7b7" font-size="12" font-family="ui-monospace, monospace">primes &le; 1000</text>
+
+            <line x1="316" y1="70" x2="342" y2="70" stroke="#60a5fa" stroke-width="1.75" marker-end="url(#arr-sky)"/>
+
+            <!-- Node 3: FOCAL ARCANE GOLD MODULE (Miller-Rabin) -->
+            <rect x="346" y="38" width="194" height="64" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="2" stroke-dasharray="6 3"/>
+            <text x="443" y="64" text-anchor="middle" fill="#fbbf24" font-size="13" font-family="ui-monospace, monospace" font-weight="700">Miller&ndash;Rabin Crucible</text>
+            <text x="443" y="84" text-anchor="middle" fill="#fde68a" font-size="12" font-family="ui-monospace, monospace">64 rounds &middot; &epsilon; &le; 2&#8315;&#185;&#178;&#8312;</text>
+
+            <line x1="540" y1="70" x2="566" y2="70" stroke="#34d399" stroke-width="1.75" marker-end="url(#arr-em)"/>
+
+            <!-- Node 4: GenRSA -->
+            <rect x="570" y="42" width="186" height="56" rx="10" fill="#240b3b" stroke="#c084fc" stroke-width="1.75"/>
+            <text x="663" y="65" text-anchor="middle" fill="#f1f5f9" font-size="12" font-family="ui-monospace, monospace" font-weight="700">N = p&middot;q &amp; GenRSA</text>
+            <text x="663" y="83" text-anchor="middle" fill="#d8b4fe" font-size="12" font-family="ui-monospace, monospace">d = e&#8315;&#185; mod &phi;(N)</text>
+
+            <!-- DIVERGING ORACLE AZURE BEAM INTO ZOOM PANEL -->
+            <polygon points="346,102 540,102 756,160 24,160" fill="#3b82f6" opacity="0.16"/>
+            <line x1="346" y1="102" x2="24" y2="160" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <line x1="540" y1="102" x2="756" y2="160" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5 4"/>
+
+            <!-- ZOOMED SUB-CIRCUIT PANEL -->
+            <rect x="20" y="160" width="740" height="248" rx="14" fill="#090e1a" stroke="#fbbf24" stroke-width="1.75"/>
+            <text x="36" y="184" fill="#fbbf24" font-size="13" font-family="ui-monospace, monospace" font-weight="700">INSIDE ONE MILLER&ndash;RABIN ROUND: DECOMPOSE N &minus; 1 = 2&#691; &middot; u (u ODD), PICK RANDOM a &isin; [2, N&minus;2]</text>
+
+            <!-- Step A: Initial Power -->
+            <rect x="36" y="202" width="166" height="68" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="119" y="227" text-anchor="middle" fill="#f1f5f9" font-size="13" font-family="ui-monospace, monospace" font-weight="700">v&#8320; = a&#7512; mod N</text>
+            <text x="119" y="247" text-anchor="middle" fill="#93c5fd" font-size="12" font-family="ui-monospace, monospace">If v&#8320; &isin; {1, N&minus;1}:</text>
+            <text x="119" y="263" text-anchor="middle" fill="#34d399" font-size="12" font-family="ui-monospace, monospace">PASS round &#10003;</text>
+
+            <line x1="202" y1="236" x2="236" y2="236" stroke="#60a5fa" stroke-width="1.75" marker-end="url(#arr-sky)"/>
+
+            <!-- Step B: Squaring Chain Loop -->
+            <rect x="240" y="202" width="234" height="68" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="1.75"/>
+            <text x="357" y="226" text-anchor="middle" fill="#fbbf24" font-size="13" font-family="ui-monospace, monospace" font-weight="700">Square r&minus;1 times: v&#7522; = v&#7522;&#8331;&#8321;&sup2; mod N</text>
+            <text x="357" y="247" text-anchor="middle" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace">Watch for &minus;1 before hitting 1:</text>
+            <text x="357" y="263" text-anchor="middle" fill="#fde68a" font-size="12" font-family="ui-monospace, monospace">Prime requires (&minus;1) &rarr; (+1)</text>
+
+            <!-- Branch 1: Hit N-1 (Pass) -->
+            <line x1="474" y1="220" x2="534" y2="212" stroke="#34d399" stroke-width="1.75" marker-end="url(#arr-em)"/>
+            <rect x="538" y="194" width="206" height="42" rx="9" fill="#052e1c" stroke="#34d399" stroke-width="1.75"/>
+            <text x="641" y="213" text-anchor="middle" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700">Hit v&#7522; &equiv; N&minus;1 (&minus;1)</text>
+            <text x="641" y="229" text-anchor="middle" fill="#a7f3d0" font-size="12" font-family="ui-monospace, monospace">PASS base a (try next)</text>
+
+            <!-- Branch 2: Never hit -1 / Hit 1 directly (Reject) -->
+            <line x1="474" y1="252" x2="534" y2="264" stroke="#f87171" stroke-width="1.75" marker-end="url(#arr-rose)"/>
+            <rect x="538" y="246" width="206" height="46" rx="9" fill="#2f090c" stroke="#f87171" stroke-width="1.75"/>
+            <text x="641" y="266" text-anchor="middle" fill="#f87171" font-size="12" font-family="ui-monospace, monospace" font-weight="700">COMPOSITE! (Strong Witness)</text>
+            <text x="641" y="283" text-anchor="middle" fill="#fecaca" font-size="12" font-family="ui-monospace, monospace">Nontrivial &radic;1 or Fermat fail</text>
+
+            <!-- CONCRETE CARMICHAEL TRACE BAR -->
+            <rect x="36" y="308" width="708" height="84" rx="10" fill="#130d18" stroke="#c084fc" stroke-width="1.5" stroke-dasharray="4 3"/>
+            <text x="52" y="330" fill="#c084fc" font-size="12" font-family="ui-monospace, monospace" font-weight="700">LIVE PROOF ON CARMICHAEL N = 561 (560 = 2&#8308; &middot; 35) WITH BASE a = 2:</text>
+            <text x="52" y="354" fill="#e2e8f0" font-size="13" font-family="ui-monospace, monospace">2&#179;&#8309; &equiv; 263  &rarr;  263&sup2; &equiv; 166  &rarr;  166&sup2; &equiv; <tspan fill="#f87171" font-weight="700">67</tspan>  &rarr;  67&sup2; &equiv; <tspan fill="#fbbf24" font-weight="700">1</tspan> (mod 561)</text>
+            <text x="52" y="378" fill="#fca5a5" font-size="12" font-family="ui-monospace, monospace">Fermat saw 2&#8309;&#8310;&#8304; &equiv; 1 (FOOLED!), yet 67 &ne; &plusmn;1 is a nontrivial &radic;1 &rArr; gcd(67&minus;1, 561) = 33 splits 561!</text>
+          </svg>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
+          <div class="rounded-xl border border-emerald-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-emerald-300 font-bold">WHY NO CARMICHAEL ESCAPES (KL THM 9.40)</div>
+            <p class="text-slate-300 leading-relaxed">
+              For any odd composite <code class="font-mono">N</code> (not a prime power, <code class="font-mono">N = N<sub>1</sub>N<sub>2</sub></code> with <code class="font-mono">gcd=1</code>), KL defines the strict subgroup <code class="font-mono text-emerald-200">Bad&prime; = {a : a<sup>2<sup>i</sup>u</sup> &equiv; &plusmn;1 mod N}</code> using CRT element <code class="font-mono">b &harr; (a<sub>1</sub>, 1) &notin; Bad&prime;</code>. Thus <code class="font-mono">&ge; 1/2</code> (Rabin&rsquo;s tighter bound in PC &sect;11.4.1: <strong class="text-amber-300">&ge; 3/4</strong>) of bases are strong witnesses! Error after <code class="font-mono">t</code> rounds is <code class="font-mono text-emerald-300">&le; 4<sup>&minus;t</sup> = 2<sup>&minus;2t</sup></code>.
+            </p>
+          </div>
+          <div class="rounded-xl border border-amber-800/60 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-amber-300 font-bold">ADVERSARIAL INPUTS &amp; AKS (PC &sect;11.4.1 &middot; KL &sect;9.2.1)</div>
+            <p class="text-slate-300 leading-relaxed">
+              <strong class="text-white">Ferguson &amp; Schneier</strong> warn: remove configurable error parameters! Always run <strong class="text-amber-300">64 Miller&ndash;Rabin rounds</strong> (<code class="font-mono">2<sup>&minus;128</sup></code> error, lower than a meteorite strike while reading this line). Since random composites almost always die on round 1, 64 rounds on the lone surviving prime adds negligible cost while blocking maliciously crafted peer primes. Note: deterministic poly-time <strong class="text-sky-300">AKS (2002)</strong> exists, but stays far slower in practice.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 03: FACTORING, RSA TRAPDOOR & CYCLIC GROUPS       -->
+      <!-- ========================================================= -->
+      <section id="factoring-rsa" class="space-y-4 scroll-mt-20">
+        <div class="flex items-center gap-2 text-xs font-mono text-purple-300 uppercase tracking-wider">
+          <span class="px-2 py-0.5 rounded bg-purple-950 border border-purple-700/70">03 &middot; 8m</span>
+          <span>Factoring, RSA Assumption &amp; Cyclic Groups (KL &sect;9.2.3&ndash;9.2.5 &middot; SC Ch.9 &middot; CS255 L9)</span>
+        </div>
+        <h2 class="text-2xl font-bold text-white">The Factoring/RSA Trapdoor &amp; Why Leaking d Factors N</h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Multiplying two random <code class="font-mono">n</code>-bit integers is <em>not</em> hard to factor: <strong class="text-white">KL &sect;9.2</strong> notes the product is even with probability <code class="font-mono text-rose-300">3/4</code>. The <strong class="text-emerald-300">Factoring Assumption (KL Def. 9.45)</strong> specifically runs <code class="font-mono">GenModulus(1<sup>n</sup>)</code> to sample two uniform <code class="font-mono">n</code>-bit primes <code class="font-mono">(p, q)</code> and output <code class="font-mono">N = p&middot;q</code>.
+          Yet factoring alone gives a one-way function without an obvious trapdoor&mdash;which led Rivest, Shamir, and Adleman (1978) to the <strong class="text-purple-300">RSA Problem (KL Def. 9.46)</strong>: given <code class="font-mono">(N, e, y)</code> with <code class="font-mono">gcd(e, &phi;(N)) = 1</code>, compute the unique <code class="font-mono">e</code>-th root <code class="font-mono text-amber-300">x = y<sup>1/e</sup> mod N</code>.
+        </p>
+
+        <!-- 3-COLUMN ALGEBRAIC ANATOMY -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-3.5 space-y-1.5">
+            <div class="font-mono text-purple-300 font-bold">RSA KEY &amp; EXPONENTS</div>
+            <p class="text-slate-300 leading-relaxed">
+              <code class="font-mono text-emerald-300">e = 65537 (2<sup>16</sup>+1)</code> has Hamming weight 2 (just 17 squarings + 1 multiply) and avoids <code class="font-mono">e=3</code> pitfalls. <strong class="text-rose-300">Never pick small d</strong>: even <code class="font-mono">d &approx; N<sup>1/4</sup></code> falls to Wiener&rsquo;s continued-fraction attack!
+            </p>
+          </div>
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-3.5 space-y-1.5">
+            <div class="font-mono text-rose-300 font-bold">KL COR. 9.51: d &harr; FACTORING</div>
+            <p class="text-slate-300 leading-relaxed">
+              Computing <code class="font-mono">d</code> from <code class="font-mono">(N, e)</code> is <strong>provably as hard as factoring N</strong>: write <code class="font-mono text-amber-200">k = ed &minus; 1 = 2<sup>s</sup>v</code>. Since <code class="font-mono">&phi;(N) | k</code>, squaring <code class="font-mono">x<sup>v</sup></code> hits a nontrivial <code class="font-mono">&radic;1</code> with prob <code class="font-mono">&ge; 1/2</code> per random <code class="font-mono">x</code>, yielding <code class="font-mono text-rose-200">gcd(y&minus;1, N) &isin; {p, q}</code>!
+            </p>
+          </div>
+          <div class="rounded-xl border border-sky-800/60 bg-[#0c1322] p-3.5 space-y-1.5">
+            <div class="font-mono text-sky-300 font-bold">CYCLIC &#8484;<sub>p</sub>* &amp; DLP BRIDGE</div>
+            <p class="text-slate-300 leading-relaxed">
+              SC Ch.9 &amp; CS255 L9: <code class="font-mono text-sky-200">&#8484;<sub>p</sub>*</code> is a finite cyclic group of order <code class="font-mono">p&minus;1</code> with generator <code class="font-mono">g</code>. Given <code class="font-mono">(g, g<sup>y</sup> mod p)</code>, finding <code class="font-mono">y</code> is the <strong class="text-white">DLP</strong>&mdash;roughly as hard as factoring, and shattered by 512-bit Logjam downgrades (SC p.178)!
+            </p>
+          </div>
+        </div>
+
+        <!-- GNFS vs KEY SIZE + CROSS-SOURCE MATRIX -->
+        <div class="space-y-2">
+          <div class="text-xs font-mono text-slate-400">CROSS-SOURCE SYNTHESIS MATRIX &middot; PRIMES, FACTORING &amp; RSA HARDNESS</div>
+          <div class="overflow-x-auto rounded-xl border border-slate-800">
+            <table class="cryptex-table">
+              <thead>
+                <tr>
+                  <th>Dimension<span>Core Question</span></th>
+                  <th>Katz &amp; Lindell (3E)<span>&sect;9.2 Formal Proofs</span></th>
+                  <th>Practical Crypto<span>&sect;11.4 Engineering</span></th>
+                  <th>Serious Crypto &amp; CS255<span>Ch.9 &middot; Lecture 9</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="font-mono text-amber-300 font-bold">Prime Hunting</td>
+                  <td>Alg. 9.34: fix MSB=1, run <code class="font-mono">3n&sup2;</code> trials via Thm 9.32 (<code class="font-mono">&ge;1/3n</code>) &rarr; <code class="font-mono">e<sup>&minus;n</sup></code> fail.</td>
+                  <td>Fix LSB=1 (odd), sieve primes <code class="font-mono">&le;1000</code> first, cap attempts at <code class="font-mono">100(&lfloor;log<sub>2</sub>u&rfloor;+1)</code>.</td>
+                  <td>PNT gives <code class="font-mono">&approx;N/ln N</code> primes; CS255 L9 studies arithmetic &amp; generators in <code class="font-mono">&#8484;<sub>p</sub>*</code>.</td>
+                </tr>
+                <tr>
+                  <td class="font-mono text-emerald-300 font-bold">Primality Bound</td>
+                  <td>Thm 9.40 proves <code class="font-mono">&ge;1/2</code> strong witnesses via CRT strict subgroup <code class="font-mono">Bad&prime;</code>; notes AKS (2002).</td>
+                  <td>Uses <code class="font-mono">3/4</code> witness bound: always hardcode <strong class="text-amber-200">64 MR rounds</strong> (<code class="font-mono">&le;2<sup>&minus;128</sup></code>) for untrusted inputs.</td>
+                  <td>Primality testing is in <strong class="text-emerald-300">P</strong>, which puts Factoring squarely inside <strong class="text-purple-300">NP</strong> (verify factors fast).</td>
+                </tr>
+                <tr>
+                  <td class="font-mono text-purple-300 font-bold">Hardness &amp; Size</td>
+                  <td>Def. 9.45 (Factoring) &amp; Def. 9.46 (RSA). RSA &ge; Factoring? Open, but <code class="font-mono">d &harr; Factoring</code> (Cor. 9.51).</td>
+                  <td>Binary modexp (<code class="font-mono">&le;2k</code> mults); warns of timing leaks &amp; recommends Montgomery mult.</td>
+                  <td>GNFS <code class="font-mono">exp(1.91 n<sup>1/3</sup>(ln n)<sup>2/3</sup>)</code>: 768b broken (2009), 1024b weak (~2<sup>70</sup>), <strong class="text-emerald-300">2048&ndash;4096b</strong> required; not NP-complete (Shor breaks it).</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 04: INTERACTIVE CRYPTEX PLAYGROUND (10 MIN)       -->
+      <!-- ========================================================= -->
+      <section id="cryptex-playground" class="space-y-6 scroll-mt-20">
+        <div class="flex items-center gap-2 text-xs font-mono text-purple-300 uppercase tracking-wider">
+          <span class="px-2 py-0.5 rounded bg-purple-950 border border-purple-700/70">04 &middot; 10m</span>
+          <span>Interactive Cryptex Playground &middot; Pure BigInt Simulators</span>
+        </div>
+
+        <!-- WIDGET 1: FERMAT VS MILLER-RABIN WITNESS CRUCIBLE -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-lg font-bold text-white">1. Fermat vs. Miller&ndash;Rabin Witness Crucible</h3>
+              <p class="text-xs text-slate-400">Watch Carmichael numbers deceive Fermat while Miller&ndash;Rabin&rsquo;s squaring chain exposes a nontrivial <code class="font-mono">&radic;1</code> and splits <code class="font-mono">N</code>.</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-xs font-mono bg-amber-950/80 text-amber-300 border border-amber-700/70">KL &sect;9.2.2 &middot; PC &sect;11.4.1</span>
+          </div>
+
+          <div class="flex flex-wrap gap-2 text-xs font-mono">
+            <button type="button" data-mr="561,2" class="mr-preset cryptex-btn px-2.5 py-1.5 rounded-lg bg-rose-950/80 border border-rose-700/70 text-rose-200">561 (Carmichael)</button>
+            <button type="button" data-mr="1729,2" class="mr-preset cryptex-btn px-2.5 py-1.5 rounded-lg bg-rose-950/80 border border-rose-700/70 text-rose-200">1729 (Taxicab Carmichael)</button>
+            <button type="button" data-mr="341,2" class="mr-preset cryptex-btn px-2.5 py-1.5 rounded-lg bg-amber-950/80 border border-amber-700/70 text-amber-200">341 (Fermat Base-2 Liar)</button>
+            <button type="button" data-mr="2047,2" class="mr-preset cryptex-btn px-2.5 py-1.5 rounded-lg bg-purple-950/80 border border-purple-700/70 text-purple-200">2047 (MR Base-2 Liar!)</button>
+            <button type="button" data-mr="10007,2" class="mr-preset cryptex-btn px-2.5 py-1.5 rounded-lg bg-emerald-950/80 border border-emerald-700/70 text-emerald-200">10007 (Prime)</button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+            <label class="space-y-1 block">
+              <span class="text-slate-400">Candidate Odd N (&ge; 5)</span>
+              <input id="mr-n" type="number" min="5" step="2" value="561" class="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-slate-100 focus:outline-none focus:border-amber-400" />
+            </label>
+            <label class="space-y-1 block">
+              <span class="text-slate-400">Witness Base a (2 &le; a &le; N&minus;2)</span>
+              <input id="mr-a" type="number" min="2" value="2" class="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-slate-100 focus:outline-none focus:border-amber-400" />
+            </label>
+            <div class="flex items-end gap-2">
+              <button id="mr-rand" type="button" class="cryptex-btn flex-1 px-3 py-2 rounded-lg bg-sky-950/90 border border-sky-600/70 text-sky-200 font-bold">Random a</button>
+              <button id="mr-scan" type="button" class="cryptex-btn flex-1 px-3 py-2 rounded-lg bg-purple-950/90 border border-purple-600/70 text-purple-200 font-bold">Scan a=2..30</button>
+            </div>
+          </div>
+
+          <div id="mr-output" class="rounded-xl bg-[#090e1a] border border-slate-800 p-4 font-mono text-xs space-y-2.5 leading-relaxed"></div>
+          <div id="mr-scan-out" class="hidden rounded-xl bg-[#090e1a] border border-purple-800/60 p-3.5 font-mono text-xs space-y-1.5"></div>
+        </div>
+
+        <!-- WIDGET 2: RSA TRAPDOOR FORGE & COROLLARY 9.51 FACTORING EXTRACTOR -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-lg font-bold text-white">2. RSA Trapdoor Forge &amp; Corollary 9.51 Factor Extractor</h3>
+              <p class="text-xs text-slate-400">Flip between forward/trapdoor RSA and the Red-Team reduction that recovers <code class="font-mono">(p, q)</code> from <code class="font-mono">(N, e, d)</code> alone.</p>
+            </div>
+            <div class="flex gap-2 text-xs font-mono">
+              <button id="tab-forge" type="button" class="cryptex-btn px-3 py-1.5 rounded-lg bg-emerald-950/90 border border-emerald-500 text-emerald-200 font-bold">Trapdoor Forge</button>
+              <button id="tab-crack" type="button" class="cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:border-rose-400">Red: d &rarr; Factor N</button>
+            </div>
+          </div>
+
+          <!-- Shared Key Selector -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+            <label class="space-y-1 block">
+              <span class="text-slate-400">Prime Pair (p, q)</span>
+              <select id="rsa-pair" class="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-slate-100">
+                <option value="11,13,7">KL Ex. 9.48: p=11, q=13 (N=143, e=7)</option>
+                <option value="61,53,17">Classic: p=61, q=53 (N=3233, e=17)</option>
+                <option value="1009,1013,65537">Medium: p=1009, q=1013 (e=65537)</option>
+                <option value="65537,65539,17">32-bit: p=65537, q=65539 (e=17)</option>
+              </select>
+            </label>
+            <label id="wrap-rsa-x" class="space-y-1 block">
+              <span class="text-slate-400">Plaintext x &isin; &#8484;<sub>N</sub>*</span>
+              <input id="rsa-x" type="number" min="2" value="25" class="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-slate-100" />
+            </label>
+            <label id="wrap-crack-x" class="hidden space-y-1 block">
+              <span class="text-slate-400">Probe Element x &isin; &#8484;<sub>N</sub>*</span>
+              <div class="flex gap-1.5">
+                <input id="crack-x" type="number" min="2" value="2" class="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-slate-100" />
+                <button id="crack-next" type="button" class="cryptex-btn px-2.5 py-2 rounded-lg bg-rose-950 border border-rose-600/80 text-rose-200 font-bold shrink-0">Try Next</button>
+              </div>
+            </label>
+            <div class="rounded-lg bg-[#090e1a] border border-slate-800 px-3 py-2 flex flex-col justify-center">
+              <span class="text-slate-400">Derived Trapdoor</span>
+              <span id="rsa-meta" class="text-amber-300 font-bold truncate"></span>
+            </div>
+          </div>
+
+          <div id="panel-forge" class="rounded-xl bg-[#090e1a] border border-slate-800 p-4 font-mono text-xs space-y-2 leading-relaxed"></div>
+          <div id="panel-crack" class="hidden rounded-xl bg-[#090e1a] border border-rose-900/60 p-4 font-mono text-xs space-y-2 leading-relaxed"></div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 05: HANDS-ON PYTHON HACKER LAB (15 MIN)           -->
+      <!-- ========================================================= -->
+      <section id="hacker-lab" class="space-y-4 scroll-mt-20">
+        <div class="flex items-center gap-2 text-xs font-mono text-sky-300 uppercase tracking-wider">
+          <span class="px-2 py-0.5 rounded bg-sky-950 border border-sky-700/70">05 &middot; 15m</span>
+          <span>Red/Blue Python Hacker Lab &middot; Stdlib Only</span>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-2xl font-bold text-white">512-Bit Prime Hunter &amp; Key-to-Factoring Attack</h2>
+          <div class="flex items-center gap-2 text-xs font-mono">
+            <button id="copy-lab-btn" type="button" class="cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:border-emerald-400">Copy Snippet</button>
+            <a href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-17-a3-primes-groups-miller-rabin-factoring.py" target="_blank" rel="noopener" class="cryptex-btn px-3 py-1.5 rounded-lg bg-emerald-950/90 border border-emerald-600/80 text-emerald-200 font-bold">Full Lab on GitHub &rarr;</a>
+          </div>
+        </div>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Run the verified Python 3 stdlib script to prove Carmichael <code class="font-mono text-rose-300">561</code> &amp; <code class="font-mono text-rose-300">1729</code> fool 100% of Fermat coprime bases while losing to Miller&ndash;Rabin, hunt a live 512-bit prime via small-prime sieving + 64-round MR, and execute <strong class="text-rose-300">KL Corollary 9.51</strong> to factor a 512-bit RSA modulus using only <code class="font-mono">(N, e, d)</code>:
+        </p>
+
+        <pre id="lab-code" class="rounded-xl bg-[#090e1a] border border-slate-700/90 p-4 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed"><code>def factor_from_rsa_private_key(n: int, e: int, d: int, max_trials: int = 64):
+    """KL Thm 9.50 / Cor 9.51: recover (p, q) from ONLY (N, e, d)."""
+    k = e * d - 1                   # nonzero multiple of phi(N)
+    v, s = k, 0
+    while v % 2 == 0:
+        v //= 2; s += 1             # k = 2^s * v with v odd
+
+    for trial in range(1, max_trials + 1):
+        x = secrets.randbelow(n - 3) + 2
+        g = math.gcd(x, n)
+        if 1 &lt; g &lt; n:
+            return g, n // g, trial
+        y = pow(x, v, n)
+        if y in (1, n - 1):
+            continue
+        for _ in range(s):
+            next_y = pow(y, 2, n)
+            if next_y == 1:
+                if y != n - 1:      # nontrivial sqrt(1) mod N!
+                    p = math.gcd(y - 1, n)
+                    if 1 &lt; p &lt; n:
+                        return p, n // p, trial
+                break
+            y = next_y</code></pre>
+
+        <div class="rounded-xl bg-[#071117] border border-emerald-800/60 p-4 font-mono text-xs text-emerald-200/95 space-y-1 overflow-x-auto">
+          <div class="text-slate-400">$ python3 day-17-a3-primes-groups-miller-rabin-factoring.py</div>
+          <div>[1] N=561 : Fermat liars 318/318 (100%) | MR liars 8/318 (2.52%) | a=2 &rarr; sqrt(1)=67 &rarr; gcd(66,561)=33</div>
+          <div>[2] 512-bit Prime hunted in ~72 ms | Sieve &le;1000 rejected ~80% of odd candidates before MR</div>
+          <div>[3] 512-bit GenRSA &rarr; Erased (p,q) &rarr; Cor. 9.51 recovered exact primes in 1 trial (&lt;1 ms)!</div>
+          <div>[4] Bridge to Day 18: Z_23* has phi(22)=10 primitive generators [5, 7, 10, 11, 14, ...]</div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 06: BEYOND THE SEAL & KEEPER'S 3-SEAL CHECK       -->
+      <!-- ========================================================= -->
+      <section id="beyond-seal" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl font-bold text-white">Beyond the Seal &amp; Keeper&rsquo;s 3-Seal Check</h2>
+
+        <!-- 3-Card Lineage Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <a href="day-16-a3-complexity-euclid-modular-arithmetic-crt.html" class="block rounded-xl border border-slate-800 bg-[#0c1322] p-4 hover:border-amber-400/70 transition space-y-1.5">
+            <div class="font-mono text-amber-300 font-bold">&larr; REMINDS &middot; DAY 16</div>
+            <div class="text-slate-100 font-semibold">Euclid &amp; CRT</div>
+            <p class="text-slate-400 leading-relaxed">Extended Euclid computes <code class="font-mono">d = e<sup>&minus;1</sup> mod &phi;(N)</code>, while CRT creates the 4 square roots of 1 behind Thm 9.40 &amp; 9.50.</p>
+          </a>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-emerald-300 font-bold">BRIDGES TO &middot; DAY 18 &rarr;</div>
+            <div class="text-slate-100 font-semibold">Diffie&ndash;Hellman &amp; Discrete Logs</div>
+            <p class="text-slate-400 leading-relaxed">Step into cyclic groups <code class="font-mono">&#8484;<sub>p</sub>*</code>, generator selection, safe primes <code class="font-mono">p=2q+1</code>, and why 512-bit DH fell to Logjam.</p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-purple-300 font-bold">BRIDGES TO &middot; DAY 19 &rarr;</div>
+            <div class="text-slate-100 font-semibold">Pollard Rho &amp; GNFS</div>
+            <p class="text-slate-400 leading-relaxed">Unpack how Baby-Step Giant-Step, Pohlig&ndash;Hellman, Index Calculus, and GNFS actually attack factoring &amp; DLP.</p>
+          </div>
+        </div>
+
+        <!-- Keeper's 3-Seal Check -->
+        <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2.5 text-xs">
+          <div class="font-mono text-amber-300 font-bold uppercase tracking-wider">Keeper&rsquo;s 3-Seal Reconstruct Check (Click to Reveal)</div>
+
+          <details class="rounded-lg border border-slate-800 bg-[#090e1a] p-3">
+            <summary class="font-semibold text-slate-100 flex items-center justify-between gap-2">
+              <span>Seal I: Why does Miller&ndash;Rabin catch Carmichael 561 even though 2<sup>560</sup> &equiv; 1 (mod 561)?</span>
+              <span class="font-mono text-emerald-400 shrink-0">[Reveal]</span>
+            </summary>
+            <p class="mt-2 text-slate-300 leading-relaxed border-t border-slate-800 pt-2">
+              Writing <code class="font-mono">560 = 2<sup>4</sup>&middot;35</code>, Miller&ndash;Rabin inspects intermediate squares <code class="font-mono">2<sup>35</sup>&equiv;263 &rarr; 166 &rarr; 67 &rarr; 1</code>. Because <code class="font-mono">67<sup>2</sup> &equiv; 1</code> yet <code class="font-mono">67 &ne; &plusmn;1 (mod 561)</code>, 67 is a nontrivial square root of 1&mdash;impossible for any odd prime (KL Lemma 9.39).
+            </p>
+          </details>
+
+          <details class="rounded-lg border border-slate-800 bg-[#090e1a] p-3">
+            <summary class="font-semibold text-slate-100 flex items-center justify-between gap-2">
+              <span>Seal II: Why do Ferguson &amp; Schneier demand 64 Miller&ndash;Rabin rounds instead of 5?</span>
+              <span class="font-mono text-emerald-400 shrink-0">[Reveal]</span>
+            </summary>
+            <p class="mt-2 text-slate-300 leading-relaxed border-t border-slate-800 pt-2">
+              Random composites fail almost instantly, so 5 rounds look fast for self-generated primes. However, if an attacker supplies a maliciously crafted strong pseudoprime (e.g., DH group parameters), only 64 independent random bases guarantee a worst-case false-positive probability <code class="font-mono">&le; 4<sup>&minus;64</sup> = 2<sup>&minus;128</sup></code>.
+            </p>
+          </details>
+
+          <details class="rounded-lg border border-slate-800 bg-[#090e1a] p-3">
+            <summary class="font-semibold text-slate-100 flex items-center justify-between gap-2">
+              <span>Seal III: Does breaking RSA strictly imply factoring N, and what about recovering d?</span>
+              <span class="font-mono text-emerald-400 shrink-0">[Reveal]</span>
+            </summary>
+            <p class="mt-2 text-slate-300 leading-relaxed border-t border-slate-800 pt-2">
+              Whether inverting <code class="font-mono">x<sup>e</sup> mod N</code> implies factoring <code class="font-mono">N</code> remains an open problem (so the RSA assumption may be stronger than factoring). However, <strong class="text-white">KL Corollary 9.51</strong> proves recovering <code class="font-mono">d</code> from <code class="font-mono">(N, e)</code> is probabilistically equivalent to factoring <code class="font-mono">N</code> using <code class="font-mono">k = ed &minus; 1</code>.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <!-- STICKY RIGHT "ON THIS SCROLL" TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-4">
+      <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+        <div class="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold">On This Scroll</div>
+        <nav id="toc-nav" class="space-y-0.5">
+          <a href="#myth-hook" class="toc-link active">00 &middot; Prime Haystack &amp; Traps</a>
+          <a href="#prime-haystack" class="toc-link">01 &middot; Sieve &amp; ModExp Engine</a>
+          <a href="#miller-rabin" class="toc-link">02 &middot; Miller&ndash;Rabin Crucible</a>
+          <a href="#factoring-rsa" class="toc-link">03 &middot; Factoring &amp; RSA Trapdoor</a>
+          <a href="#cryptex-playground" class="toc-link">04 &middot; Interactive Playground</a>
+          <a href="#hacker-lab" class="toc-link">05 &middot; Python Hacker Lab</a>
+          <a href="#beyond-seal" class="toc-link">06 &middot; Beyond the Seal</a>
+        </nav>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2 text-xs font-mono">
+        <div class="text-amber-300 font-bold">KEY FORMULAS</div>
+        <div class="text-slate-300 leading-relaxed space-y-1.5">
+          <div><span class="text-emerald-300">PNT:</span> &pi;(x) &approx; x / ln x</div>
+          <div><span class="text-amber-300">MR:</span> N&minus;1 = 2<sup>r</sup>u, &epsilon; &le; 4<sup>&minus;t</sup></div>
+          <div><span class="text-purple-300">RSA:</span> ed &equiv; 1 (mod &phi;(N))</div>
+          <div><span class="text-rose-300">Split:</span> y&sup2;&equiv;1, y&ne;&plusmn;1 &rArr; gcd(y&minus;1,N)</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- VANILLA JS INTERACTIVE CRYPTEX ENGINE -->
+  <script>
+    (() => {
+      function bmod(a, m) { return ((a % m) + m) % m; }
+      function bgcd(a, b) {
+        a = a < 0n ? -a : a;
+        b = b < 0n ? -b : b;
+        while (b !== 0n) { const t = a % b; a = b; b = t; }
+        return a;
+      }
+      function bmodpow(base, exp, mod) {
+        let res = 1n, b = bmod(base, mod), e = exp;
+        while (e > 0n) {
+          if (e & 1n) res = (res * b) % mod;
+          b = (b * b) % mod;
+          e >>= 1n;
+        }
+        return res;
+      }
+      function bmodinv(a, m) {
+        let t = 0n, newT = 1n, r = m, newR = bmod(a, m);
+        while (newR !== 0n) {
+          const q = r / newR;
+          [t, newT] = [newT, t - q * newT];
+          [r, newR] = [newR, r - q * newR];
+        }
+        return r === 1n ? bmod(t, m) : null;
+      }
+
+      // ---- WIDGET 1: FERMAT VS MILLER-RABIN ----
+      const mrN = document.getElementById('mr-n');
+      const mrA = document.getElementById('mr-a');
+      const mrOut = document.getElementById('mr-output');
+      const mrScanOut = document.getElementById('mr-scan-out');
+
+      function runMR(n, a) {
+        let u = n - 1n, r = 0;
+        while ((u & 1n) === 0n) { u >>= 1n; r++; }
+        const fermatVal = bmodpow(a, n - 1n, n);
+        const fermatPass = fermatVal === 1n;
+        const g = bgcd(a, n);
+
+        let v = bmodpow(a, u, n);
+        const chain = [v];
+        let mrPass = (v === 1n || v === n - 1n);
+        let ntSqrt = null;
+
+        if (!mrPass) {
+          for (let i = 1; i < r; i++) {
+            const prev = v;
+            v = (v * v) % n;
+            chain.push(v);
+            if (v === n - 1n) { mrPass = true; break; }
+            if (v === 1n) { ntSqrt = prev; break; }
+          }
+          if (!mrPass && ntSqrt === null) {
+            const last = (v * v) % n;
+            chain.push(last);
+            if (last === 1n && v !== 1n && v !== n - 1n) ntSqrt = v;
+          }
+        }
+        return { r, u, g, fermatVal, fermatPass, chain, mrPass, ntSqrt };
+      }
+
+      function renderMR() {
+        let nVal = BigInt(Math.max(5, parseInt(mrN.value || '561', 10)));
+        if (nVal % 2n === 0n) nVal += 1n;
+        let aVal = BigInt(Math.max(2, parseInt(mrA.value || '2', 10)));
+        if (aVal >= nVal - 1n) aVal = 2n;
+
+        const res = runMR(nVal, aVal);
+        const chainHtml = res.chain.map((val, idx) => {
+          const isNeg1 = val === nVal - 1n;
+          const isNt = res.ntSqrt !== null && val === res.ntSqrt;
+          const cls = isNt
+            ? 'bg-rose-900/90 text-rose-200 border border-rose-500 px-1.5 py-0.5 rounded font-bold'
+            : isNeg1
+              ? 'bg-emerald-950 text-emerald-300 border border-emerald-600 px-1.5 py-0.5 rounded font-bold'
+              : val === 1n
+                ? 'text-amber-300 font-bold'
+                : 'text-slate-200';
+          return `<span class="${cls}">${val}${isNeg1 ? ' (&minus;1)' : ''}</span>`;
+        }).join(' <span class="text-slate-500">&rarr;</span> ');
+
+        let factorNote = '';
+        if (res.g > 1n && res.g < nVal) {
+          factorNote = `<div class="text-rose-300 font-bold">Direct GCD Hit: gcd(${aVal}, ${nVal}) = ${res.g} &rArr; ${nVal} = ${res.g} &times; ${nVal / res.g}</div>`;
+        } else if (res.ntSqrt !== null) {
+          const fac = bgcd(res.ntSqrt - 1n, nVal);
+          factorNote = `<div class="text-rose-300 font-bold">Nontrivial &radic;1 Exposed (${res.ntSqrt}&sup2; &equiv; 1 mod ${nVal}) &rArr; gcd(${res.ntSqrt} &minus; 1, ${nVal}) = <span class="bg-rose-900/90 text-white px-1.5 py-0.5 rounded">${fac}</span> (${nVal} = ${fac} &times; ${nVal / fac})</div>`;
+        }
+
+        mrOut.innerHTML = `
+          <div class="text-sky-300">Decompose: N &minus; 1 = ${nVal - 1n} = <strong class="text-white">2<sup>${res.r}</sup> &middot; ${res.u}</strong> &nbsp;|&nbsp; Base <strong class="text-amber-300">a = ${aVal}</strong> (gcd = ${res.g})</div>
+          <div>Fermat Check: ${aVal}<sup>${nVal - 1n}</sup> mod ${nVal} = <strong class="${res.fermatPass ? 'text-amber-300' : 'text-rose-300'}">${res.fermatVal}</strong> &rarr; ${res.fermatPass ? '<span class="text-amber-300">PASSES Fermat (could be prime OR Carmichael/liar!)</span>' : '<span class="text-rose-300">COMPOSITE (Fermat Witness)</span>'}</div>
+          <div>Miller&ndash;Rabin Chain (a<sup>u</sup> &rarr; squares): ${chainHtml}</div>
+          <div class="${res.mrPass ? 'text-emerald-300' : 'text-rose-300'} font-bold">Miller&ndash;Rabin Verdict: ${res.mrPass ? 'PASSES base ' + aVal + ' (Probable Prime / Strong Liar)' : 'DEFINITELY COMPOSITE (Strong Witness Caught!)'}</div>
+          ${factorNote}`;
+      }
+
+      document.querySelectorAll('.mr-preset').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [n, a] = btn.dataset.mr.split(',');
+          mrN.value = n; mrA.value = a;
+          mrScanOut.classList.add('hidden');
+          renderMR();
+        });
+      });
+      document.getElementById('mr-rand').addEventListener('click', () => {
+        const n = Math.max(5, parseInt(mrN.value || '561', 10));
+        mrA.value = Math.floor(Math.random() * Math.max(2, n - 3)) + 2;
+        renderMR();
+      });
+      document.getElementById('mr-scan').addEventListener('click', () => {
+        let nVal = BigInt(Math.max(5, parseInt(mrN.value || '561', 10)));
+        if (nVal % 2n === 0n) nVal += 1n;
+        const maxA = Number(nVal - 2n < 30n ? nVal - 2n : 30n);
+        let fPass = 0, mrPass = 0, total = 0;
+        const mrLiars = [];
+        for (let a = 2; a <= maxA; a++) {
+          total++;
+          const r = runMR(nVal, BigInt(a));
+          if (r.fermatPass) fPass++;
+          if (r.mrPass) { mrPass++; mrLiars.push(a); }
+        }
+        mrScanOut.classList.remove('hidden');
+        mrScanOut.innerHTML = `
+          <div class="text-purple-300 font-bold">BASE SCAN (a = 2..${maxA}) FOR N = ${nVal}:</div>
+          <div class="text-slate-300">Fermat Passed: <strong class="text-amber-300">${fPass}/${total}</strong> &nbsp;|&nbsp; Miller&ndash;Rabin Passed: <strong class="${mrPass === total ? 'text-emerald-300' : 'text-rose-300'}">${mrPass}/${total}</strong></div>
+          <div class="text-slate-400">${mrPass === total ? 'All scanned bases passed &mdash; consistent with a genuine prime!' : 'Miller&ndash;Rabin passing bases (strong liars): [' + (mrLiars.join(', ') || 'none') + '] &rarr; composite confirmed.'}</div>`;
+      });
+      mrN.addEventListener('input', renderMR);
+      mrA.addEventListener('input', renderMR);
+      renderMR();
+
+      // ---- WIDGET 2: RSA FORGE & COROLLARY 9.51 EXTRACTOR ----
+      const tabForge = document.getElementById('tab-forge');
+      const tabCrack = document.getElementById('tab-crack');
+      const panelForge = document.getElementById('panel-forge');
+      const panelCrack = document.getElementById('panel-crack');
+      const wrapRsaX = document.getElementById('wrap-rsa-x');
+      const wrapCrackX = document.getElementById('wrap-crack-x');
+      const rsaPair = document.getElementById('rsa-pair');
+      const rsaX = document.getElementById('rsa-x');
+      const crackX = document.getElementById('crack-x');
+      const rsaMeta = document.getElementById('rsa-meta');
+
+      function switchRsaTab(mode) {
+        const isForge = mode === 'forge';
+        panelForge.classList.toggle('hidden', !isForge);
+        wrapRsaX.classList.toggle('hidden', !isForge);
+        panelCrack.classList.toggle('hidden', isForge);
+        wrapCrackX.classList.toggle('hidden', isForge);
+        tabForge.className = isForge
+          ? 'cryptex-btn px-3 py-1.5 rounded-lg bg-emerald-950/90 border border-emerald-500 text-emerald-200 font-bold'
+          : 'cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:border-emerald-400';
+        tabCrack.className = !isForge
+          ? 'cryptex-btn px-3 py-1.5 rounded-lg bg-rose-950/90 border border-rose-500 text-rose-200 font-bold'
+          : 'cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:border-rose-400';
+      }
+      tabForge.addEventListener('click', () => switchRsaTab('forge'));
+      tabCrack.addEventListener('click', () => switchRsaTab('crack'));
+
+      function renderRSA() {
+        const [pS, qS, eS] = rsaPair.value.split(',');
+        const p = BigInt(pS), q = BigInt(qS), e = BigInt(eS);
+        const N = p * q;
+        const phi = (p - 1n) * (q - 1n);
+        const d = bmodinv(e, phi);
+        rsaMeta.textContent = `N=${N}, d=${d}`;
+
+        // Forge Panel
+        const x = bmod(BigInt(Math.max(2, parseInt(rsaX.value || '25', 10))), N);
+        const y = bmodpow(x, e, N);
+        const rec = bmodpow(y, d, N);
+        panelForge.innerHTML = `
+          <div class="text-sky-300">Public Key: (N = <strong class="text-white">${N}</strong>, e = <strong class="text-amber-300">${e}</strong>) &nbsp;|&nbsp; Secret: &phi;(N) = ${phi}, d = <strong class="text-emerald-300">${d}</strong></div>
+          <div>Verify Trapdoor Relation: e &middot; d mod &phi;(N) = ${(e * d) % phi} &#10003;</div>
+          <div>Forward Permutation: y = x<sup>e</sup> mod N = ${x}<sup>${e}</sup> mod ${N} = <strong class="text-purple-300">${y}</strong></div>
+          <div>Trapdoor Inversion: y<sup>d</sup> mod N = ${y}<sup>${d}</sup> mod ${N} = <strong class="text-emerald-300">${rec}</strong> ${rec === x ? '(EXACT MATCH &#10003;)' : ''}</div>`;
+
+        // Red-Team Cor 9.51 Panel
+        const k = e * d - 1n;
+        let v = k, s = 0;
+        while ((v & 1n) === 0n) { v >>= 1n; s++; }
+        let px = bmod(BigInt(Math.max(2, parseInt(crackX.value || '2', 10))), N);
+        if (px < 2n) px = 2n;
+        const g0 = bgcd(px, N);
+        let traceHtml = '';
+        if (g0 > 1n && g0 < N) {
+          traceHtml = `<div class="text-rose-300 font-bold">Lucky GCD! gcd(${px}, ${N}) = ${g0} &rArr; factors (${g0}, ${N / g0})</div>`;
+        } else {
+          let cur = bmodpow(px, v, N);
+          const steps = [cur];
+          let found = null;
+          if (cur !== 1n && cur !== N - 1n) {
+            for (let i = 0; i < s; i++) {
+              const nxt = (cur * cur) % N;
+              steps.push(nxt);
+              if (nxt === 1n) {
+                if (cur !== N - 1n) found = cur;
+                break;
+              }
+              cur = nxt;
+            }
+          }
+          const chainStr = steps.map(val => val === found
+            ? `<span class="bg-rose-900/90 text-white border border-rose-500 px-1.5 py-0.5 rounded font-bold">${val}</span>`
+            : `<span class="${val === 1n ? 'text-amber-300' : 'text-slate-200'}">${val}</span>`
+          ).join(' &rarr; ');
+
+          if (found !== null) {
+            const fac = bgcd(found - 1n, N);
+            traceHtml = `
+              <div>Squaring Trace (x<sup>v</sup> &rarr; &hellip;): ${chainStr}</div>
+              <div class="text-rose-300 font-bold">[COR. 9.51 FACTORED!] Nontrivial &radic;1 = ${found} &rArr; gcd(${found}&minus;1, ${N}) = <span class="bg-rose-900/90 text-white px-1.5 py-0.5 rounded">${fac}</span> &amp; ${N / fac} &#9760;</div>`;
+          } else {
+            traceHtml = `
+              <div>Squaring Trace (x<sup>v</sup> &rarr; &hellip;): ${chainStr}</div>
+              <div class="text-amber-300">Probe x = ${px} landed in Bad subgroup (&le;50% chance). Click <strong class="text-white">Try Next</strong> to test x = ${px + 1n}!</div>`;
+          }
+        }
+
+        panelCrack.innerHTML = `
+          <div class="text-rose-300/90">Attacker knows ONLY (N = ${N}, e = ${e}, d = ${d}) &mdash; primes p, q are hidden!</div>
+          <div class="text-sky-300">Step 1: k = e&middot;d &minus; 1 = ${k} = <strong class="text-white">2<sup>${s}</sup> &middot; ${v}</strong> (multiple of &phi;(N))</div>
+          ${traceHtml}`;
+      }
+
+      document.getElementById('crack-next').addEventListener('click', () => {
+        crackX.value = parseInt(crackX.value || '2', 10) + 1;
+        renderRSA();
+      });
+      [rsaPair, rsaX, crackX].forEach(el => {
+        el.addEventListener('input', renderRSA);
+        el.addEventListener('change', renderRSA);
+      });
+      renderRSA();
+
+      // Copy Lab Button
+      const copyBtn = document.getElementById('copy-lab-btn');
+      copyBtn.addEventListener('click', () => {
+        navigator.clipboard.writeText(document.getElementById('lab-code').innerText).then(() => {
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => { copyBtn.textContent = 'Copy Snippet'; }, 1600);
+        });
+      });
+
+      // Scroll-Spy TOC
+      const sections = Array.from(document.querySelectorAll('main section[id]'));
+      const links = Array.from(document.querySelectorAll('#toc-nav a'));
+      const observer = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + entry.target.id));
+          }
+        });
+      }, { rootMargin: '-18% 0px -70% 0px' });
+      sections.forEach(sec => observer.observe(sec));
+    })();
+  </script>
+</body>
+</html>
