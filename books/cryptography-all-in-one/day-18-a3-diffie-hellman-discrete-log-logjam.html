@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 18 &middot; Mixing Arcane Paint: Diffie&ndash;Hellman, Discrete Logs &amp; The Logjam Trap</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 120%; }
+    .cryptex-root {
+      background:
+        radial-gradient(ellipse at 82% 8%, rgba(251, 191, 36, 0.08), transparent 44%),
+        radial-gradient(ellipse at 14% 46%, rgba(52, 211, 153, 0.07), transparent 44%),
+        radial-gradient(ellipse at 78% 84%, rgba(192, 132, 252, 0.08), transparent 42%),
+        #06090f;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .cryptex-stage {
+      background: #0b1220;
+      color: #e2e8f0;
+      border: 1.5px solid #1e293b;
+      border-radius: 16px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+    }
+    .cryptex-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      color: #e2e8f0;
+      background: #090e1a;
+    }
+    .cryptex-table th, .cryptex-table td {
+      border: 1.5px solid #283548;
+      padding: 9px 11px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .cryptex-table th {
+      text-align: center;
+      font-weight: 700;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    .cryptex-table th span {
+      display: block;
+      font-weight: 400;
+      font-style: italic;
+      color: #94a3b8;
+      font-size: 0.72rem;
+      margin-top: 2px;
+    }
+    .toc-link {
+      display: block;
+      padding: 5px 0 5px 12px;
+      border-left: 2px solid transparent;
+      color: #94a3b8;
+      font-size: 0.82rem;
+      text-decoration: none;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .toc-link:hover, .toc-link.active {
+      color: #34d399;
+      border-left-color: #34d399;
+      font-weight: 600;
+    }
+    .cryptex-btn {
+      transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .cryptex-btn:hover { transform: translateY(-1px); }
+    details summary { cursor: pointer; list-style: none; }
+    details summary::-webkit-details-marker { display: none; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #06090f;
+    --content: #090e1a;
+    --card: #0c1322;
+    --sidebar: #090e1a;
+    --border: #1e293b;
+    --card-border: #1e293b;
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --placeholder: #64748b;
+    --code-foreground: #34d399;
+    --primary: #10b981;
+    --primary-foreground: #022c22;
+    --secondary: #052e1c;
+    --secondary-foreground: #6ee7b7;
+    --accent: #2b1905;
+    --link: #34d399;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #f87171;
+    --chart-1: #34d399;
+    --chart-2: #fbbf24;
+    --chart-3: #c084fc;
+    --chart-4: #60a5fa;
+    --chart-5: #f87171;
+    --chart-6: #2dd4bf;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #06090f;
+    color: #e2e8f0;
+  }
+  .pub-nav-bar {
+    background: #090e1a;
+    border-bottom: 1px solid #1e293b;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #34d399;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    color: #fbbf24;
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: #052e1c;
+    border: 1px solid #10b981;
+    color: #6ee7b7 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="cryptex-root antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../cryptography-all-in-one.html">&larr; Codex Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-18-a3-diffie-hellman-discrete-log-logjam.py" target="_blank" rel="noopener">Hacker Lab (.py)</a></div><div class="pub-nav-pills"><a href="day-17-a3-primes-groups-miller-rabin-factoring.html">&larr; Day 17</a> &middot; <span style="font-weight:700;color:#fbbf24;">DAY 18 / 56 &middot; KL §9.3, §11.1–11.3 · PC Ch.12 · SC Ch.11 · CS255 L10</span></div></div></nav>
+
+
+  <!-- TOP OBSIDIAN TELEMETRY BAR -->
+  <header class="sticky top-0 z-20 bg-[#06090f]/95 backdrop-blur border-b border-slate-800 px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-mono font-bold text-slate-950 bg-amber-400">&#9670;</span>
+        <span class="font-bold text-sm tracking-tight text-slate-100">Cryptography - All-in-one &middot; Day 18 / 56</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-full bg-purple-950/90 text-purple-300 border border-purple-700/70">Arc III &middot; Asymmetric Foundations</span>
+        <span class="px-2.5 py-1 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">~60m Study</span>
+        <span class="hidden md:inline text-slate-400">KL &sect;9.3, &sect;11.1&ndash;11.3 &middot; PC Ch.12 &middot; SC Ch.11 &middot; CS255 L10</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING GRIMOIRE -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER GRIMOIRE COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- SECTION 00: MYTH & THREAT HOOK (10 MIN)                   -->
+      <!-- ========================================================= -->
+      <section id="myth-hook" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-mono text-amber-300/90">ARC III: NUMBER-THEORY ALCHEMY &amp; TRAPDOORS &rsaquo; KL &sect;9.3, &sect;11.1&ndash;11.3 &middot; PC Ch.12 &middot; SC Ch.11 &middot; CS255 L10</div>
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-white leading-tight">
+          Mixing Arcane Paint: Diffie&ndash;Hellman, Discrete Logs &amp; The Logjam Trap
+        </h1>
+        <p class="text-base text-slate-300 leading-relaxed">
+          For millennia, cryptographers accepted an iron law: two strangers cannot speak privately without first meeting via a secret courier (or trusting an always-online Key Distribution Center like Kerberos&mdash;a single point of catastrophic compromise, <strong class="text-white">KL &sect;11.1&ndash;11.2</strong>). In November 1976, <strong class="text-amber-300">Whitfield Diffie and Martin Hellman</strong> (following Ralph Merkle&rsquo;s 1974 puzzles and parallel classified work at GCHQ) shattered that dogma: Alice and Bob can shout <code class="font-mono text-emerald-300">g<sup>a</sup> mod p</code> and <code class="font-mono text-emerald-300">g<sup>b</sup> mod p</code> across a hostile room and conjure an identical secret <code class="font-mono text-amber-300">g<sup>ab</sup> mod p</code> out of thin air. Yet the elegance hides lethal engineering traps: skipping subgroup validation (<strong class="text-rose-300">CVE-2016-0701</strong>), omitting authentication (<strong class="text-rose-300">Active MITM</strong>), or reusing weak 512/1024-bit shared primes (<strong class="text-rose-300">Logjam / CVE-2015-4000</strong>) turns a fortress into a glass house.
+        </p>
+
+        <!-- 1-Hour Cognitive Pacing Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-amber-300 font-bold">10m</span> Open-Channel Riddle</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-emerald-300 font-bold">25m</span> DDH, Subgroups &amp; Logjam</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-purple-300 font-bold">10m</span> Cryptex Playground</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-sky-300 font-bold">15m</span> Python Lab &amp; Seals</div>
+        </div>
+
+        <!-- Irreducible Security Seal Admonition -->
+        <div class="rounded-xl border border-amber-500/40 bg-[#0c1322] p-4 flex gap-3.5 items-start shadow-lg">
+          <div class="w-1 self-stretch rounded-full bg-gradient-to-b from-amber-400 via-emerald-400 to-purple-400 shrink-0"></div>
+          <div class="space-y-1.5 text-sm">
+            <div class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold">Irreducible Security Seal &middot; Discrete-Log Hardness Alone Does Not Save Diffie&ndash;Hellman</div>
+            <p class="text-slate-300 leading-relaxed">
+              Real-world Diffie&ndash;Hellman requires <strong class="text-white">four interlocking seals</strong>: (1) a <strong class="text-emerald-300">prime-order subgroup G<sub>q</sub></strong> so DDH holds and no Legendre bit leaks; (2) strict <strong class="text-amber-300">per-share validation</strong> (<code class="font-mono">1 &lt; Y &lt; p</code> &amp; <code class="font-mono">Y<sup>q</sup> &equiv; 1 mod p</code>) to defeat Lim&ndash;Lee confinement; (3) <strong class="text-purple-300">authentication</strong> (signatures or implicit keys) to kill active MITM; and (4) a <strong class="text-sky-300">KDF (HKDF/SHA-3)</strong> to distill biased group elements into uniform symmetric keys.
+            </p>
+          </div>
+        </div>
+
+        <!-- 3-Card Threat Verdict Strip -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+          <div class="rounded-xl border border-amber-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-amber-300 font-bold">DDH FAILS IN FULL &#8484;<sub>p</sub>*</div>
+            <div class="text-slate-300 leading-relaxed">Even for safe primes <code class="text-amber-200">p=2q+1</code>, the Legendre symbol <code class="text-emerald-300">(g<sup>a</sup>/p)=(-1)<sup>a</sup></code> leaks parity of <code class="text-white">a</code> and gives Eve a 25% DDH distinguishing edge!</div>
+          </div>
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-rose-300 font-bold">LIM&ndash;LEE &amp; CVE-2016-0701</div>
+            <div class="text-slate-300 leading-relaxed">PC &sect;12.9 &amp; SC p.215: If <code class="text-rose-200">p&minus;1</code> has small divisors <code class="text-white">d<sub>i</sub></code> and Alice skips <code class="text-emerald-300">Y<sup>q</sup>&equiv;1</code>, Mallory recovers <code class="text-amber-200">x mod d<sub>i</sub></code> and stitches <code class="text-white">x</code> via CRT.</div>
+          </div>
+          <div class="rounded-xl border border-purple-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-purple-300 font-bold">THE LOGJAM TRAP</div>
+            <div class="text-slate-300 leading-relaxed">CVE-2015-4000: NFS precomputation depends only on <code class="text-purple-200">p</code>. Cracking one shared 512-bit export prime breaks <em>every</em> TLS handshake using it in ~1 min.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 01: CYCLIC GROUPS & DLP -> CDH -> DDH LADDER      -->
+      <!-- ========================================================= -->
+      <section id="dlp-ddh-ladder" class="space-y-4 scroll-mt-20">
+        <div class="flex items-center gap-2 text-xs font-mono text-emerald-300 uppercase tracking-wider">
+          <span class="px-2 py-0.5 rounded bg-emerald-950 border border-emerald-700/70">01 &middot; 10m</span>
+          <span>Cyclic Groups &amp; The Hardness Reduction Ladder (KL &sect;9.3, &sect;11.3 &middot; SC Ch.11 &middot; CS255 L10)</span>
+        </div>
+        <h2 class="text-2xl font-bold text-white">Cyclic Subgroups &amp; Why Key Exchange Needs DDH</h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          In any finite cyclic group <code class="font-mono text-emerald-300">&#120126;</code> of order <code class="font-mono">q</code> with generator <code class="font-mono">g</code>, every element <code class="font-mono">h &isin; &#120126;</code> equals <code class="font-mono">g<sup>x</sup></code> for a unique exponent <code class="font-mono">x = log<sub>g</sub> h &isin; &#8484;<sub>q</sub></code>. While all cyclic groups of order <code class="font-mono">q</code> are algebraically isomorphic to <code class="font-mono">(&#8484;<sub>q</sub>, +)</code> (<strong class="text-white">KL Example 9.62</strong>), <em>representation dictates hardness</em>: discrete log is trivial in <code class="font-mono">(&#8484;<sub>q</sub>, +)</code> (just modular division!) yet conjectured intractable in prime-order subgroups of <code class="font-mono">&#8484;<sub>p</sub>*</code> and elliptic curves.
+        </p>
+
+        <!-- SVG 1: Hardness Hierarchy & Legendre Leakage -->
+        <div class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <div class="text-xs font-mono text-slate-400 mb-3 flex items-center justify-between">
+            <span>FIG 18.1 &middot; HARDNESS REDUCTION LADDER (KL &sect;9.3.2 &amp; THM 11.3)</span>
+            <span class="text-purple-300">DDH Hard &rArr; CDH Hard &rArr; DLP Hard</span>
+          </div>
+          <svg viewBox="0 0 760 225" class="w-full min-w-[620px] h-auto" role="img" aria-label="Reduction hierarchy from DDH to CDH to DLP">
+            <defs>
+              <marker id="arr-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa" />
+              </marker>
+              <marker id="arr-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+              </marker>
+            </defs>
+
+            <!-- Box 1: DLP -->
+            <rect x="16" y="24" width="210" height="106" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75" />
+            <text x="121" y="48" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="13" font-weight="700">1. DLP (Hardest Problem)</text>
+            <text x="121" y="70" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="12">Given: (G, q, g, g^x)</text>
+            <text x="121" y="90" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="12">Find: secret x in Z_q</text>
+            <text x="121" y="114" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="12">Necessary, NOT sufficient</text>
+
+            <!-- Arrow DLP -> CDH -->
+            <line x1="226" y1="77" x2="269" y2="77" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky)" />
+            <text x="247" y="66" text-anchor="middle" fill="#60a5fa" font-family="monospace" font-size="12">solves</text>
+
+            <!-- Box 2: CDH -->
+            <rect x="275" y="24" width="210" height="106" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75" />
+            <text x="380" y="48" text-anchor="middle" fill="#60a5fa" font-family="monospace" font-size="13" font-weight="700">2. CDH (Compute Key)</text>
+            <text x="380" y="70" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="12">Given: (g, g^a, g^b)</text>
+            <text x="380" y="90" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="12">Find: full secret g^(ab)</text>
+            <text x="380" y="114" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="12">Allows partial bit leaks!</text>
+
+            <!-- Arrow CDH -> DDH -->
+            <line x1="485" y1="77" x2="528" y2="77" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky)" />
+            <text x="506" y="66" text-anchor="middle" fill="#60a5fa" font-family="monospace" font-size="12">solves</text>
+
+            <!-- Box 3: DDH -->
+            <rect x="534" y="24" width="210" height="106" rx="10" fill="#240b3b" stroke="#c084fc" stroke-width="1.75" />
+            <text x="639" y="48" text-anchor="middle" fill="#c084fc" font-family="monospace" font-size="13" font-weight="700">3. DDH (Strongest Assump.)</text>
+            <text x="639" y="70" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="12">(g^a, g^b, g^(ab)) &approx;</text>
+            <text x="639" y="90" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="12">(g^a, g^b, g^z) random</text>
+            <text x="639" y="114" text-anchor="middle" fill="#fbbf24" font-family="sans-serif" font-size="12" font-weight="700">KL Thm 11.3: Proves DH</text>
+
+            <!-- Bottom comparison strip -->
+            <rect x="16" y="148" width="355" height="62" rx="10" fill="#2f090c" stroke="#f87171" stroke-width="1.5" stroke-dasharray="5,4" />
+            <text x="32" y="171" fill="#f87171" font-family="monospace" font-size="12" font-weight="700">TRAP: Full Z_p* (Order p-1 is EVEN)</text>
+            <text x="32" y="193" fill="#cbd5e1" font-family="monospace" font-size="12">g^a is a square iff a is even &rArr; DDH BROKEN!</text>
+
+            <line x1="371" y1="179" x2="405" y2="179" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-gold)" />
+
+            <rect x="412" y="148" width="332" height="62" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="1.5" />
+            <text x="428" y="171" fill="#fbbf24" font-family="monospace" font-size="12" font-weight="700">FIX: Prime-Order Subgroup G_q (p = rq + 1)</text>
+            <text x="428" y="193" fill="#e2e8f0" font-family="monospace" font-size="12">g = h^r mod p &rArr; Every x &ne; 1 generates G_q!</text>
+          </svg>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-sm">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs text-purple-300 font-bold">KL THEOREM 11.3 &middot; PASSIVE KE REDUCES TO DDH</div>
+            <p class="text-slate-300 leading-relaxed">
+              An adversary in <code class="font-mono text-emerald-300">KE<sup>eav</sup></code> sees transcript <code class="font-mono">(G, q, g, g<sup>x</sup>, g<sup>y</sup>)</code> and a challenge key <code class="font-mono">k&#770;</code> (either <code class="font-mono">g<sup>xy</sup></code> or uniform <code class="font-mono">g<sup>z</sup></code>). Even if CDH holds, leaking 32 bits of <code class="font-mono">g<sup>xy</sup></code> would break symmetric encryption (<strong class="text-white">SC p. 204</strong>). DDH hardness guarantees <code class="font-mono">Pr[KE<sup>eav</sup> = 1] &le; 1/2 + negl(n)</code>.
+            </p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-xs text-amber-300 font-bold">KL THM 9.66 &amp; PC &sect;12.5&ndash;12.6 &middot; SUBGROUP CHOICE</div>
+            <p class="text-slate-300 leading-relaxed">
+              Two golden constructions avoid small factors and Legendre leaks: (1) <strong class="text-white">Safe Prime</strong> <code class="font-mono text-emerald-300">p = 2q + 1</code> with quadratic-residue generator <code class="font-mono">g = &alpha;&sup2; mod p</code>; or (2) <strong class="text-white">DSA-style Subgroup</strong> <code class="font-mono text-sky-300">p = rq + 1</code> with 256-bit prime <code class="font-mono">q</code> and <code class="font-mono">g = h<sup>r</sup> mod p</code>&mdash;giving an <strong class="text-amber-300">~8&times; speedup</strong> (~384 vs ~3000 muls at 2048-bit <code class="font-mono">p</code>, <strong class="text-white">PC p. 216</strong>).
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 02: ARCANE ARCHITECTURE, PROTOCOLS & LOGJAM       -->
+      <!-- ========================================================= -->
+      <section id="subgroup-arch" class="space-y-4 scroll-mt-20">
+        <div class="flex items-center gap-2 text-xs font-mono text-amber-300 uppercase tracking-wider">
+          <span class="px-2 py-0.5 rounded bg-amber-950/80 border border-amber-700/70">02 &middot; 15m</span>
+          <span>Validated Subgroup Gate, Protocol Evolution &amp; The Logjam Trap (PC &sect;12.8&ndash;12.9 &middot; SC Ch.11)</span>
+        </div>
+        <h2 class="text-2xl font-bold text-white">Inside the Subgroup Gate: Defeating Lim&ndash;Lee, MITM &amp; Logjam</h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Why did <strong class="text-rose-300">CVE-2016-0701</strong> hit OpenSSL nearly twenty years after Lim &amp; Lee (1997) and Niels Ferguson&rsquo;s IKE analysis (<strong class="text-white">PC &sect;12.9</strong>)? Because when a peer reuses a DH exponent <code class="font-mono">x</code> (static DH or IKE resends) over a prime <code class="font-mono">p</code> whose <code class="font-mono">p&minus;1</code> contains small divisors <code class="font-mono">d<sub>1</sub>, &hellip;, d<sub>k</sub></code>, Mallory substitutes a malicious share <code class="font-mono">h<sub>i</sub></code> of order <code class="font-mono">d<sub>i</sub></code>. That confines the victim&rsquo;s shared key <code class="font-mono">h<sub>i</sub><sup>x</sup></code> to just <code class="font-mono">d<sub>i</sub></code> possibilities, leaking <code class="font-mono">x mod d<sub>i</sub></code> offline until CRT reconstructs <code class="font-mono">x</code>. Every production DH implementation must enforce the three guards inside the gold seal below:
+        </p>
+
+        <!-- SVG 2: FOCAL ZOOMED-IN OBSIDIAN ARCHITECTURE DIAGRAM -->
+        <div class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <div class="text-xs font-mono text-slate-400 mb-3 flex items-center justify-between">
+            <span>FIG 18.2 &middot; END-TO-END SUBGROUP DIFFIE&ndash;HELLMAN PIPELINE &amp; VALIDATION GATE</span>
+            <span class="text-amber-300">PC Fig 12.3 &middot; KL Alg 9.67 &middot; SC p.215</span>
+          </div>
+          <svg viewBox="0 0 760 405" class="w-full min-w-[650px] h-auto" role="img" aria-label="Subgroup Diffie-Hellman pipeline zooming into the three-stage validation and HKDF gate">
+            <defs>
+              <marker id="arr-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+              </marker>
+              <marker id="arr-az" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa" />
+              </marker>
+            </defs>
+
+            <!-- TOP-LEVEL PIPELINE -->
+            <text x="18" y="22" fill="#94a3b8" font-family="monospace" font-size="12" font-weight="700">PROTOCOL PIPELINE (OVER PUBLIC NETWORK)</text>
+
+            <!-- Stage 1: Group Setup -->
+            <rect x="18" y="36" width="150" height="72" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75" />
+            <text x="93" y="61" text-anchor="middle" fill="#60a5fa" font-family="monospace" font-size="12" font-weight="700">1. Vetted Group</text>
+            <text x="93" y="81" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="12">(p, q, g)</text>
+            <text x="93" y="98" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="12">&ge;2048-bit p</text>
+
+            <line x1="168" y1="72" x2="196" y2="72" stroke="#60a5fa" stroke-width="1.75" marker-end="url(#arr-az)" />
+
+            <!-- Stage 2: Signed Shares -->
+            <rect x="202" y="36" width="158" height="72" rx="10" fill="#240b3b" stroke="#c084fc" stroke-width="1.75" />
+            <text x="281" y="61" text-anchor="middle" fill="#c084fc" font-family="monospace" font-size="12" font-weight="700">2. Auth Shares</text>
+            <text x="281" y="81" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="12">A=g^a, B=g^b</text>
+            <text x="281" y="98" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="12">+ Sig(priv, share)</text>
+
+            <line x1="360" y1="72" x2="388" y2="72" stroke="#60a5fa" stroke-width="1.75" marker-end="url(#arr-az)" />
+
+            <!-- Stage 3: FOCAL ARCANE GOLD MODULE -->
+            <rect x="394" y="30" width="182" height="84" rx="11" fill="#2b1905" stroke="#fbbf24" stroke-width="2.25" stroke-dasharray="6,3" />
+            <text x="485" y="56" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="13" font-weight="700">3. SUBGROUP GATE</text>
+            <text x="485" y="76" text-anchor="middle" fill="#fef3c7" font-family="monospace" font-size="12">&amp; KDF EXTRACTION</text>
+            <text x="485" y="98" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="12">[ZOOMED BELOW]</text>
+
+            <line x1="576" y1="72" x2="604" y2="72" stroke="#34d399" stroke-width="1.75" marker-end="url(#arr-em)" />
+
+            <!-- Stage 4: AEAD Channel -->
+            <rect x="610" y="36" width="134" height="72" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75" />
+            <text x="677" y="61" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="12" font-weight="700">4. Session Key</text>
+            <text x="677" y="81" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="12">K_enc, K_mac</text>
+            <text x="677" y="98" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="12">Uniform {0,1}^256</text>
+
+            <!-- DIVERGING AZURE PROJECTION CONE -->
+            <polygon points="394,114 576,114 744,174 18,174" fill="#3b82f6" opacity="0.16" />
+            <line x1="394" y1="114" x2="18" y2="174" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5,4" />
+            <line x1="576" y1="114" x2="744" y2="174" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5,4" />
+
+            <!-- ZOOMED-IN SUB-CIRCUIT PANEL -->
+            <rect x="18" y="174" width="726" height="218" rx="14" fill="#090e1a" stroke="#fbbf24" stroke-width="1.75" />
+            <text x="36" y="198" fill="#fbbf24" font-family="monospace" font-size="13" font-weight="700">INTERNAL CIRCUIT: 3-GUARD SUBGROUP VALIDATION &amp; UNIFORM KEY DISTILLATION</text>
+
+            <!-- Guard A: Startup Parameter Audit -->
+            <rect x="34" y="214" width="218" height="158" rx="10" fill="#0c1829" stroke="#60a5fa" stroke-width="1.5" />
+            <text x="48" y="238" fill="#60a5fa" font-family="monospace" font-size="12" font-weight="700">GUARD A &middot; GROUP AUDIT</text>
+            <text x="48" y="258" fill="#94a3b8" font-family="sans-serif" font-size="12">(Run once on startup / reboot)</text>
+            <text x="48" y="284" fill="#e2e8f0" font-family="monospace" font-size="12">&bull; p, q pass 64-round MR</text>
+            <text x="48" y="306" fill="#e2e8f0" font-family="monospace" font-size="12">&bull; |q| &ge; 256b, |p| &ge; 2048b</text>
+            <text x="48" y="328" fill="#e2e8f0" font-family="monospace" font-size="12">&bull; q | (p &minus; 1) exact</text>
+            <text x="48" y="350" fill="#34d399" font-family="monospace" font-size="12">&bull; g &ne; 1 &and; g^q &equiv; 1 (mod p)</text>
+
+            <line x1="252" y1="293" x2="272" y2="293" stroke="#60a5fa" stroke-width="1.75" marker-end="url(#arr-az)" />
+
+            <!-- Guard B: Per-Share Confinement Gate -->
+            <rect x="278" y="214" width="222" height="158" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="1.75" />
+            <text x="292" y="238" fill="#fbbf24" font-family="monospace" font-size="12" font-weight="700">GUARD B &middot; SHARE CHECK</text>
+            <text x="292" y="258" fill="#fde68a" font-family="sans-serif" font-size="12">(Every received peer share Y)</text>
+            <text x="292" y="284" fill="#ffffff" font-family="monospace" font-size="12" font-weight="700">1 &lt; Y &lt; p &minus; 1</text>
+            <text x="292" y="306" fill="#ffffff" font-family="monospace" font-size="12" font-weight="700">Y^q mod p == 1</text>
+            <rect x="292" y="320" width="194" height="38" rx="6" fill="#2f090c" stroke="#f87171" stroke-width="1.25" />
+            <text x="389" y="337" text-anchor="middle" fill="#f87171" font-family="monospace" font-size="12" font-weight="700">IF FALSE: ABORT &amp; WIPE</text>
+            <text x="389" y="352" text-anchor="middle" fill="#fca5a5" font-family="monospace" font-size="12">Blocks Lim&ndash;Lee &amp; Y=1, p-1</text>
+
+            <line x1="500" y1="293" x2="520" y2="293" stroke="#34d399" stroke-width="1.75" marker-end="url(#arr-em)" />
+
+            <!-- Guard C: Exponentiation & HKDF -->
+            <rect x="526" y="214" width="202" height="158" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.5" />
+            <text x="540" y="238" fill="#34d399" font-family="monospace" font-size="12" font-weight="700">GUARD C &middot; KDF EXTRACT</text>
+            <text x="540" y="258" fill="#a7f3d0" font-family="sans-serif" font-size="12">(Erase raw group bias)</text>
+            <text x="540" y="284" fill="#e2e8f0" font-family="monospace" font-size="12">Z = Y^x mod p</text>
+            <text x="540" y="306" fill="#e2e8f0" font-family="monospace" font-size="12">K = HKDF(Z, transcript)</text>
+            <text x="540" y="330" fill="#cbd5e1" font-family="sans-serif" font-size="12">Removes encoding bias</text>
+            <text x="540" y="348" fill="#94a3b8" font-family="monospace" font-size="12">e.g. Z_13*: MSB=0 58.3%</text>
+          </svg>
+        </div>
+
+        <!-- Cross-Source Protocol Comparison Matrix -->
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="cryptex-table">
+            <thead>
+              <tr>
+                <th>Protocol Variant<span>SC Ch.11 &middot; KL &sect;11.3 &middot; PC Ch.12</span></th>
+                <th>Authentication<span>Identity Binding</span></th>
+                <th>Forward Secrecy<span>Long-Term Breach</span></th>
+                <th>Ephemeral Leak<span>Data-Leak Model</span></th>
+                <th>Primary Threat &amp; Engineering Note<span>What Breaks It?</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-mono text-rose-300 font-bold">Anonymous DH</td>
+                <td>None (zero identities)</td>
+                <td class="text-emerald-300">Yes (ephemeral <code class="font-mono">a, b</code>)</td>
+                <td>Compromises that session</td>
+                <td><strong class="text-rose-300">Trivial Active MITM</strong>: Mallory swaps <code class="font-mono">g<sup>c</sup>, g<sup>d</sup></code> and silently relays decrypted traffic.</td>
+              </tr>
+              <tr>
+                <td class="font-mono text-amber-300 font-bold">Authenticated DH<div class="text-slate-400 font-normal text-xs">(Signed Ephemerals)</div></td>
+                <td>Explicit RSA-PSS / ECDSA signatures</td>
+                <td class="text-emerald-300">Yes (stealing signing key won&rsquo;t reveal past <code class="font-mono">a, b</code>)</td>
+                <td class="text-amber-300">Vulnerable to replay impersonation (SC Fig 11-5)</td>
+                <td>Requires <strong class="text-white">key confirmation</strong> (<code class="font-mono">Hash(pubA||pubB, g<sup>ab</sup>)</code>) &amp; transcript binding (TLS 1.3).</td>
+              </tr>
+              <tr>
+                <td class="font-mono text-purple-300 font-bold">MQV / HMQV<div class="text-slate-400 font-normal text-xs">g<sup>(a+xA)(b+yB)</sup></div></td>
+                <td>Implicit via static DH keys <code class="font-mono">X=g<sup>x</sup>, Y=g<sup>y</sup></code></td>
+                <td class="text-amber-300">Weak FS without key confirmation</td>
+                <td class="text-emerald-300">Resistant (needs long-term <code class="font-mono">x</code> too)</td>
+                <td>Only 2 messages, no signature overhead, but historically patent-encumbered &amp; subtle to implement safely.</td>
+              </tr>
+              <tr>
+                <td class="font-mono text-emerald-300 font-bold">Subgroup DHE + HKDF<div class="text-slate-400 font-normal text-xs">RFC 7919 / ECDHE</div></td>
+                <td>Cert-signed handshake transcript</td>
+                <td class="text-emerald-300">Strong PFS (fresh <code class="font-mono">a, b</code> wiped after KDF)</td>
+                <td class="text-emerald-300">Isolated per-session + KCI-safe</td>
+                <td>Immune to Logjam &amp; Lim&ndash;Lee when <code class="font-mono">|p|&ge;2048b</code> (or X25519) &amp; peer share validated.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Logjam & Prime Generation Economics Callout -->
+        <div class="rounded-xl border border-purple-700/50 bg-[#0c1322] p-4 space-y-2 text-sm">
+          <div class="font-mono text-xs text-purple-300 font-bold uppercase tracking-wider">Why The Logjam Trap (CVE-2015-4000) Worked: Precomputation Economics</div>
+          <p class="text-slate-300 leading-relaxed">
+            Generating a fresh 2048-bit safe prime takes <strong class="text-amber-300">~155 seconds</strong> with <code class="font-mono">openssl dhparam 2048</code> versus <strong class="text-emerald-300">~0.17 seconds</strong> for 2048-bit RSA (<strong class="text-white">SC Listing 11-1/11-2</strong>&mdash;roughly <strong class="text-white">1000&times; slower</strong>!). Because admins hated waiting, millions of TLS, SSH, and IPsec servers hardcoded the <em>exact same</em> 512-bit export or 1024-bit Oakley primes. Yet the Number Field Sieve (NFS) for discrete logs splits into two phases: a massive <strong class="text-purple-300">prime-dependent precomputation</strong>, followed by a fast <strong class="text-rose-300">per-connection descent</strong> (~1 minute for 512-bit!). In 2015, Logjam showed a MITM could downgrade TLS to <code class="font-mono">DHE_EXPORT</code> (512-bit) and forge arbitrary connections in real time&mdash;and warned that a nation-state precomputing one 1024-bit prime could passively decrypt a huge slice of internet VPN/HTTPS traffic. <strong class="text-emerald-300">Modern Rule (PC &sect;12.7 &amp; RFC 7919):</strong> Never use &lt;2048-bit finite-field DH (3072&ndash;4096-bit for long-term secrets), or migrate to <strong class="text-sky-300">Elliptic-Curve DH (X25519)</strong> where NFS does not apply!
+          </p>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 03: INTERACTIVE CRYPTEX PLAYGROUND (10 MIN)       -->
+      <!-- ========================================================= -->
+      <section id="cryptex-playground" class="space-y-5 scroll-mt-20">
+        <div class="flex items-center gap-2 text-xs font-mono text-purple-300 uppercase tracking-wider">
+          <span class="px-2 py-0.5 rounded bg-purple-950 border border-purple-700/70">03 &middot; 10m</span>
+          <span>Interactive Cryptex Playground (Pure Client-Side Modular Arithmetic)</span>
+        </div>
+        <h2 class="text-2xl font-bold text-white">Hands-On Simulators: Arcane Paint Mixer &amp; Lim&ndash;Lee Attacker</h2>
+
+        <!-- WIDGET 1: DH PAINT MIXER + LEGENDRE DDH ORACLE + ACTIVE MITM -->
+        <div class="cryptex-stage p-4 md:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <div class="font-mono text-xs text-amber-300 font-bold">SIMULATOR 1 &middot; DIFFIE&ndash;HELLMAN ALCHEMY, LEGENDRE DDH ORACLE &amp; MITM</div>
+              <div class="text-xs text-slate-400">Toggle Full <code class="font-mono">&#8484;<sub>p</sub>*</code> vs Prime-Order <code class="font-mono">G<sub>q</sub></code> to watch Eve&rsquo;s Legendre detector break DDH, then enable Mallory&rsquo;s MITM!</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-xs font-mono">
+              <button id="btn-group-full" class="cryptex-btn px-2.5 py-1 rounded-lg bg-rose-950/90 border border-rose-500 text-rose-200 font-bold">Full &#8484;p* (DDH Broken)</button>
+              <button id="btn-group-sub" class="cryptex-btn px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300">Subgroup Gq (Safe)</button>
+              <button id="btn-mitm-toggle" class="cryptex-btn px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300">Mallory MITM: OFF</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+            <label class="block space-y-1">
+              <span class="text-slate-400">Safe Prime p = 2q + 1</span>
+              <select id="dh-prime" class="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-2.5 py-1.5 text-slate-100">
+                <option value="23,11,5,2">p = 23, q = 11 (g=5 / g_q=2)</option>
+                <option value="47,23,5,25" selected>p = 47, q = 23 (g=5 / g_q=25)</option>
+                <option value="59,29,2,4">p = 59, q = 29 (g=2 / g_q=4)</option>
+              </select>
+            </label>
+            <label class="block space-y-1">
+              <span class="text-emerald-300">Alice Secret a: <strong id="dh-a-val">13</strong></span>
+              <input id="dh-a" type="range" min="2" max="22" value="13" class="w-full accent-emerald-400" />
+            </label>
+            <label class="block space-y-1">
+              <span class="text-sky-300">Bob Secret b: <strong id="dh-b-val">19</strong></span>
+              <input id="dh-b" type="range" min="2" max="22" value="19" class="w-full accent-sky-400" />
+            </label>
+          </div>
+
+          <!-- Dynamic Paint & Protocol Output -->
+          <div id="dh-visual" class="rounded-xl bg-[#090e1a] border border-slate-800 p-4 space-y-3 text-xs font-mono"></div>
+          <div id="dh-oracle" class="rounded-xl border p-3.5 text-xs font-mono space-y-1"></div>
+        </div>
+
+        <!-- WIDGET 2: LIM-LEE SMALL-SUBGROUP CONFINEMENT + CRT RECOVERY -->
+        <div class="cryptex-stage p-4 md:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <div class="font-mono text-xs text-rose-300 font-bold">SIMULATOR 2 &middot; LIM&ndash;LEE SMALL-SUBGROUP ATTACK &amp; CRT RECOVERY (CVE-2016-0701)</div>
+              <div class="text-xs text-slate-400">Unsafe prime <code class="font-mono">p = 21211</code> (<code class="font-mono">p&minus;1 = 2&middot;3&middot;5&middot;7&middot;101</code>). Honest subgroup <code class="font-mono">q = 101</code>, yet <code class="font-mono">3&middot;5&middot;7 = 105 &gt; q</code>!</div>
+            </div>
+            <button id="btn-ll-guard" class="cryptex-btn px-3 py-1.5 rounded-lg bg-rose-950/90 border border-rose-500 text-rose-200 text-xs font-mono font-bold">Subgroup Check Y^q &equiv; 1: OFF (VULNERABLE)</button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end text-xs font-mono">
+            <label class="sm:col-span-5 block space-y-1">
+              <span class="text-amber-300">Victim Alice&rsquo;s Reused Secret x &isin; [1, 100]: <strong id="ll-x-val">73</strong></span>
+              <input id="ll-x" type="range" min="1" max="100" value="73" class="w-full accent-amber-400" />
+            </label>
+            <div class="sm:col-span-7 flex flex-wrap gap-1.5">
+              <button data-d="3" class="ll-probe cryptex-btn px-2.5 py-1.5 rounded-lg bg-slate-900 border border-purple-600/80 text-purple-200 hover:bg-purple-950">1. Probe d=3</button>
+              <button data-d="5" class="ll-probe cryptex-btn px-2.5 py-1.5 rounded-lg bg-slate-900 border border-purple-600/80 text-purple-200 hover:bg-purple-950">2. Probe d=5</button>
+              <button data-d="7" class="ll-probe cryptex-btn px-2.5 py-1.5 rounded-lg bg-slate-900 border border-purple-600/80 text-purple-200 hover:bg-purple-950">3. Probe d=7</button>
+              <button id="btn-ll-all" class="cryptex-btn px-2.5 py-1.5 rounded-lg bg-amber-950/90 border border-amber-500 text-amber-200 font-bold">Run Full CRT</button>
+              <button id="btn-ll-reset" class="cryptex-btn px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300">Reset</button>
+            </div>
+          </div>
+
+          <div id="ll-output" class="rounded-xl bg-[#090e1a] border border-slate-800 p-4 text-xs font-mono space-y-2"></div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 04: RED/BLUE PYTHON HACKER LAB (15 MIN)           -->
+      <!-- ========================================================= -->
+      <section id="hacker-lab" class="space-y-4 scroll-mt-20">
+        <div class="flex items-center gap-2 text-xs font-mono text-sky-300 uppercase tracking-wider">
+          <span class="px-2 py-0.5 rounded bg-sky-950 border border-sky-700/70">04 &middot; 15m</span>
+          <span>Red/Blue Python 3 Hacker Lab (Stdlib Only &middot; Verified Live)</span>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-2xl font-bold text-white">Exploit &amp; Patch: Lim&ndash;Lee CRT Key Recovery in Python</h2>
+          <div class="flex items-center gap-2 text-xs font-mono">
+            <button id="copy-lab-btn" class="cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:border-emerald-400">Copy Snippet</button>
+            <a href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-18-a3-diffie-hellman-discrete-log-logjam.py" target="_blank" rel="noopener noreferrer" class="cryptex-btn px-3 py-1.5 rounded-lg bg-emerald-950 border border-emerald-500/80 text-emerald-200 font-bold">Full Lab on GitHub &nearr;</a>
+          </div>
+        </div>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          The full runnable script implements four live experiments with zero external dependencies: (1) safe-prime subgroup DH + <code class="font-mono">HKDF-SHA256</code> &amp; <code class="font-mono">&#8484;<sub>13</sub>*</code> MSB bit-bias audit; (2) Legendre symbol DDH distinguisher achieving ~75% accuracy in full <code class="font-mono">&#8484;<sub>10007</sub>*</code> vs 50% in <code class="font-mono">G<sub>5003</sub></code>; (3) active MITM message tampering; and (4) the Lim&ndash;Lee CRT attack below collapsing a 16.7M search space to 69 guesses:
+        </p>
+
+        <pre class="rounded-xl bg-[#090e1a] border border-slate-700/80 p-4 overflow-x-auto text-xs font-mono text-slate-200 leading-relaxed"><code id="lab-code">def patched_victim_check(peer_Y: int, q: int, p: int) -&gt; bool:
+    """BLUE TEAM FIX (PC Fig 12.3): enforce 1 &lt; Y &lt; p and Y^q ≡ 1 (mod p)."""
+    return (1 &lt; peer_Y &lt; p) and (pow(peer_Y, q, p) == 1)
+
+def lim_lee_recover_secret(p, q, small_factors, vulnerable_oracle):
+    """RED TEAM (PC §12.9 / CVE-2016-0701): extract x mod d_i, then stitch via CRT."""
+    residues, moduli = [], []
+    for d_i in small_factors:
+        # Craft malicious peer share h_i of exact small order d_i | (p - 1)
+        h_i = next(pow(b, (p - 1) // d_i, p) for b in range(2, 200)
+                   if pow(b, (p - 1) // d_i, p) != 1)
+        tag = vulnerable_oracle(h_i)                 # victim skipped Y^q == 1!
+        for r in range(d_i):                         # offline search: at most d_i steps!
+            cand_k = pow(h_i, r, p).to_bytes((p.bit_length() + 7) // 8, "big")
+            if hmac.compare_digest(hmac.new(cand_k, b"key-confirm", "sha256").digest(), tag):
+                residues.append(r); moduli.append(d_i); break
+    return crt_combine(residues, moduli)             # exact x recovered!</code></pre>
+
+        <div class="rounded-xl bg-[#071117] border border-emerald-800/60 p-4 font-mono text-xs text-emerald-200/95 space-y-1 overflow-x-auto">
+          <div class="text-slate-400">$ python3 day-18-a3-diffie-hellman-discrete-log-logjam.py</div>
+          <div>[1] Raw Z_13* MSB=0 in 7/12 (58.3%) | 96-bit safe prime hunted in 1.8 ms | HKDF-SHA256 verified</div>
+          <div>[2] Full Z_10007* Legendre DDH distinguisher: 75.7% (BROKEN!) | Subgroup G_5003: 50.5% (SAFE!)</div>
+          <div>[3] Anonymous DH MITM: Alice &quot;TRANSFER 100 GOLD TO BOB&quot; &rarr; Bob decrypted &quot;TRANSFER 100 GOLD TO EVE&quot;</div>
+          <div>[4] Lim-Lee CRT: 23-bit secret x recovered in 69 guesses (243,154x speedup) | Y^q&equiv;1 BLOCKED 9/9 probes!</div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 05: BEYOND THE SEAL & KEEPER'S 3-SEAL CHECK       -->
+      <!-- ========================================================= -->
+      <section id="beyond-seal" class="space-y-5 scroll-mt-20">
+        <h2 class="text-xl font-bold text-white">Beyond the Seal &amp; Keeper&rsquo;s 3-Seal Check</h2>
+
+        <!-- 3-Card Lineage Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <a href="day-16-a3-complexity-euclid-modular-arithmetic-crt.html" class="block rounded-xl border border-slate-800 bg-[#0c1322] p-4 hover:border-amber-400/70 transition space-y-1.5">
+            <div class="font-mono text-amber-300 font-bold">&larr; REMINDS &middot; DAY 16</div>
+            <div class="text-slate-100 font-semibold">Finite Cyclic Groups &amp; CRT</div>
+            <p class="text-slate-400 leading-relaxed">Chinese Remainder Theorem isn&rsquo;t just an RSA accelerator&mdash;it is the exact engine Mallory uses to stitch Lim&ndash;Lee subgroup leaks into <code class="font-mono">x</code>.</p>
+          </a>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-emerald-300 font-bold">BRIDGES TO &middot; DAY 19 &rarr;</div>
+            <div class="text-slate-100 font-semibold">Index Calculus &amp; GNFS</div>
+            <p class="text-slate-400 leading-relaxed">Unpack Baby-Step Giant-Step (<code class="font-mono">O(&radic;q)</code>), Pohlig&ndash;Hellman, and the sub-exponential Number Field Sieve behind Logjam.</p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-purple-300 font-bold">BRIDGES TO &middot; DAY 21 &rarr;</div>
+            <div class="text-slate-100 font-semibold">ElGamal &amp; KEM/DEM</div>
+            <p class="text-slate-400 leading-relaxed">Turn a static Diffie&ndash;Hellman public key <code class="font-mono">h = g<sup>x</sup></code> plus an ephemeral mask <code class="font-mono">g<sup>y</sup></code> into IND-CPA/CCA hybrid public-key encryption.</p>
+          </div>
+        </div>
+
+        <!-- Keeper's 3-Seal Check -->
+        <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2.5 text-xs">
+          <div class="font-mono text-amber-300 font-bold uppercase tracking-wider">Keeper&rsquo;s 3-Seal Reconstruct Check (Click to Reveal)</div>
+
+          <details class="rounded-lg border border-slate-800 bg-[#090e1a] p-3">
+            <summary class="font-semibold text-slate-100 flex items-center justify-between gap-2">
+              <span>Seal I: Why does DDH fail in full &#8484;<sub>p</sub>* even when p = 2q + 1 is a 4096-bit safe prime?</span>
+              <span class="font-mono text-emerald-400 shrink-0">[Reveal]</span>
+            </summary>
+            <p class="mt-2 text-slate-300 leading-relaxed border-t border-slate-800 pt-2">
+              Because <code class="font-mono">|&#8484;<sub>p</sub>*| = 2q</code> is even, any full generator <code class="font-mono">g</code> is a quadratic non-residue. Computing the Legendre symbol <code class="font-mono">(g<sup>a</sup>)<sup>(p&minus;1)/2</sup> mod p</code> instantly reveals whether <code class="font-mono">a</code> is even (+1) or odd (&minus;1). Thus Eve predicts whether <code class="font-mono">g<sup>ab</sup></code> is a square (true unless both <code class="font-mono">a, b</code> are odd), distinguishing real DH tuples from random with 25% advantage. Using the prime-order subgroup <code class="font-mono">G<sub>q</sub></code> (<code class="font-mono">g = &alpha;&sup2; mod p</code>) makes every element a square and eliminates the leak.
+            </p>
+          </details>
+
+          <details class="rounded-lg border border-slate-800 bg-[#090e1a] p-3">
+            <summary class="font-semibold text-slate-100 flex items-center justify-between gap-2">
+              <span>Seal II: Why is checking 1 &lt; Y &lt; p &minus; 1 alone NOT enough for a DSA-style subgroup p = rq + 1?</span>
+              <span class="font-mono text-emerald-400 shrink-0">[Reveal]</span>
+            </summary>
+            <p class="mt-2 text-slate-300 leading-relaxed border-t border-slate-800 pt-2">
+              Excluding <code class="font-mono">1</code> and <code class="font-mono">p &minus; 1</code> only blocks the trivial orders 1 and 2. Whenever the cofactor <code class="font-mono">r = (p&minus;1)/q</code> has other small factors <code class="font-mono">d<sub>i</sub></code>, Mallory can inject elements <code class="font-mono">h<sub>i</sub> = &alpha;<sup>(p&minus;1)/d<sub>i</sub></sup> mod p</code> strictly inside <code class="font-mono">(1, p&minus;1)</code> to run Lim&ndash;Lee confinement. Only verifying <code class="font-mono">Y<sup>q</sup> &equiv; 1 (mod p)</code> proves <code class="font-mono">Y &isin; G<sub>q</sub></code>.
+            </p>
+          </details>
+
+          <details class="rounded-lg border border-slate-800 bg-[#090e1a] p-3">
+            <summary class="font-semibold text-slate-100 flex items-center justify-between gap-2">
+              <span>Seal III: Why did reusing one standardized 1024-bit DH prime make Logjam far scarier than 1024-bit RSA?</span>
+              <span class="font-mono text-emerald-400 shrink-0">[Reveal]</span>
+            </summary>
+            <p class="mt-2 text-slate-300 leading-relaxed border-t border-slate-800 pt-2">
+              Every RSA server generates its own unique modulus <code class="font-mono">N = p&middot;q</code>, so factoring one server only breaks that single key. In finite-field DH, millions of servers share the <em>same</em> prime <code class="font-mono">p</code>: paying the massive NFS precomputation cost <strong>once</strong> for that prime lets an adversary solve individual session discrete logs in minutes or seconds across the entire internet.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <!-- STICKY RIGHT "ON THIS SCROLL" TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-4">
+      <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+        <div class="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold">On This Scroll</div>
+        <nav id="toc-nav" class="space-y-0.5">
+          <a href="#myth-hook" class="toc-link active">00 &middot; Open-Channel Riddle</a>
+          <a href="#dlp-ddh-ladder" class="toc-link">01 &middot; Cyclic Groups &amp; DDH</a>
+          <a href="#subgroup-arch" class="toc-link">02 &middot; Subgroup Gate &amp; Logjam</a>
+          <a href="#cryptex-playground" class="toc-link">03 &middot; Cryptex Playground</a>
+          <a href="#hacker-lab" class="toc-link">04 &middot; Python Hacker Lab</a>
+          <a href="#beyond-seal" class="toc-link">05 &middot; Beyond the Seal</a>
+        </nav>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2 text-xs font-mono">
+        <div class="text-amber-300 font-bold">KEY FORMULAS</div>
+        <div class="text-slate-300 leading-relaxed space-y-1.5">
+          <div><span class="text-emerald-300">DH:</span> (g<sup>a</sup>)<sup>b</sup> &equiv; (g<sup>b</sup>)<sup>a</sup> (mod p)</div>
+          <div><span class="text-purple-300">Ladder:</span> DDH &le; CDH &le; DLP</div>
+          <div><span class="text-amber-300">Gate:</span> 1&lt;Y&lt;p &and; Y<sup>q</sup>&equiv;1</div>
+          <div><span class="text-rose-300">Leak:</span> (g<sup>a</sup>/p) = (&minus;1)<sup>a</sup></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- VANILLA JS INTERACTIVE CRYPTEX ENGINE -->
+  <script>
+    (() => {
+      function modPow(base, exp, mod) {
+        let res = 1n, b = ((base % mod) + mod) % mod, e = exp;
+        while (e > 0n) {
+          if (e & 1n) res = (res * b) % mod;
+          b = (b * b) % mod;
+          e >>= 1n;
+        }
+        return res;
+      }
+      function modInv(a, m) {
+        let t = 0n, newT = 1n, r = m, newR = ((a % m) + m) % m;
+        while (newR !== 0n) {
+          const q = r / newR;
+          [t, newT] = [newT, t - q * newT];
+          [r, newR] = [newR, r - q * newR];
+        }
+        return r === 1n ? ((t % m) + m) % m : null;
+      }
+      function legendre(a, p) {
+        const v = modPow(a, (p - 1n) / 2n, p);
+        return v === p - 1n ? -1 : Number(v);
+      }
+      function hueFromVal(val, p) {
+        return Math.round((Number(val) / Number(p)) * 310 + 20) % 360;
+      }
+
+      // ---- WIDGET 1: DH PAINT MIXER + LEGENDRE DDH + MITM ----
+      let groupMode = 'full';
+      let mitmOn = false;
+      const dhPrime = document.getElementById('dh-prime');
+      const dhA = document.getElementById('dh-a');
+      const dhB = document.getElementById('dh-b');
+      const dhAVal = document.getElementById('dh-a-val');
+      const dhBVal = document.getElementById('dh-b-val');
+      const dhVisual = document.getElementById('dh-visual');
+      const dhOracle = document.getElementById('dh-oracle');
+      const btnFull = document.getElementById('btn-group-full');
+      const btnSub = document.getElementById('btn-group-sub');
+      const btnMitm = document.getElementById('btn-mitm-toggle');
+
+      function updateGroupBtns() {
+        btnFull.className = groupMode === 'full'
+          ? 'cryptex-btn px-2.5 py-1 rounded-lg bg-rose-950/90 border border-rose-500 text-rose-200 font-bold'
+          : 'cryptex-btn px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300';
+        btnSub.className = groupMode === 'sub'
+          ? 'cryptex-btn px-2.5 py-1 rounded-lg bg-emerald-950/90 border border-emerald-500 text-emerald-200 font-bold'
+          : 'cryptex-btn px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300';
+        btnMitm.className = mitmOn
+          ? 'cryptex-btn px-2.5 py-1 rounded-lg bg-amber-950/90 border border-amber-400 text-amber-200 font-bold'
+          : 'cryptex-btn px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300';
+        btnMitm.textContent = mitmOn ? 'Mallory MITM: ACTIVE' : 'Mallory MITM: OFF';
+      }
+
+      function renderDH() {
+        const [pS, qS, gFullS, gSubS] = dhPrime.value.split(',');
+        const p = BigInt(pS), q = BigInt(qS);
+        const g = groupMode === 'full' ? BigInt(gFullS) : BigInt(gSubS);
+        const maxExp = Number(groupMode === 'full' ? p - 2n : q - 1n);
+        dhA.max = maxExp;
+        dhB.max = maxExp;
+        if (Number(dhA.value) > maxExp) dhA.value = Math.min(13, maxExp);
+        if (Number(dhB.value) > maxExp) dhB.value = Math.min(19, maxExp);
+
+        const a = BigInt(dhA.value), b = BigInt(dhB.value);
+        dhAVal.textContent = a.toString();
+        dhBVal.textContent = b.toString();
+
+        const A = modPow(g, a, p);
+        const B = modPow(g, b, p);
+        const hA = hueFromVal(A, p), hB = hueFromVal(B, p);
+
+        if (!mitmOn) {
+          const K = modPow(B, a, p);
+          const hK = hueFromVal(K, p);
+          dhVisual.innerHTML = `
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+              <div class="rounded-lg border border-emerald-700/60 bg-emerald-950/20 p-3 space-y-1.5">
+                <div class="flex items-center justify-between"><span class="text-emerald-300 font-bold">ALICE</span><span class="w-4 h-4 rounded-full inline-block border border-white/40" style="background:hsl(${hA},80%,55%)"></span></div>
+                <div class="text-slate-300">Public A = ${g}<sup>${a}</sup> mod ${p} = <strong class="text-white">${A}</strong></div>
+                <div class="text-emerald-200">Computes B<sup>a</sup> = ${B}<sup>${a}</sup> mod ${p} = <strong class="text-amber-300">${K}</strong></div>
+              </div>
+              <div class="rounded-lg border border-slate-700 bg-slate-900/80 p-3 text-center space-y-1.5">
+                <div class="text-slate-400">SHARED ARCANE MIX</div>
+                <div class="mx-auto w-11 h-11 rounded-full border-2 border-amber-400 flex items-center justify-center font-bold text-slate-950 shadow-lg" style="background:hsl(${hK},85%,58%)">${K}</div>
+                <div class="text-amber-300">g<sup>ab</sup> mod ${p} = ${K} &#10003;</div>
+              </div>
+              <div class="rounded-lg border border-sky-700/60 bg-sky-950/20 p-3 space-y-1.5">
+                <div class="flex items-center justify-between"><span class="text-sky-300 font-bold">BOB</span><span class="w-4 h-4 rounded-full inline-block border border-white/40" style="background:hsl(${hB},80%,55%)"></span></div>
+                <div class="text-slate-300">Public B = ${g}<sup>${b}</sup> mod ${p} = <strong class="text-white">${B}</strong></div>
+                <div class="text-sky-200">Computes A<sup>b</sup> = ${A}<sup>${b}</sup> mod ${p} = <strong class="text-amber-300">${K}</strong></div>
+              </div>
+            </div>`;
+
+          // Legendre DDH Oracle Panel
+          const legA = legendre(A, p);
+          const legB = legendre(B, p);
+          const legK = legendre(K, p);
+          if (groupMode === 'full') {
+            const pred = (legA === -1 && legB === -1) ? -1 : 1;
+            dhOracle.className = 'rounded-xl border border-rose-700/70 bg-rose-950/30 p-3.5 text-xs font-mono space-y-1';
+            dhOracle.innerHTML = `
+              <div class="text-rose-300 font-bold">EVE&rsquo;S LEGENDRE DDH ORACLE (FULL &#8484;<sub>${p}</sub>* &mdash; ORDER ${p - 1n} IS EVEN!)</div>
+              <div class="text-slate-200">Observed public shares: (A/p) = <strong class="text-amber-300">${legA > 0 ? '+1 (a EVEN)' : '-1 (a ODD)'}</strong> &nbsp;|&nbsp; (B/p) = <strong class="text-amber-300">${legB > 0 ? '+1 (b EVEN)' : '-1 (b ODD)'}</strong></div>
+              <div class="text-rose-200">Eve predicts (g<sup>ab</sup>/p) = <strong>${pred > 0 ? '+1 (Square)' : '-1 (Non-Square)'}</strong> &mdash; Actual (K/p) = <strong>${legK > 0 ? '+1' : '-1'}</strong>! DDH broken with 25% advantage!</div>`;
+          } else {
+            dhOracle.className = 'rounded-xl border border-emerald-700/70 bg-emerald-950/30 p-3.5 text-xs font-mono space-y-1';
+            dhOracle.innerHTML = `
+              <div class="text-emerald-300 font-bold">EVE&rsquo;S LEGENDRE DDH ORACLE (PRIME-ORDER SUBGROUP G<sub>${q}</sub> &mdash; SAFE!)</div>
+              <div class="text-slate-200">Observed shares: (A/p) = <strong class="text-emerald-300">+1</strong> &nbsp;|&nbsp; (B/p) = <strong class="text-emerald-300">+1</strong> &nbsp;|&nbsp; (K/p) = <strong class="text-emerald-300">+1</strong></div>
+              <div class="text-emerald-200">Every element in G<sub>${q}</sub> is a quadratic residue! Parity of a &amp; b is completely blinded &rarr; DDH restored!</div>`;
+          }
+        } else {
+          // Active Mallory MITM
+          const c = 7n, d = 11n;
+          const C = modPow(g, c, p), D = modPow(g, d, p);
+          const Kam = modPow(D, a, p);
+          const Kmb = modPow(C, b, p);
+          const hAM = hueFromVal(Kam, p), hMB = hueFromVal(Kmb, p);
+          dhVisual.innerHTML = `
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+              <div class="rounded-lg border border-emerald-700/60 bg-emerald-950/20 p-3 space-y-1">
+                <div class="text-emerald-300 font-bold">ALICE (FOOLED!)</div>
+                <div class="text-slate-300">Sends A=${A}, gets D=${D}</div>
+                <div class="flex items-center gap-2 text-amber-200">Key K<sub>AM</sub> = <strong>${Kam}</strong> <span class="w-4 h-4 rounded-full inline-block border border-white/40" style="background:hsl(${hAM},85%,58%)"></span></div>
+              </div>
+              <div class="rounded-lg border border-rose-600 bg-rose-950/40 p-3 text-center space-y-1">
+                <div class="text-rose-300 font-bold">MALLORY (MITM)</div>
+                <div class="text-slate-200">Injects C=${C} &rarr; Bob | D=${D} &rarr; Alice</div>
+                <div class="text-rose-200 font-bold">Holds BOTH K<sub>AM</sub>=${Kam} &amp; K<sub>MB</sub>=${Kmb}!</div>
+              </div>
+              <div class="rounded-lg border border-sky-700/60 bg-sky-950/20 p-3 space-y-1">
+                <div class="text-sky-300 font-bold">BOB (FOOLED!)</div>
+                <div class="text-slate-300">Sends B=${B}, gets C=${C}</div>
+                <div class="flex items-center gap-2 text-amber-200">Key K<sub>MB</sub> = <strong>${Kmb}</strong> <span class="w-4 h-4 rounded-full inline-block border border-white/40" style="background:hsl(${hMB},85%,58%)"></span></div>
+              </div>
+            </div>`;
+          dhOracle.className = 'rounded-xl border border-rose-700/70 bg-rose-950/30 p-3.5 text-xs font-mono space-y-1';
+          dhOracle.innerHTML = `
+            <div class="text-rose-300 font-bold">ACTIVE MITM COMPROMISE &mdash; EVEN IN PRIME-ORDER SUBGROUP G<sub>${q}</sub>!</div>
+            <div class="text-slate-200">Alice &amp; Bob never realize K<sub>AM</sub> (${Kam}) &ne; K<sub>MB</sub> (${Kmb}). Mallory decrypts Alice&rsquo;s ciphertext, alters it, and re-encrypts to Bob. Only <strong class="text-emerald-300">authenticated signatures / MQV</strong> stop this!</div>`;
+        }
+      }
+
+      btnFull.addEventListener('click', () => { groupMode = 'full'; updateGroupBtns(); renderDH(); });
+      btnSub.addEventListener('click', () => { groupMode = 'sub'; updateGroupBtns(); renderDH(); });
+      btnMitm.addEventListener('click', () => { mitmOn = !mitmOn; updateGroupBtns(); renderDH(); });
+      [dhPrime, dhA, dhB].forEach(el => {
+        el.addEventListener('input', renderDH);
+        el.addEventListener('change', renderDH);
+      });
+      updateGroupBtns();
+      renderDH();
+
+      // ---- WIDGET 2: LIM-LEE SMALL-SUBGROUP ATTACK + CRT ----
+      const LL_P = 21211n, LL_Q = 101n; // p - 1 = 2 * 3 * 5 * 7 * 101
+      const llX = document.getElementById('ll-x');
+      const llXVal = document.getElementById('ll-x-val');
+      const llOut = document.getElementById('ll-output');
+      const btnGuard = document.getElementById('btn-ll-guard');
+      let guardOn = false;
+      let leaked = {}; // d -> { h, r, blocked, tries }
+
+      function findElementOfOrder(d) {
+        const exp = (LL_P - 1n) / d;
+        for (let b = 2n; b < 100n; b++) {
+          const cand = modPow(b, exp, LL_P);
+          if (cand !== 1n) return cand;
+        }
+        return 1n;
+      }
+
+      function crtSolve(entries) {
+        let M = 1n;
+        entries.forEach(([d]) => { M *= d; });
+        let total = 0n;
+        entries.forEach(([d, r]) => {
+          const Mi = M / d;
+          total = (total + r * Mi * modInv(Mi, d)) % M;
+        });
+        return { x: total, M };
+      }
+
+      function probeSubgroup(dNum) {
+        const d = BigInt(dNum);
+        const secretX = BigInt(llX.value);
+        const h = findElementOfOrder(d);
+        const hq = modPow(h, LL_Q, LL_P);
+        if (guardOn && hq !== 1n) {
+          leaked[dNum] = { h, blocked: true, hq };
+        } else {
+          const victimShared = modPow(h, secretX, LL_P);
+          let foundR = 0n, tries = 0;
+          for (let r = 0n; r < d; r++) {
+            tries++;
+            if (modPow(h, r, LL_P) === victimShared) { foundR = r; break; }
+          }
+          leaked[dNum] = { h, r: foundR, blocked: false, tries, shared: victimShared };
+        }
+        renderLL();
+      }
+
+      function renderLL() {
+        llXVal.textContent = llX.value;
+        btnGuard.className = guardOn
+          ? 'cryptex-btn px-3 py-1.5 rounded-lg bg-emerald-950/90 border border-emerald-500 text-emerald-200 text-xs font-mono font-bold'
+          : 'cryptex-btn px-3 py-1.5 rounded-lg bg-rose-950/90 border border-rose-500 text-rose-200 text-xs font-mono font-bold';
+        btnGuard.textContent = guardOn
+          ? 'Subgroup Check Y^q \u2261 1: ON (PATCHED)'
+          : 'Subgroup Check Y^q \u2261 1: OFF (VULNERABLE)';
+
+        const keys = [3, 5, 7].filter(d => leaked[d]);
+        if (keys.length === 0) {
+          llOut.innerHTML = `<div class="text-slate-400">Click <strong class="text-purple-300">Probe d=3, d=5, d=7</strong> (or <strong class="text-amber-300">Run Full CRT</strong>) to send crafted small-order elements to Alice!</div>`;
+          return;
+        }
+        let rows = '';
+        const validPairs = [];
+        let totalTries = 0;
+        keys.forEach(d => {
+          const e = leaked[d];
+          if (e.blocked) {
+            rows += `<div class="text-emerald-300">[BLOCKED d=${d}] Injected h=${e.h} (order ${d}): Alice checked h<sup>101</sup> mod 21211 = <strong class="text-rose-300">${e.hq} &ne; 1</strong> &rarr; ABORTED!</div>`;
+          } else {
+            totalTries += e.tries;
+            validPairs.push([BigInt(d), e.r]);
+            rows += `<div class="text-slate-200">[LEAKED d=${d}] Injected h=${e.h} &rarr; shared h<sup>x</sup>=${e.shared} &rArr; brute-forced <strong class="text-rose-300">x &equiv; ${e.r} (mod ${d})</strong> in ${e.tries} guesses!</div>`;
+          }
+        });
+        let crtHtml = '';
+        if (validPairs.length > 0) {
+          const { x, M } = crtSolve(validPairs);
+          const fullWin = M >= LL_Q;
+          crtHtml = fullWin
+            ? `<div class="pt-2 border-t border-slate-800 text-rose-300 font-bold">[CRT COMPLETE] Stitched x &equiv; ${x} (mod ${M}) &rArr; EXACT SECRET x = <span class="bg-rose-900/90 text-white px-1.5 py-0.5 rounded">${x}</span> recovered in ${totalTries} total guesses!</div>`
+            : `<div class="pt-2 border-t border-slate-800 text-amber-300">Partial CRT: x &equiv; ${x} (mod ${M}). Probe remaining subgroups so M &ge; 101 to pinpoint exact x!</div>`;
+        }
+        llOut.innerHTML = rows + crtHtml;
+      }
+
+      document.querySelectorAll('.ll-probe').forEach(btn => {
+        btn.addEventListener('click', () => probeSubgroup(Number(btn.dataset.d)));
+      });
+      document.getElementById('btn-ll-all').addEventListener('click', () => {
+        [3, 5, 7].forEach(probeSubgroup);
+      });
+      document.getElementById('btn-ll-reset').addEventListener('click', () => {
+        leaked = {};
+        renderLL();
+      });
+      btnGuard.addEventListener('click', () => {
+        guardOn = !guardOn;
+        leaked = {};
+        renderLL();
+      });
+      llX.addEventListener('input', () => {
+        leaked = {};
+        renderLL();
+      });
+      renderLL();
+
+      // Copy Lab Snippet Button
+      const copyBtn = document.getElementById('copy-lab-btn');
+      copyBtn.addEventListener('click', () => {
+        navigator.clipboard.writeText(document.getElementById('lab-code').innerText).then(() => {
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => { copyBtn.textContent = 'Copy Snippet'; }, 1600);
+        });
+      });
+
+      // Scroll-Spy TOC
+      const sections = Array.from(document.querySelectorAll('main section[id]'));
+      const links = Array.from(document.querySelectorAll('#toc-nav a'));
+      const observer = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + entry.target.id));
+          }
+        });
+      }, { rootMargin: '-18% 0px -70% 0px' });
+      sections.forEach(sec => observer.observe(sec));
+    })();
+  </script>
+</body>
+</html>
