@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 33 — Off-Policy Divergence, Baird's Counterexample &amp; the Deadly Triad</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 125%; }
+    .visual-stage { background: #ffffff; color: #111827; border: 1px solid var(--border); border-radius: 16px; }
+    .comparison-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; color: #111827; background: #ffffff; }
+    .comparison-table th, .comparison-table td { border: 1.5px solid #1f2937; padding: 10px 12px; text-align: left; vertical-align: top; }
+    .comparison-table th { text-align: center; font-weight: 700; background: #f8fafc; }
+    .comparison-table th span { display: block; font-weight: 400; font-style: italic; color: #475569; font-size: 0.76rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: var(--muted-foreground); font-size: 0.85rem; text-decoration: none; transition: color 0.15s, border-color 0.15s; }
+    .toc-link:hover, .toc-link.active { color: var(--primary); border-left-color: var(--primary); font-weight: 600; }
+    input[type="range"] { accent-color: #2563eb; }
+    button { cursor: pointer; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #ffffff;
+    --content: #f8fafc;
+    --card: #ffffff;
+    --sidebar: #f8fafc;
+    --border: #e2e8f0;
+    --card-border: #e2e8f0;
+    --foreground: #0f172a;
+    --muted-foreground: #475569;
+    --placeholder: #94a3b8;
+    --code-foreground: #0f172a;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --secondary: #eff6ff;
+    --secondary-foreground: #1d4ed8;
+    --accent: #dbeafe;
+    --link: #2563eb;
+    --success: #16a34a;
+    --warning: #d97706;
+    --error: #dc2626;
+    --chart-1: #2563eb;
+    --chart-2: #0d9488;
+    --chart-3: #d97706;
+    --chart-4: #16a34a;
+    --chart-5: #7c3aed;
+    --chart-6: #dc2626;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .pub-nav-bar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #475569;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../RL.html">&larr; RL Visual Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/RL/labs/day-33-ch11-off-policy-divergence-deadly-triad.py" target="_blank" rel="noopener">Python Lab (GitHub)</a></div><div class="pub-nav-pills"><a href="day-32-ch10-average-reward-differential-sarsa.html">&larr; Day 32</a> &middot; <span style="font-weight:600;color:#0f172a;">Day 33 / 49 &middot; &sect;11.1–11.3</span></div></div></nav>
+
+
+  <!-- TOP DOCS HEADER -->
+  <header class="sticky top-0 z-20 bg-[var(--card)] border-b border-[var(--border)] px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold text-white" style="background: #2563eb">&#10022;</span>
+        <span class="font-semibold text-sm tracking-tight">RL Visual Guide &middot; Day 33</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium">Part II &middot; Ch. 11 &middot; &sect;11.1&ndash;11.3</span>
+        <span class="hidden sm:inline text-[var(--muted-foreground)]">Sutton &amp; Barto (pp. 257&ndash;266)</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING LAYOUT -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- HERO -->
+      <section id="overview" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Visual Guides &rsaquo; Reinforcement Learning &rsaquo; Part II &rsaquo; Chapter 11: Off-policy Methods with Approximation</div>
+        <h1 class="text-3xl md:text-4xl font-bold tracking-tight leading-tight">
+          Off-Policy Divergence, Baird&rsquo;s Counterexample &amp; the Deadly Triad
+        </h1>
+        <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+          Tabular off-policy methods like Q-learning and importance-sampled TD converge cleanly, and on-policy linear semi-gradient TD converges reliably too. Put <strong class="text-[var(--foreground)]">off-policy training</strong> and <strong class="text-[var(--foreground)]">function approximation</strong> together with <strong class="text-[var(--foreground)]">bootstrapping</strong>, however, and weights can silently explode to infinity&mdash;even on tiny, noise-free linear MDPs.
+        </p>
+
+        <!-- Note Admonition -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm leading-relaxed flex gap-3">
+          <div class="shrink-0 w-1 rounded-full" style="background: #3b82f6"></div>
+          <div>
+            <div class="font-semibold text-xs uppercase tracking-wider mb-1" style="color: #2563eb">Core Intuition (&sect;11.1&ndash;11.3)</div>
+            <p class="text-[var(--muted-foreground)] m-0">
+              Off-policy approximation has <strong class="text-[var(--foreground)]">two</strong> separate mismatches: the <strong class="text-[var(--foreground)]">update target</strong> (fixed by importance sampling <code class="font-mono text-xs text-[var(--foreground)]">&rho;<sub>t</sub></code> or expectations) and the <strong class="text-[var(--foreground)]">update distribution</strong> (<code class="font-mono text-xs text-[var(--foreground)]">&mu;<sub>b</sub> &ne; &mu;<sub>&pi;</sub></code>). Under on-policy learning, every inflated state value must eventually &ldquo;pay the piper&rdquo; on outgoing transitions; under off-policy learning, the behavior policy can veer onto an action with <code class="font-mono text-xs text-[var(--foreground)]">&rho;<sub>t</sub> = 0</code> so inflated promises are forgotten and forgiven.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: SEMI-GRADIENT OFF-POLICY METHODS (§11.1)       -->
+      <!-- ========================================================= -->
+      <section id="semi-gradient" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">1. Semi-Gradient Off-Policy Methods (&sect;11.1)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Converting tabular off-policy algorithms (Ch. 6&ndash;7) to function approximation looks straightforward: replace table entries with parameterized values <code class="font-mono text-xs text-[var(--foreground)]">v&#770;(S, w)</code> or <code class="font-mono text-xs text-[var(--foreground)]">q&#770;(S, A, w)</code> and multiply by the per-step importance ratio <code class="font-mono text-xs text-[var(--foreground)]">&rho;<sub>t</sub> = &pi;(A<sub>t</sub>|S<sub>t</sub>) / b(A<sub>t</sub>|S<sub>t</sub>)</code> (Eq. 11.1).
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          This solves <strong class="text-[var(--foreground)]">Part 1</strong> (making each transition&rsquo;s target unbiased for <code class="font-mono text-xs text-[var(--foreground)]">&pi;</code>), but leaves <strong class="text-[var(--foreground)]">Part 2</strong> untouched: shared weights <code class="font-mono text-xs text-[var(--foreground)]">w</code> are still updated at states sampled from behavior <code class="font-mono text-xs text-[var(--foreground)]">b</code> rather than target <code class="font-mono text-xs text-[var(--foreground)]">&pi;</code>.
+        </p>
+
+        <!-- PROJECTED-COMPONENT DIAGRAM 1 -->
+        <div class="visual-stage p-5 overflow-x-auto">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+            Off-Policy Loop &rarr; Projected Anatomy of the Two Approximation Challenges (Eq. 11.1&ndash;11.5)
+          </div>
+          <svg viewBox="0 0 760 350" class="w-full min-w-[640px] h-auto" role="img" aria-label="Compact off-policy loop projecting outward from the semi-gradient update into Part 1 update target correction and Part 2 update distribution mismatch">
+            <defs>
+              <marker id="arr-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+              </marker>
+            </defs>
+
+            <!-- LEFT COMPACT LOOP -->
+            <rect x="14" y="14" width="226" height="322" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+            <text x="127" y="36" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1e293b">Off-Policy Stream</text>
+            <text x="127" y="52" text-anchor="middle" font-size="11.5" font-style="italic" fill="#64748b">(evaluate &pi; from data of b)</text>
+
+            <rect x="32" y="66" width="190" height="38" rx="8" fill="#dbeafe" stroke="#111827" stroke-width="1.6" />
+            <text x="127" y="83" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Behavior Policy b</text>
+            <text x="127" y="98" text-anchor="middle" font-size="11" fill="#1e3a8a">Visits states via &mu;_b(s)</text>
+            <line x1="127" y1="104" x2="127" y2="122" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <rect x="32" y="124" width="190" height="34" rx="8" fill="#111827" />
+            <text x="127" y="145" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">(S_t, A_t, R_{t+1}, S_{t+1})</text>
+            <line x1="127" y1="158" x2="127" y2="176" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <rect x="32" y="178" width="190" height="40" rx="8" fill="#e9c5f5" stroke="#111827" stroke-width="1.6" />
+            <text x="127" y="195" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Shared Weights w</text>
+            <text x="127" y="211" text-anchor="middle" font-size="11" fill="#581c87">v&#770;(s, w) couples all states</text>
+            <line x1="127" y1="218" x2="127" y2="236" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-k)" />
+
+            <!-- FOCAL HIGHLIGHTED COMPONENT -->
+            <rect x="24" y="238" width="206" height="84" rx="10" fill="#fef3b0" stroke="#2563eb" stroke-width="2.4" stroke-dasharray="5 3" />
+            <text x="127" y="261" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Semi-Gradient Update</text>
+            <text x="127" y="282" text-anchor="middle" font-size="12" font-weight="600" fill="#1e3a8a">w &larr; w + &alpha;&rho;_t &delta;_t &nabla;v&#770;</text>
+            <text x="127" y="305" text-anchor="middle" font-size="11.5" font-style="italic" fill="#374151">Projected at right &rarr;</text>
+
+            <!-- DIVERGING PROJECTION CONE & RAYS -->
+            <polygon points="230,238 306,14 306,336 230,322" fill="#dbeafe" opacity="0.38" />
+            <line x1="230" y1="238" x2="306" y2="14" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 4" />
+            <line x1="230" y1="322" x2="306" y2="336" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 4" />
+
+            <!-- RIGHT ZOOMED-IN PANEL -->
+            <rect x="306" y="14" width="440" height="322" rx="14" fill="#ffffff" stroke="#111827" stroke-width="2" />
+            <text x="526" y="38" text-anchor="middle" font-size="14" font-weight="700" fill="#2563eb">Two Halves of Off-Policy Approximation</text>
+
+            <!-- PART 1 BOX -->
+            <rect x="326" y="54" width="270" height="106" rx="10" fill="#c5f0b4" stroke="#111827" stroke-width="1.7" />
+            <text x="461" y="75" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">Part 1: Update Target (Solved)</text>
+            <text x="461" y="96" text-anchor="middle" font-size="12" font-family="monospace" fill="#14532d">&rho;_t = &pi;(A_t|S_t) / b(A_t|S_t)</text>
+            <text x="461" y="117" text-anchor="middle" font-size="11.5" font-family="monospace" fill="#14532d">&delta;_t = R_{t+1} + &gamma;v&#770;(S',w) &minus; v&#770;(S,w)</text>
+            <text x="461" y="142" text-anchor="middle" font-size="11" font-style="italic" fill="#166534">Or take E_&pi;[q&#770;(S',a,w)] (Expected Sarsa)</text>
+
+            <!-- PART 1 CALLOUT -->
+            <circle cx="596" cy="107" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+            <line x1="600" y1="107" x2="626" y2="107" stroke="#111827" stroke-width="1.4" stroke-dasharray="3 3" />
+            <text x="631" y="97" font-size="11.5" font-weight="700" fill="#15803d">Tabular-safe</text>
+            <text x="631" y="113" font-size="11" fill="#374151">Fixes action</text>
+            <text x="631" y="128" font-size="11" font-style="italic" fill="#475569">(unbiased target)</text>
+
+            <!-- PART 2 BOX -->
+            <rect x="326" y="176" width="270" height="110" rx="10" fill="#fca5a5" stroke="#111827" stroke-width="1.7" />
+            <text x="461" y="197" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">Part 2: Update Distribution (Unsolved!)</text>
+            <text x="461" y="219" text-anchor="middle" font-size="11.5" fill="#7f1d1d">Gradient &nabla;v&#770;(S_t, w) is applied at</text>
+            <text x="461" y="237" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">S_t ~ &mu;_b(s) &ne; &mu;_&pi;(s)</text>
+            <text x="461" y="260" text-anchor="middle" font-size="11" fill="#7f1d1d">Shared weights generalize updates from</text>
+            <text x="461" y="275" text-anchor="middle" font-size="11" font-style="italic" fill="#7f1d1d">b-frequent states &rarr; breaks TD contraction!</text>
+
+            <!-- PART 2 CALLOUT -->
+            <circle cx="596" cy="231" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+            <line x1="600" y1="231" x2="626" y2="231" stroke="#111827" stroke-width="1.4" stroke-dasharray="3 3" />
+            <text x="631" y="220" font-size="11.5" font-weight="700" fill="#b91c1c">Divergence</text>
+            <text x="631" y="236" font-size="11" fill="#374151">Needs true grad</text>
+            <text x="631" y="251" font-size="11" font-style="italic" fill="#7f1d1d">(or warp to &mu;_&pi;)</text>
+
+            <!-- FOOTER STRIP -->
+            <rect x="326" y="298" width="402" height="26" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.2" />
+            <text x="527" y="315" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">Two remedies ahead (Ch. 11.7&ndash;11.8): True Gradient-TD &amp; Emphatic-TD</text>
+          </svg>
+        </div>
+
+        <!-- ALGORITHM COMPARISON TABLE -->
+        <div class="overflow-x-auto rounded-xl border border-[var(--border)]">
+          <table class="comparison-table">
+            <thead>
+              <tr>
+                <th>Semi-Gradient Algorithm<span>Section 11.1 (pp. 258&ndash;259)</span></th>
+                <th>Weight Update<span>w &larr; w + &alpha; [&hellip;] &nabla;v&#770; or &nabla;q&#770;</span></th>
+                <th>Uses &rho;?<span>IS Ratio</span></th>
+                <th>Distribution Safe?<span>Guarantee</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Off-Policy TD(0)</strong> (Eq. 11.2)</td>
+                <td><code class="font-mono text-xs">&alpha; &rho;<sub>t</sub> [R<sub>t+1</sub> + &gamma;v&#770;(S&prime;,w) &minus; v&#770;(S,w)] &nabla;v&#770;</code></td>
+                <td>Yes (1-step <code class="font-mono text-xs">&rho;<sub>t</sub></code>)</td>
+                <td><strong>No</strong> &mdash; can diverge</td>
+              </tr>
+              <tr>
+                <td><strong>Expected Sarsa</strong> (Eq. 11.5)</td>
+                <td><code class="font-mono text-xs">&alpha; [R<sub>t+1</sub> + &gamma;&Sigma;<sub>a</sub>&pi;(a|S&prime;)q&#770;(S&prime;,a,w) &minus; q&#770;(S,A,w)] &nabla;q&#770;</code></td>
+                <td>No (1-step expectation)</td>
+                <td><strong>No</strong> &mdash; can diverge</td>
+              </tr>
+              <tr>
+                <td><strong>n-Step Sarsa</strong> (Eq. 11.6)</td>
+                <td><code class="font-mono text-xs">&alpha; &rho;<sub>t+1</sub>&cdots;&rho;<sub>t+n</sub> [G<sub>t:t+n</sub> &minus; q&#770;(S<sub>t</sub>,A<sub>t</sub>,w)] &nabla;q&#770;</code></td>
+                <td>Yes (product of <code class="font-mono text-xs">n</code> ratios)</td>
+                <td><strong>No</strong> &mdash; can diverge</td>
+              </tr>
+              <tr>
+                <td><strong>n-Step Tree Backup</strong> (Eq. 11.7)</td>
+                <td><code class="font-mono text-xs">&alpha; [G<sub>t:t+n</sub> &minus; q&#770;(S<sub>t</sub>,A<sub>t</sub>,w)] &nabla;q&#770;</code> (weighted by <code class="font-mono text-xs">&pi;</code>)</td>
+                <td>No (no IS ratios)</td>
+                <td><strong>No</strong> &mdash; can diverge</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: MINIMAL DIVERGENCE EXAMPLES (§11.2)            -->
+      <!-- ========================================================= -->
+      <section id="divergence-examples" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">2. Minimal Counterexamples: w &rarr; 2w &amp; Exact Least-Squares DP (&sect;11.2)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          To see divergence in its purest form, imagine two states sharing a single scalar weight <code class="font-mono text-xs text-[var(--foreground)]">w</code> with features <code class="font-mono text-xs text-[var(--foreground)]">x(s<sub>1</sub>) = 1</code> and <code class="font-mono text-xs text-[var(--foreground)]">x(s<sub>2</sub>) = 2</code>, so <code class="font-mono text-xs text-[var(--foreground)]">v&#770;(s<sub>1</sub>) = w</code> and <code class="font-mono text-xs text-[var(--foreground)]">v&#770;(s<sub>2</sub>) = 2w</code>. A deterministic transition <code class="font-mono text-xs text-[var(--foreground)]">s<sub>1</sub> &rarr; s<sub>2</sub></code> with reward <code class="font-mono text-xs text-[var(--foreground)]">R = 0</code> gives TD error <code class="font-mono text-xs text-[var(--foreground)]">&delta;<sub>t</sub> = (2&gamma; &minus; 1)w<sub>t</sub></code> and multiplicative update <code class="font-mono text-xs text-[var(--foreground)]">w<sub>t+1</sub> = [1 + &alpha;(2&gamma; &minus; 1)]w<sub>t</sub></code>.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Whenever <code class="font-mono text-xs text-[var(--foreground)]">&gamma; &gt; 0.5</code>, raising <code class="font-mono text-xs text-[var(--foreground)]">w</code> to catch up to <code class="font-mono text-xs text-[var(--foreground)]">2w</code> boosts <code class="font-mono text-xs text-[var(--foreground)]">2w</code> <em>twice as fast</em>&mdash;so the gap grows every step for <strong>any</strong> <code class="font-mono text-xs text-[var(--foreground)]">&alpha; &gt; 0</code>! Even solving exact least-squares DP at every sweep cannot save you: in <strong class="text-[var(--foreground)]">Tsitsiklis &amp; Van Roy&rsquo;s Counterexample (Ex. 11.1)</strong>, adding a <code class="font-mono text-xs text-[var(--foreground)]">(1&minus;&varepsilon;)</code> self-loop and <code class="font-mono text-xs text-[var(--foreground)]">&varepsilon;</code> termination to <code class="font-mono text-xs text-[var(--foreground)]">2w</code> yields <code class="font-mono text-xs text-[var(--foreground)]">w<sub>k+1</sub> = &gamma;(6 &minus; 4&varepsilon;)/5 &middot; w<sub>k</sub></code> (Eq. 11.10), which still explodes whenever <code class="font-mono text-xs text-[var(--foreground)]">&gamma; &gt; 5 / (6 &minus; 4&varepsilon;)</code>.
+        </p>
+
+        <!-- INTERACTIVE WIDGET 1: w -> 2w & TSITSIKLIS-VAN ROY EXPLORER -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-wider text-blue-600">Interactive Widget 1</div>
+              <div class="text-sm font-bold text-slate-900">Positive-Feedback Bootstrapping: w &rarr; 2w &amp; Example 11.1</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-xs">
+              <button id="m1-tab-td" class="px-2.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold">2-State TD (w&rarr;2w)</button>
+              <button id="m1-tab-tvr" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold">Tsitsiklis&ndash;Van Roy (LS-DP)</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4 text-xs">
+            <label class="flex items-center gap-2 font-medium text-slate-700">
+              &gamma; = <span id="m1-g-lbl" class="font-mono font-bold text-blue-700 w-9">0.90</span>
+              <input id="m1-g" type="range" min="0.20" max="0.99" step="0.01" value="0.90" class="w-28" />
+            </label>
+            <label id="m1-a-wrap" class="flex items-center gap-2 font-medium text-slate-700">
+              &alpha; = <span id="m1-a-lbl" class="font-mono font-bold text-blue-700 w-9">0.10</span>
+              <input id="m1-a" type="range" min="0.02" max="0.30" step="0.02" value="0.10" class="w-28" />
+            </label>
+            <label id="m1-e-wrap" class="hidden flex items-center gap-2 font-medium text-slate-700">
+              &varepsilon; = <span id="m1-e-lbl" class="font-mono font-bold text-blue-700 w-9">0.05</span>
+              <input id="m1-e" type="range" min="0.01" max="0.40" step="0.01" value="0.05" class="w-28" />
+            </label>
+            <div class="flex items-center gap-1.5 ml-auto">
+              <button id="m1-step" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-semibold">Step</button>
+              <button id="m1-play" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-semibold">Auto-Play</button>
+              <button id="m1-reset" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold">Reset</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <svg id="m1-svg" viewBox="0 0 740 245" class="w-full min-w-[600px] h-auto" role="img" aria-label="Interactive w to 2w and Tsitsiklis-Van Roy divergence simulator"></svg>
+          </div>
+          <div id="m1-note" class="text-xs text-slate-600 bg-slate-50 rounded-xl border border-slate-200 p-3 leading-relaxed"></div>
+        </div>
+
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          <strong class="text-[var(--foreground)]">Exception &mdash; Averagers (p. 264):</strong> Function approximators that never extrapolate beyond observed targets (such as nearest-neighbor or locally weighted regression) are guaranteed stable with DP/TD. Popular parametric approximators&mdash;linear features, tile coding, and neural networks&mdash;<em>do</em> extrapolate and therefore remain vulnerable.
+        </p>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: BAIRD'S COUNTEREXAMPLE (§11.2, FIG 11.1-11.2)  -->
+      <!-- ========================================================= -->
+      <section id="baird" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">3. Baird&rsquo;s Counterexample: Complete Linear MDP Divergence (&sect;11.2)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Can a <em>complete</em> MDP diverge under the simplest linear function approximation? <strong class="text-[var(--foreground)]">Baird&rsquo;s counterexample</strong> (Fig. 11.1) settles the question dramatically. Seven nonterminal states share 8 weights (<code class="font-mono text-xs text-[var(--foreground)]">w &isin; &Ropf;<sup>8</sup></code>): upper states 1&ndash;6 have value <code class="font-mono text-xs text-[var(--foreground)]">2w<sub>i</sub> + w<sub>8</sub></code>, and the lower state 7 has value <code class="font-mono text-xs text-[var(--foreground)]">w<sub>7</sub> + 2w<sub>8</sub></code>. Every reward is <code class="font-mono text-xs text-[var(--foreground)]">0</code>, <code class="font-mono text-xs text-[var(--foreground)]">&gamma; = 0.99</code>, so <code class="font-mono text-xs text-[var(--foreground)]">v<sub>&pi;</sub> &equiv; 0</code> is <strong>exactly representable</strong> (<code class="font-mono text-xs text-[var(--foreground)]">w = 0</code>) with linearly independent features!
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Behavior <code class="font-mono text-xs text-[var(--foreground)]">b</code> takes <strong class="text-[var(--foreground)]">dashed</strong> (<code class="font-mono text-xs text-[var(--foreground)]">6/7</code>, uniform into states 1&ndash;6) and <strong class="text-[var(--foreground)]">solid</strong> (<code class="font-mono text-xs text-[var(--foreground)]">1/7</code>, always to state 7), producing a uniform state distribution. Target <code class="font-mono text-xs text-[var(--foreground)]">&pi;</code> <em>always</em> takes <strong class="text-[var(--foreground)]">solid</strong> (concentrating <code class="font-mono text-xs text-[var(--foreground)]">&mu;<sub>&pi;</sub></code> on state 7). Starting from <code class="font-mono text-xs text-[var(--foreground)]">w = (1,1,1,1,1,1,10,1)<sup>T</sup></code>, both semi-gradient off-policy TD(0) and deterministic uniform semi-gradient DP (Eq. 11.9) push <code class="font-mono text-xs text-[var(--foreground)]">w<sub>8</sub></code> and <code class="font-mono text-xs text-[var(--foreground)]">w<sub>1</sub>&ndash;w<sub>6</sub></code> straight to infinity! Switch the DP distribution to on-policy <code class="font-mono text-xs text-[var(--foreground)]">&mu;<sub>&pi;</sub></code>, and divergence vanishes instantly.
+        </p>
+
+        <!-- INTERACTIVE WIDGET 2: BAIRD'S COUNTEREXAMPLE SIMULATOR -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-wider text-blue-600">Interactive Widget 2</div>
+              <div class="text-sm font-bold text-slate-900">Baird&rsquo;s 7-State Star Simulator (Off-Policy TD vs. Uniform DP vs. On-Policy DP)</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-xs">
+              <button id="b-mode-dp" class="px-2.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold">Uniform DP (Off-Policy)</button>
+              <button id="b-mode-td" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold">Off-Policy TD(0)</button>
+              <button id="b-mode-on" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold">On-Policy DP (&mu;_&pi;)</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4 text-xs">
+            <label class="flex items-center gap-2 font-medium text-slate-700">
+              &alpha; = <span id="b-a-lbl" class="font-mono font-bold text-blue-700 w-10">0.010</span>
+              <input id="b-a" type="range" min="0.002" max="0.025" step="0.001" value="0.010" class="w-28" />
+            </label>
+            <span id="b-stat" class="font-mono text-xs px-2.5 py-1 rounded-md bg-slate-100 text-slate-800 font-semibold">t = 0 &middot; w8 = 1.00</span>
+            <div class="flex items-center gap-1.5 ml-auto">
+              <button id="b-step" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-semibold">+25 Steps</button>
+              <button id="b-run" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-semibold">Run 1000</button>
+              <button id="b-reset" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold">Reset</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <svg id="b-svg" viewBox="0 0 740 280" class="w-full min-w-[620px] h-auto" role="img" aria-label="Interactive Baird counterexample star graph and live weight trajectory plot"></svg>
+          </div>
+          <div id="b-note" class="text-xs text-slate-600 bg-slate-50 rounded-xl border border-slate-200 p-3 leading-relaxed"></div>
+        </div>
+
+        <!-- ORIGINAL TEXTBOOK FIGURE 11.2 CLIP -->
+        <figure class="visual-stage p-5 space-y-2">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Original Textbook Benchmark &middot; Figure 11.2 (p. 262)</div>
+          <img src="data:image/jpeg;base64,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ACiiigAooooAKKKKACiiigAooooAKKKKACiiigAoorh/iT4ubwH4H1HxcsQmNjGH2E4BywHXn1qZSUU5PZFRi5NRW7PQKKht5DNbpKwwWUH86mqiQooooAKKKKACiiigAooooA+OP2Gv+SBj/sPeIP8A053NfX9fIH7DX/JAx/2HvEH/AKc7mvr+gbCiiigQUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAeKftGfEx/hB8EPEnj+0G+9s7N0sI/8AnrfT4itYx7vO6L+NavwC+G9v8Ivg14b+HULeY2lWEEMsveWUKN7n3Zsk/WvBP2iHg+JPxp+HHwEi+eP+0f8AhKNTA522mjYkiDD/AGrxrfr2zX2un3RXHT9+vOfSNor13f8A7b9x11PcoQj1lq/TZfr946iiiuw5AooooAKKKKACiiigAooooA//0/7+KKKKACiivEvid+0v+zp8E9e07wt8Y/Hvh7wpqer7fsNprGp21jPc7iVHlpNIrPlgQMA5Ix1oA9torznxr8YvhJ8NbmCy+IvinSNAmuo2lhTUb2G1aSNSAzKJHUlQSASOASB3p/i34ufCjwDb2V3468T6TosWoo0lo99ew26zogUs0ZkdQ4AZSSuQMj1FAHzJ/wAFAf8Akgtv/wBh7Sf/AEoWvtavhv8Abv1PTda/Z0sNY0a4iu7S61rRpoJ4XEkckbzoVZGUkMrAggg4Ir7koGFFFFAgooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAK+Iv23fEHj1/DXhn4TfD1rWK88c6smlyTXedkUQHmM3yqxz8oHTvX27XxR+0f8AaNT/AGhfg34ctIWlf+0NQ1JiCAEis1gVickHrMOma48wv7BpPdpfe0v1OvA29sm+l39yb/Q+24UMUKRnqoA/KpKKK7DkCiiigAooooAKKKKACiiigD44/Ya/5IGP+w94g/8ATnc19f18gfsNf8kDH/Ye8Qf+nO5r6/oGwooooEFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFAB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FjiH+yijIH+0a+w6gtbaCytY7O2XbHEoRAOyqMAVPTw9JUqcaa6f038ya9V1akqj6/0l8gqZPu1DUyfdrYyHUUUUAFFFFABRRRQAUUUUAFFFFAH/1/7+KKKKACiiigAooooA+If+CgP/ACQW3/7D2k/+lC19rV8U/wDBQH/kgtv/ANh7Sf8A0oWvtagYUUUUCCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAPkD9qfx98U9A1nwR8O/hNqVppN/4w1GWyku7y1N4sUcce8kRiSPJxn+IV7F8B/hhc/Br4S6L8Nb2/GqT6XCY5LtYvJEzsxZmCbm25JPG4183fF5rPxF+278LdAluN/9kW2o6gYFf7rvBKisy59h1r7urgw8eevVqPo+Va9LRb023O6vJxoU6a6rmenW7S19AooorvOEsUUUUAFFFFABRRRQAUUUUAFFFFAHxx+w1/yQMf8AYe8Qf+nO5r6/r5A/Ya/5IGP+w94g/wDTnc19f0DYUUUUCCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAK+LfgZdx/GD9oDxr8dWPmafoip4U0U/w7I9txeSr/wBdJGiQ4/5416T+1N8RdQ+HPwbv5vDrY1vW5IdF0oDr9s1BvKRx/wBcgWlPshrrfgT8LdN+DPwp0f4e6cMmziLzv3kuJmMkzk99zs34YFcVT95XjDpH3n67Jfm/kjsppQoSn1lovTdv8l9565RRRXacYVMn3ahqZPu0AOooooAKKKKACiiigAooooAKKKKAP//Q/v4ooooAKKKKACiiigD4h/4KA/8AJBbf/sPaT/6ULX2tXxT/AMFAf+SC2/8A2HtJ/wDSha+1qBhRRRQIKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAoorlfHPjHR/h54M1Xx54hLiw0a0mvbgxrufyoFLtgZGTgcDNKUkk29hxi20lufD3wLl8MfFL9sr4kfFOwspJRoDL4ftryZCoE1kBDcrGehAlEik98V+hdfJf7FSalP8EZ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RRRQAUUUUAFFFFABRRRQB/Pz+1X+2F+zv4e/bZ8afsnf8FY/BnhhPhJd2Om6h8P9e8TaWlzpt55sC/b4pri4V4EliuFYAEoSpXr1r4t/YV+HH7Ktp/wV1lk/4JGQSQfBK98GXafEL+w3mfwpLrElwotVhyTbfaPI38Q42r2BJz/WHrWg6H4ksG0rxFZQX9q/3obmNZYzj1VgQfyqXStJ0rQ7CPStEtYrO1hGI4YEEcaj0CqAB+AoA/hv+Gn7I3iz4/fGn9oL/gnv4v0qdfDP7M+k+LLnwskkZEUU3jHU4de04xEjBZI7bYuOgJ9a9G/ZG+E37Qf7f3/BMP8Aai+P82l3lt4/8YaPoHw+0q3lVluWtvBFnbm4Eeef395NecD7x454r+1qigD+ETQbr9l74q/sJ/D39mfxD8cfih438Y6wmh+Gr34Pafewx39pfWMsIlSW1e3329tZvCZhJKAoSMfNkg19T/Gf4b+Hv2Yf+CqXiLXf2kvjB4r+A3hLxp8PfD1t4c8R2d5HZ2lxJopmjuNPuLuRGi86MSJKEDKW3EgHNf1+weH9AttXl8QW1jbx386hJblYlEzqOgZwNxA9CadrGhaJ4is/7O8QWcF9b7g3lXEaypuXodrAjI7GgD+Fb9omz+DafsEftIftRfCm88b/ABG0fWvHnw5tZvE3iZ0uU8UHRtVgYmwjSKN3WMTGEsQwkJAUnBr9Lf26v2zv2d/+Ch2jfs7fsqfsd6xF428ZXXxI8K+IL+001DJNoOmaDKLq7ubrAzbFFTywJNrMXwM1+237e37HkX7af7OY+AVnq6+HEXW9D1dbhYPNVRo1/Be+WEBXHmeTsznjOfavrnQfC+i+How9hawRXLxok08cao8uwYBYgZP4k0AfyL/HzxT+xj4K/aF+N3j7wb8bfE37I3xi0q7efVNLn1WMab4onhiJgul066WW3u1lAxthjL8kd6/ob/4JmfFD46fGb9hv4dfEr9pDSRo3i/VtIt576AWws8syKd5gAURFupQKuOmBX2dq3hDwnr97b6nrul2l7c2bb4JZ4EkeJvVGYEqfcYroaACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigD/9X+/iiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/Z" alt="Sutton and Barto Figure 11.2 showing weight divergence on Baird's counterexample for Semi-gradient Off-policy TD and Semi-gradient DP" class="w-full rounded-lg border border-slate-200" />
+          <figcaption class="text-xs text-slate-600 leading-relaxed">
+            <strong>Figure 11.2 (Sutton &amp; Barto, p. 262):</strong> Evolution of weights on Baird&rsquo;s counterexample with <code class="font-mono">&alpha; = 0.01</code> and <code class="font-mono">w<sub>0</sub> = (1,1,1,1,1,1,10,1)<sup>T</sup></code>. Both stochastic TD(0) and deterministic DP sweeps diverge exponentially&mdash;proving instability is caused by off-policy bootstrapping with approximation, not sampling noise.
+          </figcaption>
+        </figure>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: THE DEADLY TRIAD (§11.3)                       -->
+      <!-- ========================================================= -->
+      <section id="deadly-triad" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">4. The Deadly Triad (&sect;11.3)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          All of Section 11.2 distills into one landmark principle: the danger of instability and unbounded divergence arises whenever we combine <strong class="text-[var(--foreground)]">all three elements of the Deadly Triad</strong>: (1) <strong class="text-[var(--foreground)]">Function Approximation</strong>, (2) <strong class="text-[var(--foreground)]">Bootstrapping</strong>, and (3) <strong class="text-[var(--foreground)]">Off-Policy Training</strong> (including uniform DP sweeps!).
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Notice what is <em>not</em> to blame: instability does not require control, GPI, or environment randomness&mdash;it strikes pure prediction even with a known model. Drop any <strong>one</strong> of the three, and stability returns; yet each of the three solves a problem we strongly want to keep.
+        </p>
+
+        <!-- PROJECTED-COMPONENT DIAGRAM 2: DEADLY TRIAD -->
+        <div class="visual-stage p-5 overflow-x-auto">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+            The Deadly Triad &rarr; Projected Trade-off Analysis: Why We Cannot Simply Drop Any Corner (&sect;11.3)
+          </div>
+          <svg viewBox="0 0 760 340" class="w-full min-w-[640px] h-auto" role="img" aria-label="Deadly Triad triangle diagram projecting its central danger intersection into three trade-off cards explaining why function approximation, bootstrapping, and off-policy learning are each valuable">
+            <!-- LEFT TRIAD CONTAINER -->
+            <rect x="14" y="14" width="290" height="312" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+            <text x="159" y="36" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1e293b">The Deadly Triad</text>
+            <text x="159" y="52" text-anchor="middle" font-size="11" font-style="italic" fill="#64748b">(Any 2 = stable &middot; All 3 = divergence risk)</text>
+
+            <!-- SAFE EDGES -->
+            <line x1="159" y1="98" x2="80" y2="258" stroke="#16a34a" stroke-width="2.2" />
+            <line x1="159" y1="98" x2="238" y2="258" stroke="#16a34a" stroke-width="2.2" />
+            <line x1="80" y1="258" x2="238" y2="258" stroke="#16a34a" stroke-width="2.2" />
+
+            <!-- SAFE PAIR LABELS -->
+            <rect x="20" y="156" width="84" height="26" rx="5" fill="#ffffff" stroke="#16a34a" stroke-width="1.2" />
+            <text x="62" y="173" text-anchor="middle" font-size="10.5" font-weight="600" fill="#15803d">On-Policy TD</text>
+
+            <rect x="214" y="156" width="84" height="26" rx="5" fill="#ffffff" stroke="#16a34a" stroke-width="1.2" />
+            <text x="256" y="173" text-anchor="middle" font-size="10.5" font-weight="600" fill="#15803d">Off-Policy MC</text>
+
+            <rect x="111" y="294" width="96" height="24" rx="5" fill="#ffffff" stroke="#16a34a" stroke-width="1.2" />
+            <text x="159" y="310" text-anchor="middle" font-size="10.5" font-weight="600" fill="#15803d">Tabular Q / DP</text>
+
+            <!-- 3 TRIAD CORNERS -->
+            <rect x="89" y="64" width="140" height="44" rx="10" fill="#dbeafe" stroke="#111827" stroke-width="1.8" />
+            <text x="159" y="83" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Function Approx.</text>
+            <text x="159" y="99" text-anchor="middle" font-size="10.5" fill="#1e3a8a">Linear / Tile / ANN</text>
+
+            <rect x="24" y="238" width="116" height="44" rx="10" fill="#e9c5f5" stroke="#111827" stroke-width="1.8" />
+            <text x="82" y="257" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Bootstrapping</text>
+            <text x="82" y="273" text-anchor="middle" font-size="10.5" fill="#581c87">TD / DP targets</text>
+
+            <rect x="178" y="238" width="116" height="44" rx="10" fill="#c5f0b4" stroke="#111827" stroke-width="1.8" />
+            <text x="236" y="257" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Off-Policy</text>
+            <text x="236" y="273" text-anchor="middle" font-size="10.5" fill="#14532d">&mu;_b &ne; &mu;_&pi;</text>
+
+            <!-- FOCAL CENTER DANGER ZONE -->
+            <rect x="112" y="160" width="94" height="54" rx="10" fill="#fca5a5" stroke="#dc2626" stroke-width="2.4" stroke-dasharray="5 3" />
+            <text x="159" y="182" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">ALL 3</text>
+            <text x="159" y="199" text-anchor="middle" font-size="11" font-weight="700" fill="#111827">Divergence!</text>
+
+            <!-- PROJECTION RAYS FROM CENTER DANGER ZONE -->
+            <polygon points="206,160 364,14 364,326 206,214" fill="#fca5a5" opacity="0.22" />
+            <line x1="206" y1="160" x2="364" y2="14" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="4 4" />
+            <line x1="206" y1="214" x2="364" y2="326" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="4 4" />
+
+            <!-- RIGHT ZOOMED-IN TRADE-OFF PANEL -->
+            <rect x="364" y="14" width="382" height="312" rx="14" fill="#ffffff" stroke="#111827" stroke-width="2" />
+            <text x="555" y="38" text-anchor="middle" font-size="14" font-weight="700" fill="#dc2626">Can We Give Any Element Up?</text>
+
+            <!-- CARD 1: FA -->
+            <rect x="382" y="54" width="346" height="76" rx="10" fill="#dbeafe" stroke="#111827" stroke-width="1.5" />
+            <text x="396" y="74" font-size="12.5" font-weight="700" fill="#111827">1. Function Approximation &mdash; Cannot Drop</text>
+            <text x="396" y="93" font-size="11.5" fill="#1e3a8a">Large state spaces demand scalable generalization.</text>
+            <text x="396" y="111" font-size="11" font-style="italic" fill="#334155">Tables &amp; O(d&sup2;) LSTD are too expensive; state aggregation too weak.</text>
+
+            <!-- CARD 2: BOOTSTRAPPING -->
+            <rect x="382" y="142" width="346" height="78" rx="10" fill="#e9c5f5" stroke="#111827" stroke-width="1.5" />
+            <text x="396" y="162" font-size="12.5" font-weight="700" fill="#111827">2. Bootstrapping &mdash; Painful to Drop</text>
+            <text x="396" y="181" font-size="11.5" fill="#581c87">MC loses both compute/memory &amp; data efficiency.</text>
+            <text x="396" y="199" font-size="11" font-style="italic" fill="#334155">TD processes data online via the state property (no full-episode buffer).</text>
+
+            <!-- CARD 3: OFF-POLICY -->
+            <rect x="382" y="232" width="346" height="80" rx="10" fill="#c5f0b4" stroke="#111827" stroke-width="1.5" />
+            <text x="396" y="252" font-size="12.5" font-weight="700" fill="#111827">3. Off-Policy &mdash; Essential for Parallel Predictions</text>
+            <text x="396" y="271" font-size="11.5" fill="#14532d">On-policy Sarsa suffices for single-task control, BUT</text>
+            <text x="396" y="289" font-size="11" font-style="italic" fill="#334155">learning many predictive world models from one stream requires off-policy!</text>
+          </svg>
+        </div>
+
+        <!-- STABILITY MATRIX TABLE -->
+        <div class="overflow-x-auto rounded-xl border border-[var(--border)]">
+          <table class="comparison-table">
+            <thead>
+              <tr>
+                <th>Combination<span>Elements Present</span></th>
+                <th>Representative Method<span>Sutton &amp; Barto</span></th>
+                <th>Stability<span>Convergence</span></th>
+                <th>Key Limitation<span>Trade-off</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Bootstrapping + Off-Policy</strong></td>
+                <td>Tabular Q-learning, Tabular DP</td>
+                <td><strong class="text-emerald-700">Guaranteed</strong></td>
+                <td>Does not scale to large/continuous states</td>
+              </tr>
+              <tr>
+                <td><strong>FA + Bootstrapping</strong></td>
+                <td>On-policy Semi-Gradient TD / Sarsa</td>
+                <td><strong class="text-emerald-700">Guaranteed (linear)</strong></td>
+                <td>One policy per experience stream</td>
+              </tr>
+              <tr>
+                <td><strong>FA + Off-Policy</strong></td>
+                <td>Off-policy Monte Carlo + Linear FA</td>
+                <td><strong class="text-emerald-700">Guaranteed</strong></td>
+                <td>High variance IS products; waits until episode end</td>
+              </tr>
+              <tr style="background:#fef2f2;">
+                <td><strong>FA + Bootstrapping + Off-Policy</strong></td>
+                <td>Semi-Gradient Off-Policy TD, DP, Q-Learning</td>
+                <td><strong class="text-red-700">Can Diverge (&rarr; &infin;)</strong></td>
+                <td>Needs true gradient objectives (GTD) or Emphatic weighting</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 5: HANDS-ON PYTHON LAB (EX. 11.3 & BAIRD)         -->
+      <!-- ========================================================= -->
+      <section id="lab" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">5. Hands-On Python Lab: Baird&rsquo;s Counterexample &amp; Exercise 11.3</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Reproduce Figure 11.2, verify why switching DP to the on-policy distribution <code class="font-mono text-xs text-[var(--foreground)]">&mu;<sub>&pi;</sub></code> immediately restores convergence, and solve <strong class="text-[var(--foreground)]">Exercise 11.3</strong> by applying one-step semi-gradient Q-learning to Baird&rsquo;s counterexample to observe empirical divergence.
+        </p>
+
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border)] text-xs">
+            <div class="font-semibold text-[var(--foreground)]">day-33-ch11-off-policy-divergence-deadly-triad.py</div>
+            <div class="flex items-center gap-2">
+              <button id="copy-lab-btn" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-medium hover:opacity-80">Copy Snippet</button>
+              <a href="https://github.com/khoa-nd/blog/blob/main/books/RL/labs/day-33-ch11-off-policy-divergence-deadly-triad.py" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-md bg-blue-600 text-white font-semibold no-underline hover:opacity-90">Full Script on GitHub &rarr;</a>
+            </div>
+          </div>
+          <pre id="lab-code" class="p-4 text-xs overflow-x-auto leading-relaxed font-mono m-0 text-[var(--foreground)]"><code># Pure Python: Baird's Counterexample (Eq. 11.9) — Off-Policy vs. On-Policy DP
+gamma, alpha = 0.99, 0.01
+X = [[2.0 if j == i else (1.0 if j == 7 else 0.0) for j in range(8)] for i in range(6)]
+X.append([0, 0, 0, 0, 0, 0, 1.0, 2.0])  # state 7: w_7 + 2w_8
+
+def run_baird_dp(on_policy=False, sweeps=1000):
+    w = [1., 1., 1., 1., 1., 1., 10., 1.]
+    mu = [0., 0., 0., 0., 0., 0., 1.] if on_policy else [1/7] * 7
+    for _ in range(sweeps):
+        v = [sum(xi * wi for xi, wi in zip(row, w)) for row in X]
+        dw = [0.0] * 8
+        for s in range(7):
+            delta = 0.0 + gamma * v[6] - v[s]     # target pi always transitions to state 7
+            for j in range(8):
+                dw[j] += alpha * mu[s] * delta * X[s][j]
+        w = [wj + dwj for wj, dwj in zip(w, dw)]
+    return w
+
+print("Uniform DP (off-policy) w_8:", round(run_baird_dp(False)[7], 2))
+print("On-policy DP (mu_pi)    w_8:", round(run_baird_dp(True)[7], 4))</code></pre>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- WHAT'S NEXT 3-CARD GRID                                   -->
+      <!-- ========================================================= -->
+      <section id="next" class="space-y-4 scroll-mt-20 pt-2">
+        <h2 class="text-xl font-bold tracking-tight">What&rsquo;s Next</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <a href="day-27-ch09-linear-methods-td-fixed-point.html" class="block rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 no-underline hover:border-blue-500 transition">
+            <div class="text-xs font-semibold uppercase tracking-wider text-blue-600 mb-1">Prerequisite &middot; Day 27</div>
+            <div class="font-bold text-sm text-[var(--foreground)] mb-1">Linear Methods &amp; TD Fixed Point</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0 leading-relaxed">Review why on-policy matrix <code class="font-mono">A</code> is positive definite&mdash;the exact property off-policy <code class="font-mono">&mu;<sub>b</sub></code> breaks.</p>
+          </a>
+          <a href="day-32-ch10-average-reward-differential-sarsa.html" class="block rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 no-underline hover:border-blue-500 transition">
+            <div class="text-xs font-semibold uppercase tracking-wider text-blue-600 mb-1">Previous &middot; Day 32</div>
+            <div class="font-bold text-sm text-[var(--foreground)] mb-1">Average Reward &amp; Differential Sarsa</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0 leading-relaxed">Revisit continuing on-policy control with differential returns before moving into off-policy stability theory.</p>
+          </a>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+            <div class="text-xs font-semibold uppercase tracking-wider text-emerald-600 mb-1">Up Next &middot; Day 34</div>
+            <div class="font-bold text-sm text-[var(--foreground)] mb-1">Linear Value-Function Geometry (&sect;11.4&ndash;11.6)</div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0 leading-relaxed">Visualize the Bellman operator <code class="font-mono">B<sub>&pi;</sub></code>, projection <code class="font-mono">&Pi;</code>, and why VE, BE, and PBE define different targets.</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- STICKY RIGHT TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-2">
+      <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] px-3 mb-2">On This Page</div>
+      <nav aria-label="Table of contents">
+        <a href="#overview" class="toc-link active">Overview &amp; Core Intuition</a>
+        <a href="#semi-gradient" class="toc-link">1. Semi-Gradient Off-Policy</a>
+        <a href="#divergence-examples" class="toc-link">2. w &rarr; 2w &amp; Least-Squares DP</a>
+        <a href="#baird" class="toc-link">3. Baird&rsquo;s Counterexample</a>
+        <a href="#deadly-triad" class="toc-link">4. The Deadly Triad</a>
+        <a href="#lab" class="toc-link">5. Hands-On Python Lab</a>
+        <a href="#next" class="toc-link">What&rsquo;s Next</a>
+      </nav>
+    </aside>
+
+  </div>
+
+  <script>
+    // =========================================================
+    // WIDGET 1: 2-STATE w -> 2w & TSITSIKLIS-VAN ROY (EX. 11.1)
+    // =========================================================
+    (function () {
+      let mode = 'td'; // 'td' | 'tvr'
+      let gamma = 0.90, alpha = 0.10, eps = 0.05;
+      let hist = [10.0];
+      let timer = null;
+
+      const svg = document.getElementById('m1-svg');
+      const note = document.getElementById('m1-note');
+      const tabTd = document.getElementById('m1-tab-td');
+      const tabTvr = document.getElementById('m1-tab-tvr');
+      const slG = document.getElementById('m1-g'), lblG = document.getElementById('m1-g-lbl');
+      const slA = document.getElementById('m1-a'), lblA = document.getElementById('m1-a-lbl'), wrapA = document.getElementById('m1-a-wrap');
+      const slE = document.getElementById('m1-e'), lblE = document.getElementById('m1-e-lbl'), wrapE = document.getElementById('m1-e-wrap');
+      const btnPlay = document.getElementById('m1-play');
+
+      function multiplier() {
+        return mode === 'td' ? 1 + alpha * (2 * gamma - 1) : gamma * (6 - 4 * eps) / 5;
+      }
+
+      function stepOnce() {
+        if (hist.length >= 26) { stopPlay(); return; }
+        const cur = hist[hist.length - 1];
+        const next = Math.min(cur * multiplier(), 1e6);
+        hist.push(next);
+        render();
+      }
+
+      function stopPlay() {
+        if (timer) { clearInterval(timer); timer = null; btnPlay.textContent = 'Auto-Play'; }
+      }
+
+      function resetSim() {
+        stopPlay();
+        hist = [10.0];
+        render();
+      }
+
+      function render() {
+        const m = multiplier();
+        const diverges = m > 1.00001;
+        const t = hist.length - 1;
+        const w = hist[t];
+        const w2 = 2 * w;
+        const badgeFill = diverges ? '#fca5a5' : '#c5f0b4';
+        const badgeText = diverges ? '#7f1d1d' : '#14532d';
+        const statusStr = diverges ? `DIVERGES (×${m.toFixed(3)} / step)` : `CONVERGES (×${m.toFixed(3)} / step)`;
+
+        // Left diagram: 2-state w -> 2w (plus terminal state in TVR mode)
+        const tvrExtra = mode === 'tvr' ? `
+          <path d="M 220 96 C 248 56, 286 56, 260 100" fill="none" stroke="#111827" stroke-width="1.6" marker-end="url(#m1-arr)" />
+          <text x="255" y="64" text-anchor="middle" font-size="11" font-weight="600" fill="#1e3a8a">1&minus;&varepsilon;=${(1-eps).toFixed(2)}</text>
+          <line x1="252" y1="126" x2="292" y2="126" stroke="#111827" stroke-width="1.7" marker-end="url(#m1-arr)" />
+          <text x="272" y="118" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">&varepsilon;=${eps.toFixed(2)}</text>
+          <rect x="294" y="112" width="28" height="28" rx="3" fill="#e8d9be" stroke="#111827" stroke-width="1.8" />
+          <text x="308" y="155" text-anchor="middle" font-size="10.5" fill="#475569">Term</text>
+        ` : `
+          <line x1="252" y1="126" x2="300" y2="126" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#m1-arr)" />
+          <text x="282" y="115" text-anchor="middle" font-size="10.5" font-style="italic" fill="#64748b">&rho;=0 (skipped)</text>
+        `;
+
+        // Right trajectory chart
+        const gx0 = 385, gy0 = 200, gw = 325, gh = 148;
+        const maxVal = Math.max(20, ...hist) * 1.12;
+        const pts = hist.map((val, idx) => {
+          const x = gx0 + (idx / 25) * gw;
+          const y = gy0 - Math.min(1, val / maxVal) * gh;
+          return `${x.toFixed(1)},${y.toFixed(1)}`;
+        }).join(' ');
+        const lastX = gx0 + (t / 25) * gw;
+        const lastY = gy0 - Math.min(1, w / maxVal) * gh;
+
+        svg.innerHTML = `
+          <defs>
+            <marker id="m1-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+            </marker>
+          </defs>
+          <rect x="12" y="12" width="322" height="220" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.4" />
+          <text x="173" y="34" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e293b">
+            ${mode === 'td' ? 'Two-State Semi-Gradient TD(0)' : 'Tsitsiklis & Van Roy (Exact LS-DP)'}
+          </text>
+
+          <circle cx="80" cy="126" r="34" fill="#dbeafe" stroke="#111827" stroke-width="1.9" />
+          <text x="80" y="119" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">v&#770; = w</text>
+          <text x="80" y="138" text-anchor="middle" font-size="12" font-family="monospace" font-weight="700" fill="#1e3a8a">${w.toFixed(1)}</text>
+
+          <line x1="114" y1="126" x2="180" y2="126" stroke="${diverges ? '#dc2626' : '#16a34a'}" stroke-width="2.4" marker-end="url(#m1-arr)" />
+          <text x="148" y="114" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">R = 0</text>
+          <text x="148" y="146" text-anchor="middle" font-size="10.5" fill="#475569">&rho; = 1</text>
+
+          <circle cx="218" cy="126" r="34" fill="#fef3b0" stroke="#111827" stroke-width="1.9" />
+          <text x="218" y="119" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">v&#770; = 2w</text>
+          <text x="218" y="138" text-anchor="middle" font-size="12" font-family="monospace" font-weight="700" fill="#92400e">${w2.toFixed(1)}</text>
+          ${tvrExtra}
+
+          <rect x="26" y="182" width="294" height="36" rx="8" fill="${badgeFill}" stroke="#111827" stroke-width="1.5" />
+          <text x="173" y="204" text-anchor="middle" font-size="12" font-weight="700" fill="${badgeText}">${statusStr}</text>
+
+          <!-- RIGHT CHART -->
+          <rect x="348" y="12" width="380" height="220" rx="12" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+          <text x="538" y="34" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e293b">Weight Evolution w_t (Step ${t} / 25)</text>
+          <line x1="${gx0}" y1="${gy0}" x2="${gx0 + gw}" y2="${gy0}" stroke="#111827" stroke-width="1.4" />
+          <line x1="${gx0}" y1="${gy0 - gh}" x2="${gx0}" y2="${gy0}" stroke="#111827" stroke-width="1.4" />
+          <line x1="${gx0}" y1="${gy0 - (10 / maxVal) * gh}" x2="${gx0 + gw}" y2="${gy0 - (10 / maxVal) * gh}" stroke="#cbd5e1" stroke-dasharray="3 3" />
+          <text x="${gx0 - 6}" y="${gy0 - (10 / maxVal) * gh + 4}" text-anchor="end" font-size="10.5" fill="#64748b">10</text>
+          <text x="${gx0 - 6}" y="${gy0 + 4}" text-anchor="end" font-size="10.5" fill="#64748b">0</text>
+          <text x="${gx0 - 6}" y="${gy0 - gh + 6}" text-anchor="end" font-size="10.5" fill="#64748b">${maxVal >= 1000 ? maxVal.toExponential(0) : maxVal.toFixed(0)}</text>
+          <text x="${gx0 + gw / 2}" y="220" text-anchor="middle" font-size="11" fill="#475569">Updates (t)</text>
+
+          <polyline points="${pts}" fill="none" stroke="${diverges ? '#dc2626' : '#16a34a'}" stroke-width="2.6" />
+          <circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="4.5" fill="${diverges ? '#dc2626' : '#16a34a'}" stroke="#111827" stroke-width="1.2" />
+          <text x="${Math.min(lastX + 8, gx0 + gw - 55).toFixed(1)}" y="${Math.max(54, lastY - 8).toFixed(1)}" font-size="11" font-family="monospace" font-weight="700" fill="#111827">w=${w.toFixed(1)}</text>
+        `;
+
+        const crit = mode === 'td' ? 0.5 : (5 / (6 - 4 * eps));
+        note.innerHTML = mode === 'td'
+          ? `<strong>Update rule:</strong> <code>w<sub>t+1</sub> = [1 + &alpha;(2&gamma; &minus; 1)] w<sub>t</sub> = ${m.toFixed(4)} w<sub>t</sub></code>. Critical threshold: <code>&gamma; &gt; 0.50</code>. Notice that shrinking <code>&alpha;</code> only slows divergence&mdash;it never fixes stability!`
+          : `<strong>Exact Least-Squares DP (Eq. 11.10):</strong> <code>w<sub>k+1</sub> = &gamma;(6 &minus; 4&varepsilon;)/5 &middot; w<sub>k</sub> = ${m.toFixed(4)} w<sub>k</sub></code>. Critical threshold: <code>&gamma; &gt; ${crit.toFixed(3)}</code>. Even finding the exact best linear fit at every sweep diverges!`;
+      }
+
+      function setMode(m) {
+        mode = m;
+        tabTd.className = m === 'td' ? 'px-2.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold' : 'px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold';
+        tabTvr.className = m === 'tvr' ? 'px-2.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold' : 'px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold';
+        wrapA.classList.toggle('hidden', m !== 'td');
+        wrapE.classList.toggle('hidden', m !== 'tvr');
+        resetSim();
+      }
+
+      tabTd.addEventListener('click', () => setMode('td'));
+      tabTvr.addEventListener('click', () => setMode('tvr'));
+      slG.addEventListener('input', () => { gamma = parseFloat(slG.value); lblG.textContent = gamma.toFixed(2); resetSim(); });
+      slA.addEventListener('input', () => { alpha = parseFloat(slA.value); lblA.textContent = alpha.toFixed(2); resetSim(); });
+      slE.addEventListener('input', () => { eps = parseFloat(slE.value); lblE.textContent = eps.toFixed(2); resetSim(); });
+      document.getElementById('m1-step').addEventListener('click', () => { stopPlay(); stepOnce(); });
+      document.getElementById('m1-reset').addEventListener('click', resetSim);
+      btnPlay.addEventListener('click', () => {
+        if (timer) { stopPlay(); return; }
+        if (hist.length >= 26) hist = [10.0];
+        btnPlay.textContent = 'Pause';
+        timer = setInterval(stepOnce, 180);
+      });
+      render();
+    })();
+
+    // =========================================================
+    // WIDGET 2: BAIRD'S COUNTEREXAMPLE SIMULATOR (FIG 11.1-11.2)
+    // =========================================================
+    (function () {
+      let mode = 'dp'; // 'dp' | 'td' | 'on'
+      let alpha = 0.01;
+      const gamma = 0.99;
+      let w = [1, 1, 1, 1, 1, 1, 10, 1];
+      let step = 0, curState = 0;
+      let hist = []; // {t, w8, w1, w7}
+
+      const svg = document.getElementById('b-svg');
+      const stat = document.getElementById('b-stat');
+      const note = document.getElementById('b-note');
+      const btnDp = document.getElementById('b-mode-dp');
+      const btnTd = document.getElementById('b-mode-td');
+      const btnOn = document.getElementById('b-mode-on');
+      const slA = document.getElementById('b-a'), lblA = document.getElementById('b-a-lbl');
+
+      // Seeded LCG for reproducible TD(0) trajectories
+      let seed = 42;
+      function rand() { seed = (1664525 * seed + 1013904223) >>> 0; return seed / 4294967296; }
+
+      function vHat(s) { return s < 6 ? 2 * w[s] + w[7] : w[6] + 2 * w[7]; }
+
+      function record() {
+        const wAvg = (w[0] + w[1] + w[2] + w[3] + w[4] + w[5]) / 6;
+        hist.push({ t: step, w8: w[7], w1: wAvg, w7: w[6] });
+      }
+
+      function simSteps(n) {
+        for (let k = 0; k < n; k++) {
+          if (step >= 1000) break;
+          if (mode === 'dp' || mode === 'on') {
+            const v7 = vHat(6);
+            const dw = [0, 0, 0, 0, 0, 0, 0, 0];
+            if (mode === 'dp') {
+              for (let s = 0; s < 6; s++) {
+                const d = gamma * v7 - vHat(s);
+                dw[s] += (alpha / 7) * d * 2;
+                dw[7] += (alpha / 7) * d * 1;
+              }
+              const d6 = gamma * v7 - v7;
+              dw[6] += (alpha / 7) * d6 * 1;
+              dw[7] += (alpha / 7) * d6 * 2;
+              curState = step % 7;
+            } else {
+              // On-policy distribution mu_pi puts 100% mass on state 7 (index 6)
+              const d6 = gamma * v7 - v7;
+              dw[6] += alpha * d6 * 1;
+              dw[7] += alpha * d6 * 2;
+              curState = 6;
+            }
+            for (let i = 0; i < 8; i++) w[i] = Math.max(-1e5, Math.min(1e5, w[i] + dw[i]));
+          } else {
+            // Semi-gradient off-policy TD(0): b(solid)=1/7, pi(solid)=1 -> rho=7 on solid, 0 on dashed
+            const isSolid = rand() < (1 / 7);
+            const nextS = isSolid ? 6 : Math.floor(rand() * 6);
+            if (isSolid) {
+              const rho = 7.0;
+              const d = gamma * vHat(6) - vHat(curState);
+              if (curState < 6) {
+                w[curState] += alpha * rho * d * 2;
+                w[7] += alpha * rho * d * 1;
+              } else {
+                w[6] += alpha * rho * d * 1;
+                w[7] += alpha * rho * d * 2;
+              }
+              for (let i = 0; i < 8; i++) w[i] = Math.max(-1e5, Math.min(1e5, w[i]));
+            }
+            curState = nextS;
+          }
+          step++;
+          if (step % 5 === 0 || step <= 25) record();
+        }
+        render();
+      }
+
+      function resetSim() {
+        w = [1, 1, 1, 1, 1, 1, 10, 1];
+        step = 0; curState = 0; seed = 42; hist = [];
+        record();
+        render();
+      }
+
+      function render() {
+        stat.textContent = `${mode === 'td' ? 'step' : 'sweep'} = ${step} · w8 = ${w[7].toFixed(2)} · w7 = ${w[6].toFixed(2)}`;
+
+        // Left: Baird's 7-state star graph
+        let star = '';
+        for (let i = 0; i < 6; i++) {
+          const cx = 42 + i * 50, cy = 84;
+          const active = curState === i && mode !== 'on';
+          const val = vHat(i);
+          star += `
+            <line x1="${cx}" y1="${cy + 20}" x2="167" y2="188" stroke="#111827" stroke-width="1.3" />
+            <circle cx="${cx}" cy="${cy}" r="20" fill="${active ? '#fef3b0' : '#dbeafe'}" stroke="${active ? '#2563eb' : '#111827'}" stroke-width="${active ? 2.4 : 1.5}" />
+            <text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#111827">s${i + 1}</text>
+            <text x="${cx}" y="${cy + 11}" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#1e3a8a">${val >= 1000 ? val.toExponential(0) : val.toFixed(0)}</text>
+          `;
+        }
+        const v7 = vHat(6);
+        const s7Active = curState === 6;
+
+        // Right: live multi-line weight plot
+        const gx0 = 385, gy0 = 236, gw = 330, gh = 176;
+        const maxY = Math.max(30, ...hist.map(p => Math.max(Math.abs(p.w8), Math.abs(p.w1), Math.abs(p.w7)))) * 1.1;
+        const minY = Math.min(0, ...hist.map(p => Math.min(p.w8, p.w1, p.w7)));
+        const span = Math.max(1, maxY - minY);
+        const yOf = val => gy0 - ((val - minY) / span) * gh;
+        const xOf = t => gx0 + (t / 1000) * gw;
+
+        const pathW8 = hist.map(p => `${xOf(p.t).toFixed(1)},${yOf(p.w8).toFixed(1)}`).join(' ');
+        const pathW1 = hist.map(p => `${xOf(p.t).toFixed(1)},${yOf(p.w1).toFixed(1)}`).join(' ');
+        const pathW7 = hist.map(p => `${xOf(p.t).toFixed(1)},${yOf(p.w7).toFixed(1)}`).join(' ');
+        const last = hist[hist.length - 1];
+
+        svg.innerHTML = `
+          <rect x="12" y="12" width="318" height="256" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.4" />
+          <text x="171" y="34" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e293b">Baird&rsquo;s 7-State Star (v&#770; live values)</text>
+          <text x="171" y="50" text-anchor="middle" font-size="10.5" fill="#475569">Solid &rarr; s7 (&pi;=1, b=1/7) &middot; Dashed &rarr; s1..s6 (b=6/7)</text>
+          ${star}
+          <path d="M 188 218 C 224 236, 224 190, 192 204" fill="none" stroke="#111827" stroke-width="1.6" />
+          <circle cx="167" cy="210" r="24" fill="${s7Active ? '#c5f0b4' : '#e9c5f5'}" stroke="${s7Active ? '#15803d' : '#111827'}" stroke-width="${s7Active ? 2.5 : 1.7}" />
+          <text x="167" y="207" text-anchor="middle" font-size="11" font-weight="700" fill="#111827">s7</text>
+          <text x="167" y="222" text-anchor="middle" font-size="10" font-family="monospace" font-weight="700" fill="#14532d">${v7 >= 1000 ? v7.toExponential(0) : v7.toFixed(1)}</text>
+          <text x="171" y="255" text-anchor="middle" font-size="10.5" font-style="italic" fill="#334155">True v_&pi;(s) = 0 everywhere (&gamma;=0.99, R=0)</text>
+
+          <rect x="344" y="12" width="384" height="256" rx="12" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+          <text x="536" y="34" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e293b">
+            Weight Components (${mode === 'dp' ? 'Uniform DP' : mode === 'td' ? 'Off-Policy TD(0)' : 'On-Policy DP'})
+          </text>
+          <line x1="${gx0}" y1="${yOf(0).toFixed(1)}" x2="${gx0 + gw}" y2="${yOf(0).toFixed(1)}" stroke="#cbd5e1" stroke-dasharray="3 3" />
+          <line x1="${gx0}" y1="${gy0}" x2="${gx0 + gw}" y2="${gy0}" stroke="#111827" stroke-width="1.4" />
+          <line x1="${gx0}" y1="${gy0 - gh}" x2="${gx0}" y2="${gy0}" stroke="#111827" stroke-width="1.4" />
+          <text x="${gx0 - 6}" y="${gy0 - gh + 6}" text-anchor="end" font-size="10" fill="#64748b">${maxY >= 1000 ? maxY.toExponential(0) : maxY.toFixed(0)}</text>
+          <text x="${gx0 - 6}" y="${yOf(0) + 4}" text-anchor="end" font-size="10" fill="#64748b">0</text>
+          <text x="${gx0}" y="252" font-size="10" fill="#64748b">0</text>
+          <text x="${gx0 + gw / 2}" y="252" text-anchor="middle" font-size="10.5" fill="#475569">${mode === 'td' ? 'Steps' : 'Sweeps'}</text>
+          <text x="${gx0 + gw}" y="252" text-anchor="end" font-size="10" fill="#64748b">1000</text>
+
+          <polyline points="${pathW8}" fill="none" stroke="#dc2626" stroke-width="2.4" />
+          <polyline points="${pathW1}" fill="none" stroke="#9333ea" stroke-width="2.0" />
+          <polyline points="${pathW7}" fill="none" stroke="#d97706" stroke-width="2.0" />
+
+          <!-- LEGEND -->
+          <rect x="394" y="44" width="224" height="22" rx="5" fill="#f8fafc" stroke="#e2e8f0" />
+          <circle cx="406" cy="55" r="4" fill="#dc2626" /><text x="414" y="59" font-size="10.5" font-weight="700" fill="#dc2626">w8</text>
+          <circle cx="456" cy="55" r="4" fill="#9333ea" /><text x="464" y="59" font-size="10.5" font-weight="700" fill="#9333ea">avg(w1..6)</text>
+          <circle cx="556" cy="55" r="4" fill="#d97706" /><text x="564" y="59" font-size="10.5" font-weight="700" fill="#d97706">w7</text>
+
+          <text x="${Math.min(xOf(last.t) + 5, gx0 + gw - 36).toFixed(1)}" y="${Math.max(76, yOf(last.w8) - 4).toFixed(1)}" font-size="10" font-weight="700" fill="#dc2626">${last.w8.toFixed(1)}</text>
+        `;
+
+        if (mode === 'dp') {
+          note.innerHTML = `<strong>Uniform Semi-Gradient DP (Eq. 11.9):</strong> Click <strong>Run 1000</strong> to watch <code>w<sub>8</sub></code> surge past <code>330</code> with zero randomness! Why? Six upper states push <code>w<sub>8</sub></code> upward toward <code>v&#770;(s<sub>7</sub>) = w<sub>7</sub> + 2w<sub>8</sub></code>, which doubles the impact on <code>s<sub>7</sub></code>.`;
+        } else if (mode === 'td') {
+          note.innerHTML = `<strong>Semi-Gradient Off-Policy TD(0) (Eq. 11.2):</strong> Dashed transitions have <code>&rho; = 0</code> (no update); solid transitions have <code>&rho; = 7</code> (big upward jumps). Over 1000 steps the jagged staircase explodes just like Figure 11.2 (left).`;
+        } else {
+          note.innerHTML = `<strong>On-Policy DP (&mu;<sub>&pi;</sub> concentrated on s<sub>7</sub>):</strong> Removing the off-policy distribution mismatch breaks the Deadly Triad! Now <code>v&#770;(s<sub>7</sub>)</code> decays smoothly toward the exact solution <code>0</code>&mdash;no explosion at all.`;
+        }
+      }
+
+      function setMode(m) {
+        mode = m;
+        btnDp.className = m === 'dp' ? 'px-2.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold' : 'px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold';
+        btnTd.className = m === 'td' ? 'px-2.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold' : 'px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold';
+        btnOn.className = m === 'on' ? 'px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold' : 'px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold';
+        resetSim();
+      }
+
+      btnDp.addEventListener('click', () => setMode('dp'));
+      btnTd.addEventListener('click', () => setMode('td'));
+      btnOn.addEventListener('click', () => setMode('on'));
+      slA.addEventListener('input', () => { alpha = parseFloat(slA.value); lblA.textContent = alpha.toFixed(3); resetSim(); });
+      document.getElementById('b-step').addEventListener('click', () => simSteps(25));
+      document.getElementById('b-run').addEventListener('click', () => { resetSim(); simSteps(1000); });
+      document.getElementById('b-reset').addEventListener('click', resetSim);
+      resetSim();
+    })();
+
+    // =========================================================
+    // COPY BUTTON & SCROLL-SPY TOC
+    // =========================================================
+    (function () {
+      const btn = document.getElementById('copy-lab-btn');
+      const code = document.getElementById('lab-code');
+      btn.addEventListener('click', () => {
+        navigator.clipboard.writeText(code.innerText).then(() => {
+          btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = 'Copy Snippet'; }, 1400);
+        });
+      });
+
+      const links = Array.from(document.querySelectorAll('.toc-link'));
+      const sections = links.map(l => document.querySelector(l.getAttribute('href'))).filter(Boolean);
+      const obs = new IntersectionObserver(entries => {
+        entries.forEach(e => {
+          if (e.isIntersecting) {
+            links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + e.target.id));
+          }
+        });
+      }, { rootMargin: '-18% 0px -68% 0px' });
+      sections.forEach(s => obs.observe(s));
+    })();
+  </script>
+</body>
+</html>
