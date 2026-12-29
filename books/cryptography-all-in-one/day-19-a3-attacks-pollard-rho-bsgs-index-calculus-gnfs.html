@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 19 &middot; Sieging the Fortress: BSGS, Pohlig&ndash;Hellman, Index Calculus &amp; GNFS</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 120%; }
+    .cryptex-root {
+      background:
+        radial-gradient(ellipse at 82% 8%, rgba(251, 191, 36, 0.08), transparent 44%),
+        radial-gradient(ellipse at 14% 46%, rgba(52, 211, 153, 0.07), transparent 44%),
+        radial-gradient(ellipse at 78% 84%, rgba(192, 132, 252, 0.08), transparent 42%),
+        #06090f;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .cryptex-stage {
+      background: #0b1220;
+      color: #e2e8f0;
+      border: 1.5px solid #1e293b;
+      border-radius: 16px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+    }
+    .cryptex-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      color: #e2e8f0;
+      background: #090e1a;
+    }
+    .cryptex-table th, .cryptex-table td {
+      border: 1.5px solid #283548;
+      padding: 9px 11px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .cryptex-table th {
+      text-align: center;
+      font-weight: 700;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    .cryptex-table th span {
+      display: block;
+      font-weight: 400;
+      font-style: italic;
+      color: #94a3b8;
+      font-size: 0.72rem;
+      margin-top: 2px;
+    }
+    .toc-link {
+      display: block;
+      padding: 5px 0 5px 12px;
+      border-left: 2px solid transparent;
+      color: #94a3b8;
+      font-size: 0.82rem;
+      text-decoration: none;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .toc-link:hover, .toc-link.active {
+      color: #34d399;
+      border-left-color: #34d399;
+      font-weight: 600;
+    }
+    .cryptex-btn {
+      transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .cryptex-btn:hover { transform: translateY(-1px); }
+    details summary { cursor: pointer; list-style: none; }
+    details summary::-webkit-details-marker { display: none; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #06090f;
+    --content: #090e1a;
+    --card: #0c1322;
+    --sidebar: #090e1a;
+    --border: #1e293b;
+    --card-border: #1e293b;
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --placeholder: #64748b;
+    --code-foreground: #34d399;
+    --primary: #10b981;
+    --primary-foreground: #022c22;
+    --secondary: #052e1c;
+    --secondary-foreground: #6ee7b7;
+    --accent: #2b1905;
+    --link: #34d399;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #f87171;
+    --chart-1: #34d399;
+    --chart-2: #fbbf24;
+    --chart-3: #c084fc;
+    --chart-4: #60a5fa;
+    --chart-5: #f87171;
+    --chart-6: #2dd4bf;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #06090f;
+    color: #e2e8f0;
+  }
+  .pub-nav-bar {
+    background: #090e1a;
+    border-bottom: 1px solid #1e293b;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #34d399;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    color: #fbbf24;
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: #052e1c;
+    border: 1px solid #10b981;
+    color: #6ee7b7 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="cryptex-root antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../cryptography-all-in-one.html">&larr; Codex Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-19-a3-attacks-pollard-rho-bsgs-index-calculus-gnfs.py" target="_blank" rel="noopener">Hacker Lab (.py)</a></div><div class="pub-nav-pills"><a href="day-18-a3-diffie-hellman-discrete-log-logjam.html">&larr; Day 18</a> &middot; <span style="font-weight:700;color:#fbbf24;">DAY 19 / 56 &middot; KL Ch.10 · SC Ch.9 · PC §12.7</span></div></div></nav>
+
+
+  <!-- TOP OBSIDIAN TELEMETRY BAR -->
+  <header class="sticky top-0 z-20 bg-[#06090f]/95 backdrop-blur border-b border-slate-800 px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-mono font-bold text-slate-950 bg-amber-400">&#9670;</span>
+        <span class="font-bold text-sm tracking-tight text-slate-100">Cryptography - All-in-one &middot; Day 19 / 56</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-full bg-purple-950/90 text-purple-300 border border-purple-700/70">Arc III &middot; Asymmetric Foundations</span>
+        <span class="px-2.5 py-1 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">~60m Study</span>
+        <span class="hidden md:inline text-slate-400">KL Ch.10 &middot; SC Ch.9 &middot; PC &sect;12.7</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING GRIMOIRE -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER GRIMOIRE COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- SECTION 00: MYTH & THREAT HOOK (10 MIN)                   -->
+      <!-- ========================================================= -->
+      <section id="myth-hook" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-mono text-amber-300/90">ARC III: NUMBER-THEORY ALCHEMY &amp; TRAPDOORS &rsaquo; KL Ch.10 &middot; SC Ch.9 &middot; PC &sect;12.7</div>
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-white leading-tight">
+          Sieging the Fortress: Baby-Step Giant-Step, Pohlig&ndash;Hellman, Index Calculus &amp; GNFS
+        </h1>
+        <p class="text-base text-slate-300 leading-relaxed">
+          A developer is asked for &ldquo;128-bit security&rdquo; and dutifully generates a <strong class="text-rose-300">128-bit RSA modulus</strong> (<strong class="text-white">SC p.177</strong>)&mdash;a fatal confusion that OpenSSL&rsquo;s <code class="font-mono text-rose-300">openssl genrsa 31</code> doesn&rsquo;t even block, and that a laptop factors in milliseconds. Why does a 128-bit AES key resist every classical supercomputer on Earth while <strong class="text-amber-300">RSA-2048</strong> delivers only ~112-bit security? Because symmetric ciphers look like featureless black boxes where brute force (<code class="font-mono text-emerald-300">2<sup>n</sup></code>) reigns, whereas factoring and discrete logs over <code class="font-mono text-sky-300">&#8484;<sub>p</sub>*</code> carry rich <strong class="text-white">algebraic structure</strong>&mdash;and cryptanalysts wield square-root collision engines and sub-exponential smoothness sieves that carve thousands of bits down to tractable sizes (<strong class="text-white">KL Ch.10, PC &sect;12.7</strong>).
+        </p>
+
+        <!-- 1-Hour Cognitive Pacing Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-amber-300 font-bold">10m</span> Key-Size Illusion</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-emerald-300 font-bold">25m</span> Siege Engines &amp; Matrix</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-purple-300 font-bold">10m</span> Cryptex Playground</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-sky-300 font-bold">15m</span> Python Lab &amp; Seals</div>
+        </div>
+
+        <!-- Irreducible Security Seal Admonition -->
+        <div class="rounded-xl border border-amber-500/40 bg-[#0c1322] p-4 flex gap-3.5 items-start shadow-lg">
+          <div class="w-1 self-stretch rounded-full bg-gradient-to-b from-amber-400 via-emerald-400 to-purple-400 shrink-0"></div>
+          <div class="space-y-1.5 text-sm">
+            <div class="font-mono text-xs uppercase tracking-wider text-amber-300 font-bold">Irreducible Security Seal &middot; Representation Dictates Concrete Hardness</div>
+            <p class="text-slate-300 leading-relaxed">
+              Asymptotic &ldquo;not in P&rdquo; never tells you how many bits to deploy (<strong class="text-white">KL p.345</strong>). Generic group algorithms hit an optimal <strong class="text-emerald-300">&#937;(&radic;q)</strong> wall (so a 256-bit elliptic curve gives 128-bit security), whereas integers in <code class="font-mono">&#8484;<sub>N</sub>*</code> and <code class="font-mono">&#8484;<sub>p</sub>*</code> admit <strong class="text-rose-300">B-smooth factorization</strong>, collapsing complexity to sub-exponential <code class="font-mono text-amber-300">L<sub>N</sub>[1/3, c]</code> and forcing <strong class="text-white">2048&ndash;4096+ bit</strong> moduli. Never equate symmetric and asymmetric bit lengths (<strong class="text-white">PC &sect;12.7</strong>).
+            </p>
+          </div>
+        </div>
+
+        <!-- 3-Card Threat Verdict Strip -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-rose-300 font-bold">SUB-EXPONENTIAL GAP</div>
+            <div class="text-slate-300 leading-relaxed">GNFS scales as <code class="text-amber-200">exp(1.92&middot;n<sup>1/3</sup>(ln n)<sup>2/3</sup>)</code>. Doubling RSA from 1024 to 2048 bits only adds ~30&ndash;40 bits of security, not 1024!</div>
+          </div>
+          <div class="rounded-xl border border-amber-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-amber-300 font-bold">SMOOTHNESS COLLAPSE</div>
+            <div class="text-slate-300 leading-relaxed">Smooth <code class="text-amber-200">p&minus;1</code> falls to Pollard&rsquo;s <code class="text-white">p&minus;1</code>; composite group order <code class="text-white">q = &prod;p<sub>i</sub><sup>e<sub>i</sub></sup></code> shatters via Pohlig&ndash;Hellman + CRT.</div>
+          </div>
+          <div class="rounded-xl border border-purple-800/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="text-purple-300 font-bold">NOT NP-COMPLETE</div>
+            <div class="text-slate-300 leading-relaxed">SC p.173: Unique factorization &amp; algebraic symmetry let GNFS (classical) and Shor (quantum) slice through&mdash;unlike NP-complete problems.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 01: FACTORING SIEGE ENGINES (12 MIN)              -->
+      <!-- ========================================================= -->
+      <section id="factoring-siege" class="space-y-4 scroll-mt-20">
+        <div class="flex items-center gap-2 text-xs font-mono text-emerald-300 uppercase tracking-wider">
+          <span class="px-2 py-0.5 rounded bg-emerald-950 border border-emerald-700/70">01 &middot; 12m</span>
+          <span>Factoring Siege Engines: Trial Division to GNFS (KL &sect;10.1 &middot; SC Ch.9 &middot; PC &sect;12.7)</span>
+        </div>
+        <h2 class="text-2xl font-bold text-white">Breaking N = p&middot;q: From Birthday Cycles to Smoothness Sieves</h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Trial division up to <code class="font-mono">&radic;N</code> checks <code class="font-mono">O(2<sup>n/2</sup>/n)</code> primes (<strong class="text-white">SC p.172</strong>)&mdash;impractical even at 256 bits. Yet four escalating siege engines systematically tear down that exponent (<strong class="text-white">KL &sect;10.1</strong>):
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono font-bold text-amber-300">1. Pollard&rsquo;s p&minus;1 (Special-Purpose &middot; KL Alg 10.1)</div>
+            <p class="text-slate-300 leading-relaxed">
+              If <code class="font-mono text-amber-200">(p&minus;1) | B</code> but <code class="font-mono">(q&minus;1) &#8740; B</code>, then <code class="font-mono text-emerald-300">y = x<sup>B</sup> &minus; 1 mod N</code> maps via CRT to <code class="font-mono">(0, x<sub>q</sub><sup>B</sup>&minus;1)</code>. One <code class="font-mono text-white">gcd(y, N)</code> extracts <code class="font-mono text-rose-300">p</code>! Strong primes thwart it, though uniform 1024-bit primes already have negligible smooth probability.
+            </p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono font-bold text-sky-300">2. Pollard&rsquo;s Rho (General &middot; O(N<sup>1/4</sup>), O(1) RAM)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Walk <code class="font-mono text-sky-200">x<sub>i+1</sub> = x<sub>i</sub>&sup2; + 1 mod N</code> using Floyd&rsquo;s tortoise/hare (<code class="font-mono">x, x&prime; = F(F(x&prime;))</code>). By the birthday bound over <code class="font-mono">&#8484;<sub>p</sub>*</code>, a collision <code class="font-mono">x &equiv; x&prime; (mod p)</code> arrives in <code class="font-mono text-emerald-300">O(&radic;p) = O(N<sup>1/4</sup>)</code> steps with constant memory, yielding <code class="font-mono text-white">gcd(x&minus;x&prime;, N) = p</code>.
+            </p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono font-bold text-purple-300">3. Quadratic Sieve (Sub-Exponential &middot; L<sub>N</sub>[1/2])</div>
+            <p class="text-slate-300 leading-relaxed">
+              Seeks <code class="font-mono text-purple-200">X&sup2; &equiv; Y&sup2; (mod N)</code> with <code class="font-mono">X &not;&equiv; &plusmn;Y</code> so <code class="font-mono">gcd(X&minus;Y, N) = p</code>. Sieves <code class="font-mono">q<sub>i</sub> = x<sub>i</sub>&sup2; &minus; N</code> that factor over small primes <code class="font-mono">&le; B</code> (<strong>B-smooth</strong>), then runs <strong class="text-white">GF(2) Gaussian elimination</strong> on exponent parity rows to combine them into a perfect square (<strong class="text-white">KL Ex. 10.3</strong>). Fastest up to ~300 bits.
+            </p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono font-bold text-rose-300">4. General Number Field Sieve (Fastest &middot; L<sub>N</sub>[1/3])</div>
+            <p class="text-slate-300 leading-relaxed">
+              Lifts smoothness sieving into algebraic number fields, shrinking the exponent from <code class="font-mono">n<sup>1/2</sup></code> to <code class="font-mono text-rose-200">n<sup>1/3</sup>(ln n)<sup>2/3</sup></code>. Broke RSA-200 (663-bit, 2005) and RSA-768 (768-bit, ~2,000 CPU-yrs, 2009, <strong class="text-white">SC p.173</strong>). Sets modern RSA/DH minimums at <strong class="text-emerald-300">&ge; 2048&ndash;3072 bits</strong>.
+            </p>
+          </div>
+        </div>
+
+        <!-- SVG 1: Key-Size vs Effective Classical Security Divergence -->
+        <div class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <div class="text-xs font-mono text-slate-400 mb-2 uppercase tracking-wider">Fig 19.1 &middot; Why Asymmetric Keys Explode: Linear (AES) vs. Square-Root (ECC) vs. Sub-Exponential L<sub>N</sub>[1/3] (RSA / DH)</div>
+          <svg viewBox="0 0 760 270" class="w-full min-w-[600px] h-auto" role="img" aria-label="Comparison of key length growth for symmetric ciphers, elliptic curve groups, and RSA or finite-field Diffie-Hellman under GNFS">
+            <defs>
+              <linearGradient id="gnfsZone" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#f87171" stop-opacity="0.18"/>
+                <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.06"/>
+              </linearGradient>
+            </defs>
+            <!-- Axes & Grid -->
+            <rect x="64" y="24" width="668" height="196" rx="10" fill="#090e1a" stroke="#1e293b" stroke-width="1.5"/>
+            <line x1="64" y1="73" x2="732" y2="73" stroke="#1e293b" stroke-dasharray="4 4"/>
+            <line x1="64" y1="122" x2="732" y2="122" stroke="#1e293b" stroke-dasharray="4 4"/>
+            <line x1="64" y1="171" x2="732" y2="171" stroke="#1e293b" stroke-dasharray="4 4"/>
+            <!-- Danger Zone (< 80-bit security) -->
+            <rect x="64" y="171" width="668" height="49" fill="url(#gnfsZone)"/>
+            <text x="545" y="201" fill="#f87171" font-size="12" font-family="ui-monospace, monospace" font-weight="700">BROKEN ZONE (&lt; 80-bit)</text>
+
+            <!-- Y-Axis Labels (Effective Security Bits) -->
+            <text x="56" y="34" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="end">256b</text>
+            <text x="56" y="77" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="end">128b</text>
+            <text x="56" y="126" fill="#fbbf24" font-size="12" font-family="ui-monospace, monospace" text-anchor="end">112b</text>
+            <text x="56" y="175" fill="#f87171" font-size="12" font-family="ui-monospace, monospace" text-anchor="end">80b</text>
+            <text x="56" y="220" fill="#64748b" font-size="12" font-family="ui-monospace, monospace" text-anchor="end">0</text>
+            <text x="16" y="125" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace" transform="rotate(-90 16 125)" text-anchor="middle">Security (bits)</text>
+
+            <!-- X-Axis Ticks (Key Bit Length, log-spaced visual landmarks) -->
+            <text x="120" y="242" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">128</text>
+            <text x="220" y="242" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">256</text>
+            <text x="330" y="242" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">512</text>
+            <text x="440" y="242" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">1024</text>
+            <text x="550" y="242" fill="#fbbf24" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">2048</text>
+            <text x="640" y="242" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">3072</text>
+            <text x="712" y="242" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">4096</text>
+            <text x="400" y="262" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Key / Modulus Size (bits)</text>
+
+            <!-- Curve 1: Symmetric AES (128->128b, 256->256b) -->
+            <path d="M 85 180 L 120 73 L 220 30" fill="none" stroke="#34d399" stroke-width="2.5"/>
+            <circle cx="120" cy="73" r="5" fill="#052e1c" stroke="#34d399" stroke-width="2"/>
+            <circle cx="220" cy="30" r="5" fill="#052e1c" stroke="#34d399" stroke-width="2"/>
+            <rect x="130" y="34" width="174" height="22" rx="6" fill="#052e1c" stroke="#34d399" stroke-width="1.2"/>
+            <text x="217" y="49" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">AES / ChaCha: O(2&#8319;)</text>
+
+            <!-- Curve 2: Generic ECC (256->128b, 512->256b) -->
+            <path d="M 120 192 L 220 73 L 330 30" fill="none" stroke="#c084fc" stroke-width="2.5"/>
+            <circle cx="220" cy="73" r="5" fill="#240b3b" stroke="#c084fc" stroke-width="2"/>
+            <rect x="260" y="57" width="194" height="22" rx="6" fill="#240b3b" stroke="#c084fc" stroke-width="1.2"/>
+            <text x="357" y="72" fill="#c084fc" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">ECC: Generic O(&radic;q)</text>
+
+            <!-- Curve 3: RSA & Z_p* DH under GNFS L_N[1/3] -->
+            <path d="M 120 212 C 250 205, 360 185, 440 171 S 560 122, 640 73 L 712 56" fill="none" stroke="#fbbf24" stroke-width="2.75"/>
+            <circle cx="330" cy="195" r="4.5" fill="#2f090c" stroke="#f87171" stroke-width="2"/>
+            <circle cx="440" cy="171" r="4.5" fill="#2f090c" stroke="#f87171" stroke-width="2"/>
+            <circle cx="550" cy="122" r="5" fill="#2b1905" stroke="#fbbf24" stroke-width="2"/>
+            <circle cx="640" cy="73" r="5" fill="#052e1c" stroke="#34d399" stroke-width="2"/>
+
+            <!-- Callout Labels on GNFS Curve -->
+            <text x="330" y="185" fill="#f87171" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">512b Logjam</text>
+            <text x="440" y="160" fill="#fca5a5" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">1024b (~80b)</text>
+            <rect x="492" y="128" width="128" height="22" rx="6" fill="#2b1905" stroke="#fbbf24" stroke-width="1.2"/>
+            <text x="556" y="143" fill="#fbbf24" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">2048b = 112b</text>
+            <rect x="572" y="84" width="146" height="22" rx="6" fill="#0c2342" stroke="#60a5fa" stroke-width="1.2"/>
+            <text x="645" y="99" fill="#60a5fa" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">3072b = 128b</text>
+          </svg>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 02: DLP SIEGE & ZOOMED SUB-CIRCUIT (13 MIN)       -->
+      <!-- ========================================================= -->
+      <section id="dlp-siege" class="space-y-4 scroll-mt-20">
+        <div class="flex items-center gap-2 text-xs font-mono text-emerald-300 uppercase tracking-wider">
+          <span class="px-2 py-0.5 rounded bg-emerald-950 border border-emerald-700/70">02 &middot; 13m</span>
+          <span>Discrete-Log Sieges &amp; Index Calculus Sub-Circuit (KL &sect;10.2&ndash;10.3 &middot; SC p.178)</span>
+        </div>
+        <h2 class="text-2xl font-bold text-white">Generic Square-Root Barriers vs. Smoothness Linear Algebra</h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Given <code class="font-mono text-emerald-300">g, h = g<sup>x</sup></code> in a cyclic group <code class="font-mono">&#120126;</code> of order <code class="font-mono">q</code>, brute force takes <code class="font-mono">O(q)</code>. Three <strong class="text-white">generic algorithms</strong> work in <em>any</em> group (<strong class="text-white">KL &sect;10.2</strong>):
+          (1) <strong class="text-amber-300">Pohlig&ndash;Hellman</strong> splits composite order <code class="font-mono">q = &prod;p<sub>i</sub><sup>e<sub>i</sub></sup></code> into subgroup DLPs <code class="font-mono">(g<sup>q/q<sub>i</sub></sup>)<sup>x</sup> = h<sup>q/q<sub>i</sub></sup></code> and stitches <code class="font-mono">x</code> via CRT&mdash;reducing hardness to the <em>largest</em> prime factor <code class="font-mono">p<sub>max</sub></code>;
+          (2) <strong class="text-sky-300">Shanks&rsquo; BSGS</strong> marks giant steps <code class="font-mono">g<sup>kt</sup></code> (<code class="font-mono">t = &lfloor;&radic;q&rfloor;</code>) and probes baby steps <code class="font-mono">h&middot;g<sup>i</sup></code> to collide in <code class="font-mono">O(&radic;q)</code> time &amp; <code class="font-mono">O(&radic;q)</code> RAM; and
+          (3) <strong class="text-purple-300">Pollard&rsquo;s Rho</strong> exploits collision duality on <code class="font-mono">H<sub>g,h</sub>(a,b) = g<sup>a</sup>h<sup>b</sup></code> to hit the exact same <code class="font-mono">O(&radic;q)</code> time in <strong class="text-emerald-300">O(1) constant RAM</strong>!
+        </p>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Because <code class="font-mono">&#937;(&radic;q)</code> is provably optimal for generic black-box groups, beating it requires exploiting the <em>concrete bit encoding</em> of <code class="font-mono">&#8484;<sub>p</sub>*</code>. <strong class="text-amber-300">Index Calculus</strong> (<strong class="text-white">KL &sect;10.3</strong>) and its algebraic cousin <strong class="text-rose-300">NFS-DLP</strong> do exactly that&mdash;turning discrete logs into a two-stage smoothness &amp; linear algebra factory whose heavy first phase depends <em>only</em> on <code class="font-mono">(p, g)</code>, enabling the 2015 <strong class="text-rose-300">Logjam</strong> precomputation attack (1 week once per 512-bit prime, then ~70 seconds per victim, <strong class="text-white">SC p.178</strong>).
+        </p>
+
+        <!-- SVG 2: ZOOMED-COMPONENT OBSIDIAN DIAGRAM (INDEX CALCULUS PIPELINE -> LINEAR ALGEBRA CORE) -->
+        <div class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <div class="text-xs font-mono text-slate-400 mb-2 uppercase tracking-wider">Fig 19.2 &middot; Index Calculus Pipeline with Zoomed Algebraic Core (KL &sect;10.3 &middot; Example 10.8: p = 101, g = 3, h = 87)</div>
+          <svg viewBox="0 0 760 400" class="w-full min-w-[620px] h-auto" role="img" aria-label="Index calculus pipeline highlighting the linear algebra factor-base solver zoomed into Katz and Lindell Example 10.8">
+            <defs>
+              <marker id="arrSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M0,1 L9,5 L0,9 Z" fill="#60a5fa"/>
+              </marker>
+              <marker id="arrEm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M0,1 L9,5 L0,9 Z" fill="#34d399"/>
+              </marker>
+            </defs>
+
+            <!-- Top-Level Stage Label -->
+            <text x="18" y="22" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" font-weight="700">PHASE 1: OFFLINE PRECOMPUTATION (DEPENDS ONLY ON p, g)</text>
+            <text x="580" y="22" fill="#f87171" font-size="12" font-family="ui-monospace, monospace" font-weight="700">PHASE 2: ONLINE</text>
+
+            <!-- Top-Level Flow Boxes -->
+            <rect x="18" y="34" width="150" height="68" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75"/>
+            <text x="93" y="58" fill="#60a5fa" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">1. Factor Base</text>
+            <text x="93" y="76" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Primes p&#8321;..p&#8342; &le; B</text>
+            <text x="93" y="93" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Fix smoothness B</text>
+
+            <line x1="168" y1="68" x2="196" y2="68" stroke="#60a5fa" stroke-width="2" marker-end="url(#arrSky)"/>
+
+            <rect x="198" y="34" width="154" height="68" rx="10" fill="#240b3b" stroke="#c084fc" stroke-width="1.75"/>
+            <text x="275" y="58" fill="#c084fc" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">2. Smooth Sieve</text>
+            <text x="275" y="76" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">g^x&#8336; mod p = &prod;p&#7522;^e</text>
+            <text x="275" y="93" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Collect &ell; &ge; k rels</text>
+
+            <line x1="352" y1="68" x2="380" y2="68" stroke="#60a5fa" stroke-width="2" marker-end="url(#arrSky)"/>
+
+            <!-- FOCAL MODULE IN ARCANE GOLD -->
+            <rect x="382" y="30" width="178" height="76" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="6 4"/>
+            <text x="471" y="55" fill="#fbbf24" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">3. Linear Algebra</text>
+            <text x="471" y="74" fill="#fde68a" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">Solve log&#8338;(p&#7522;) mod</text>
+            <text x="471" y="92" fill="#fde68a" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">(p&minus;1) &middot; Cache DB</text>
+
+            <line x1="560" y1="68" x2="588" y2="68" stroke="#34d399" stroke-width="2" marker-end="url(#arrEm)"/>
+
+            <rect x="590" y="34" width="152" height="68" rx="10" fill="#2f090c" stroke="#f87171" stroke-width="1.75"/>
+            <text x="666" y="58" fill="#f87171" font-size="13" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">4. Fast Descent</text>
+            <text x="666" y="76" fill="#fecaca" font-size="12" font-family="ui-monospace, monospace" text-anchor="middle">g^s&middot;h = &prod;p&#7522;^e&#7522;</text>
+            <text x="666" y="93" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">&rArr; log&#8338;(h) in sec!</text>
+
+            <!-- DIVERGING AZURE PROJECTION CONE -->
+            <polygon points="382,106 560,106 736,162 24,162" fill="#3b82f6" opacity="0.16"/>
+            <line x1="382" y1="106" x2="24" y2="162" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <line x1="560" y1="106" x2="736" y2="162" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <rect x="275" y="122" width="210" height="24" rx="12" fill="#0c2342" stroke="#60a5fa" stroke-width="1.2"/>
+            <text x="380" y="138" fill="#93c5fd" font-size="12" font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">ZOOM: LOG-LINEAR SOLVER</text>
+
+            <!-- ZOOMED-IN SUB-CIRCUIT PANEL -->
+            <rect x="24" y="162" width="712" height="222" rx="12" fill="#090e1a" stroke="#fbbf24" stroke-width="1.75"/>
+
+            <!-- Left Column inside Zoom: Smooth Relations -> Linear System -->
+            <rect x="42" y="180" width="322" height="186" rx="10" fill="#0c1322" stroke="#334155" stroke-width="1.4"/>
+            <text x="56" y="202" fill="#fbbf24" font-size="13" font-family="ui-monospace, monospace" font-weight="700">A. B-Smooth Relations (mod 101)</text>
+            <text x="56" y="226" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">3&#185;&#8304; &equiv; 65 = 5&middot;13  &rArr; 10 &equiv; L(5) + L(13)</text>
+            <text x="56" y="250" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">3&#185;&#178; &equiv; 80 = 2&#8308;&middot;5  &rArr; 12 &equiv; 4&middot;L(2) + L(5)</text>
+            <text x="56" y="274" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">3&#185;&#8308; &equiv; 13 = 13&#185;   &rArr; 14 &equiv; L(13)  (mod 100)</text>
+            <line x1="56" y1="290" x2="348" y2="290" stroke="#334155" stroke-dasharray="4 3"/>
+            <text x="56" y="312" fill="#34d399" font-size="12" font-family="ui-monospace, monospace" font-weight="700">Eliminate L(5), L(13) mod 100:</text>
+            <text x="56" y="334" fill="#fde68a" font-size="12" font-family="ui-monospace, monospace">(Eq2 + Eq3 &minus; Eq1) &rArr; 4&middot;L(2) &equiv; 16</text>
+            <text x="56" y="354" fill="#34d399" font-size="12" font-family="ui-monospace, monospace">Test {4,29,54,79} &rArr; log&#8323;(2) = 29!</text>
+
+            <!-- Arrow between Left & Right Zoom Panes -->
+            <line x1="364" y1="273" x2="394" y2="273" stroke="#34d399" stroke-width="2" marker-end="url(#arrEm)"/>
+
+            <!-- Right Column inside Zoom: Online Target + QS Duality Note -->
+            <rect x="396" y="180" width="322" height="106" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.5"/>
+            <text x="410" y="202" fill="#34d399" font-size="13" font-family="ui-monospace, monospace" font-weight="700">B. Instant Online Target (h = 87)</text>
+            <text x="410" y="226" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace">Pick s=5: 3&#8309;&middot;87 &equiv; 32 = 2&#8309; (mod 101)</text>
+            <text x="410" y="248" fill="#fde68a" font-size="12" font-family="ui-monospace, monospace">5 + log&#8323;(87) &equiv; 5&middot;log&#8323;(2) &equiv; 145</text>
+            <text x="410" y="272" fill="#34d399" font-size="13" font-family="ui-monospace, monospace" font-weight="700">&rArr; log&#8323;(87) = 140 mod 100 = 40!</text>
+
+            <rect x="396" y="298" width="322" height="68" rx="10" fill="#240b3b" stroke="#c084fc" stroke-width="1.4"/>
+            <text x="410" y="320" fill="#c084fc" font-size="12" font-family="ui-monospace, monospace" font-weight="700">QS / GNFS FACTORING DUALITY:</text>
+            <text x="410" y="340" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace">Same B-smooth matrix, solved mod 2</text>
+            <text x="410" y="357" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">instead of mod (p&minus;1) &rArr; X&sup2;&equiv;Y&sup2; mod N!</text>
+          </svg>
+        </div>
+
+        <!-- Cross-Source Synthesis Matrix -->
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="cryptex-table">
+            <thead>
+              <tr>
+                <th>Siege Engine <span>Source Reference</span></th>
+                <th>Target Problem <span>Generic vs. Specific</span></th>
+                <th>Time &amp; Space <span>Asymptotic Cost</span></th>
+                <th>Exploited Structure <span>Why It Works</span></th>
+                <th>Blue-Team Seal <span>How to Defend</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong class="text-amber-300">Pollard&rsquo;s p&minus;1</strong><br/><span class="text-slate-400">KL &sect;10.1.1</span></td>
+                <td>Factoring <code class="font-mono">N = pq</code><br/><span class="text-slate-400">Special-purpose</span></td>
+                <td><code class="font-mono text-amber-200">O(B log N)</code><br/>Space: <code class="font-mono">O(1)</code></td>
+                <td><code class="font-mono">p&minus;1</code> is B-smooth &rArr; <code class="font-mono">x<sup>B</sup>&minus;1 &equiv; 0 mod p</code></td>
+                <td>Random large primes (1024b+) or strong primes</td>
+              </tr>
+              <tr>
+                <td><strong class="text-sky-300">Pollard&rsquo;s Rho</strong><br/><span class="text-slate-400">KL &sect;10.1.2, &sect;10.2.3</span></td>
+                <td>Factoring &amp; DLP<br/><span class="text-emerald-300">Generic</span></td>
+                <td><code class="font-mono text-sky-200">O(N<sup>1/4</sup>) / O(&radic;q)</code><br/>Space: <strong class="text-emerald-300">O(1)</strong></td>
+                <td>Birthday collision via Floyd cycle walk (<code class="font-mono">g<sup>a</sup>h<sup>b</sup></code>)</td>
+                <td>Prime subgroup <code class="font-mono">q &ge; 2<sup>256</sup></code> (PC &sect;12.8)</td>
+              </tr>
+              <tr>
+                <td><strong class="text-sky-300">Shanks&rsquo; BSGS</strong><br/><span class="text-slate-400">KL &sect;10.2.2</span></td>
+                <td>Any cyclic DLP<br/><span class="text-emerald-300">Generic</span></td>
+                <td><code class="font-mono text-sky-200">O(&radic;q)</code><br/>Space: <code class="font-mono text-rose-300">O(&radic;q)</code></td>
+                <td>Meet-in-the-middle on <code class="font-mono">g<sup>kt</sup> = h&middot;g<sup>i</sup></code></td>
+                <td>Prime subgroup <code class="font-mono">q &ge; 2<sup>256</sup></code> (&rArr; <code class="font-mono">2<sup>128</sup></code> work)</td>
+              </tr>
+              <tr>
+                <td><strong class="text-rose-300">Pohlig&ndash;Hellman</strong><br/><span class="text-slate-400">KL &sect;10.2.1</span></td>
+                <td>Composite-order DLP<br/><span class="text-emerald-300">Generic</span></td>
+                <td><code class="font-mono text-rose-200">O(&Sigma; e<sub>i</sub>&radic;p<sub>i</sub>)</code><br/>+ CRT stitch</td>
+                <td>Projects into prime subgroups <code class="font-mono">p<sub>i</sub> | q</code></td>
+                <td>Mandate prime order <code class="font-mono">q</code> &amp; check <code class="font-mono">Y<sup>q</sup>&equiv;1</code></td>
+              </tr>
+              <tr>
+                <td><strong class="text-purple-300">Quadratic Sieve / Index Calculus</strong><br/><span class="text-slate-400">KL &sect;10.1.3, &sect;10.3</span></td>
+                <td>Factoring &amp; <code class="font-mono">&#8484;<sub>p</sub>*</code> DLP<br/><span class="text-rose-300">Non-generic</span></td>
+                <td><code class="font-mono text-purple-200">L<sub>N</sub>[1/2, c]</code><br/>Sub-exponential</td>
+                <td>B-smooth integer relations + linear algebra</td>
+                <td>Switch to ECC (no smoothness map!) or large <code class="font-mono">p</code></td>
+              </tr>
+              <tr>
+                <td><strong class="text-rose-300">GNFS / NFS-DLP</strong><br/><span class="text-slate-400">SC Ch.9 &middot; PC &sect;12.7</span></td>
+                <td>RSA &amp; <code class="font-mono">&#8484;<sub>p</sub>*</code> DLP<br/><span class="text-rose-300">Non-generic</span></td>
+                <td><code class="font-mono text-rose-200">L<sub>N</sub>[1/3, 1.92]</code><br/>Fastest classical</td>
+                <td>Algebraic number-field smoothness + sparse LA</td>
+                <td><code class="font-mono">&ge; 2048b</code> min, <code class="font-mono">3072&ndash;4096b</code> target, 8192b agile</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 03: CRYPTEX PLAYGROUND (10 MIN)                   -->
+      <!-- ========================================================= -->
+      <section id="cryptex-playground" class="space-y-6 scroll-mt-20">
+        <div class="flex items-center gap-2 text-xs font-mono text-purple-300 uppercase tracking-wider">
+          <span class="px-2 py-0.5 rounded bg-purple-950 border border-purple-700/70">03 &middot; 10m</span>
+          <span>Cryptex Playground: Live BSGS / Pohlig&ndash;Hellman Siege &amp; GNFS / QS Sizer</span>
+        </div>
+
+        <!-- WIDGET 1: BSGS vs POHLIG-HELLMAN LIVE SIEGE -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-lg font-bold text-white">Siege Bench I &middot; Shanks&rsquo; BSGS Collision vs. Pohlig&ndash;Hellman CRT Shatter</h3>
+              <p class="text-xs text-slate-400">Compare square-root table lookup (<code class="font-mono">O(&radic;q)</code>) against composite-order subgroup collapse (<code class="font-mono">O(&Sigma;&radic;p<sub>i</sub>)</code>).</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-xs font-mono">
+              <button id="btn-mode-bsgs" class="cryptex-btn px-2.5 py-1 rounded-lg bg-sky-950/90 border border-sky-500 text-sky-200 font-bold">BSGS Table</button>
+              <button id="btn-mode-ph" class="cryptex-btn px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300">Pohlig&ndash;Hellman CRT</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+            <label class="rounded-lg border border-slate-800 bg-[#090e1a] p-3 flex flex-col gap-1.5">
+              <span class="text-slate-400">Target Cyclic Group &#8484;<sub>p</sub>*</span>
+              <select id="dlp-group" class="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-amber-200">
+                <option value="29,2,28,2^2*7">KL Ex 10.7: p=29, g=2 (q=28 = 2&sup2;&middot;7)</option>
+                <option value="31,3,30,2*3*5">KL Ex 10.5: p=31, g=3 (q=30 = 2&middot;3&middot;5)</option>
+                <option value="211,2,210,2*3*5*7" selected>Smooth Trap: p=211, g=2 (q=210 = 2&middot;3&middot;5&middot;7)</option>
+                <option value="107,4,53,53">Safe Subgroup: p=107, g=4 (prime q=53)</option>
+              </select>
+            </label>
+            <label class="rounded-lg border border-slate-800 bg-[#090e1a] p-3 flex flex-col gap-1.5">
+              <span class="text-slate-400 flex justify-between">
+                <span>Hidden Secret x</span>
+                <span class="text-emerald-300 font-bold">x = <span id="dlp-x-val">137</span> &rArr; h = <span id="dlp-h-val">?</span></span>
+              </span>
+              <input id="dlp-x" type="range" min="1" max="209" value="137" class="accent-emerald-400 w-full"/>
+            </label>
+          </div>
+
+          <div id="dlp-stage-output" class="rounded-xl border border-slate-800 bg-[#090e1a] p-4 font-mono text-xs space-y-3"></div>
+        </div>
+
+        <!-- WIDGET 2: GNFS KEY SIZER + QUADRATIC SIEVE GF(2) EXPLORER -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-lg font-bold text-white">Siege Bench II &middot; GNFS Modulus Auditor &amp; Quadratic Sieve GF(2) Matrix</h3>
+              <p class="text-xs text-slate-400">Audit RSA/DH modulus bit-lengths against GNFS <code class="font-mono">L<sub>N</sub>[1/3]</code>, then inspect how KL Example 10.3 (<code class="font-mono">N=377753</code>) XORs smooth rows to factor <code class="font-mono">N</code>.</p>
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-slate-800 bg-[#090e1a] p-4 space-y-3 text-xs font-mono">
+            <label class="flex flex-col gap-1.5">
+              <span class="flex justify-between text-slate-300">
+                <span>RSA / Finite-Field DH Modulus Bit Length (n)</span>
+                <span id="gnfs-bits-label" class="text-amber-300 font-bold">2048 bits</span>
+              </span>
+              <input id="gnfs-slider" type="range" min="128" max="6800" step="64" value="2048" class="accent-amber-400 w-full"/>
+            </label>
+            <div id="gnfs-readout" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+          </div>
+
+          <!-- Mini Quadratic Sieve Row Toggle (KL Ex 10.3) -->
+          <div class="rounded-xl border border-slate-800 bg-[#090e1a] p-4 space-y-3 text-xs font-mono">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-purple-300 font-bold">KL Example 10.3 &middot; Quadratic Sieve Mod-2 Toggle (N = 377753)</div>
+              <button id="btn-qs-solve" class="cryptex-btn px-2.5 py-1 rounded-lg bg-emerald-950/90 border border-emerald-500 text-emerald-200 font-bold">Select All 4 Smooth Relations</button>
+            </div>
+            <div id="qs-rows" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+            <div id="qs-result" class="rounded-lg border border-slate-800 bg-[#0b1220] p-3"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 04: PYTHON HACKER LAB (15 MIN)                    -->
+      <!-- ========================================================= -->
+      <section id="hacker-lab" class="space-y-4 scroll-mt-20">
+        <div class="flex items-center gap-2 text-xs font-mono text-sky-300 uppercase tracking-wider">
+          <span class="px-2 py-0.5 rounded bg-sky-950 border border-sky-700/70">04 &middot; 15m</span>
+          <span>Red/Blue Python Hacker Lab (Stdlib-Only &middot; Verified)</span>
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-[#0c1322] overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-[#090e1a] border-b border-slate-800 text-xs font-mono">
+            <span class="text-emerald-300 font-bold">day-19-a3-attacks-pollard-rho-bsgs-index-calculus-gnfs.py</span>
+            <div class="flex items-center gap-2">
+              <button id="copy-lab-btn" class="cryptex-btn px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600">Copy Snippet</button>
+              <a href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-19-a3-attacks-pollard-rho-bsgs-index-calculus-gnfs.py" target="_blank" rel="noopener" class="cryptex-btn px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/50 font-bold">Full Lab on GitHub &nearr;</a>
+            </div>
+          </div>
+          <pre id="lab-code" class="p-4 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed"><code>def bsgs_dlp(g: int, h: int, p: int, order: int) -&gt; int | None:
+    """Shanks' Baby-Step / Giant-Step: O(sqrt(q)) time &amp; space (KL Alg 10.6)."""
+    t = math.isqrt(order) + 1
+    gt = pow(g, t, p)
+    giant_table = {}
+    cur = 1
+    for k in range(t + 1):
+        giant_table.setdefault(cur, k)
+        cur = (cur * gt) % p
+    cur_h = h % p
+    for i in range(t + 1):
+        if cur_h in giant_table:
+            return (giant_table[cur_h] * t - i) % order
+        cur_h = (cur_h * g) % p
+    return None
+
+def pollard_rho_factor(n: int) -&gt; int | None:
+    """Pollard's Rho factoring: O(N^1/4) time, O(1) RAM (KL Alg 10.2)."""
+    f = lambda v: (v * v + 1) % n
+    x = y = 2
+    for _ in range(200_000):
+        x, y = f(x), f(f(y))
+        d = math.gcd(abs(x - y), n)
+        if 1 &lt; d &lt; n:
+            return d
+    return None</code></pre>
+          <div class="px-4 py-2.5 bg-[#090e1a] border-t border-slate-800 text-xs font-mono text-slate-400">
+            Full script runs all 7 engines in &lt;5 ms: Pollard <code class="text-amber-300">p&minus;1</code> (78-bit weak N), Pollard Rho (51-bit N), Quadratic Sieve GF(2) (KL Ex. 10.3), BSGS &amp; Rho DLP (24-bit prime subgroup), Pohlig&ndash;Hellman (39-bit smooth prime), two-phase Index Calculus (<code class="text-purple-300">p=10007</code>), and GNFS sizing audit.
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 05: BEYOND THE SEAL & KEEPER'S 3-SEAL CHECK       -->
+      <!-- ========================================================= -->
+      <section id="beyond-seal" class="space-y-5 scroll-mt-20">
+        <div class="flex items-center gap-2 text-xs font-mono text-amber-300 uppercase tracking-wider">
+          <span class="px-2 py-0.5 rounded bg-amber-950 border border-amber-700/70">05 &middot; Seals</span>
+          <span>Beyond the Seal &amp; Keeper&rsquo;s 3-Seal Reconstruct Check</span>
+        </div>
+
+        <!-- 3-Card Continuity Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-sky-300 font-bold uppercase">Reminds &middot; Day 18</div>
+            <div class="font-bold text-white text-sm">Factoring &amp; DLP Assumptions</div>
+            <p class="text-slate-400 leading-relaxed">Yesterday proved why DH needs prime-order subgroups; today explains the exact Pohlig&ndash;Hellman and NFS sieves that enforce those bounds.</p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-emerald-300 font-bold uppercase">Bridges To &middot; Day 20</div>
+            <div class="font-bold text-white text-sm">RSA OAEP &amp; PSS</div>
+            <p class="text-slate-400 leading-relaxed">Even when GNFS cannot factor your 3072-bit modulus, textbook RSA fails algebraically&mdash;motivating randomized OAEP/PSS padding.</p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-1.5">
+            <div class="font-mono text-purple-300 font-bold uppercase">Bridges To &middot; Day 21</div>
+            <div class="font-bold text-white text-sm">Elliptic Curve Cryptography</div>
+            <p class="text-slate-400 leading-relaxed">Why does 256-bit ECC equal 3072-bit RSA? Because elliptic curves have no known smoothness factor base, trapping attackers at generic <code class="font-mono">O(&radic;q)</code>!</p>
+          </div>
+        </div>
+
+        <!-- Keeper's 3-Seal Check -->
+        <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2.5 text-xs">
+          <div class="font-mono text-amber-300 font-bold uppercase tracking-wider">Keeper&rsquo;s 3-Seal Reconstruct Check (Click to Reveal)</div>
+
+          <details class="rounded-lg border border-slate-800 bg-[#090e1a] p-3">
+            <summary class="font-semibold text-slate-100 flex items-center justify-between gap-2">
+              <span>Seal I: Why does a 256-bit elliptic curve match a 3072-bit finite-field DH prime?</span>
+              <span class="font-mono text-emerald-400 shrink-0">[Reveal]</span>
+            </summary>
+            <p class="mt-2 text-slate-300 leading-relaxed border-t border-slate-800 pt-2">
+              No sub-exponential smoothness sieve (Index Calculus / NFS) is known for general elliptic-curve groups, so attackers are stuck at the generic square-root barrier <code class="font-mono">O(&radic;q) = 2<sup>128</sup></code> (via BSGS or Pollard&rsquo;s Rho). By contrast, <code class="font-mono">&#8484;<sub>p</sub>*</code> admits integer smoothness and NFS-DLP running in <code class="font-mono">L<sub>p</sub>[1/3, c]</code>, requiring ~3072 bits to reach the same <code class="font-mono">2<sup>128</sup></code> cost.
+            </p>
+          </details>
+
+          <details class="rounded-lg border border-slate-800 bg-[#090e1a] p-3">
+            <summary class="font-semibold text-slate-100 flex items-center justify-between gap-2">
+              <span>Seal II: How does Pollard&rsquo;s Rho achieve the same O(&radic;q) DLP time as BSGS while using only O(1) memory?</span>
+              <span class="font-mono text-emerald-400 shrink-0">[Reveal]</span>
+            </summary>
+            <p class="mt-2 text-slate-300 leading-relaxed border-t border-slate-800 pt-2">
+              Instead of storing <code class="font-mono">&radic;q</code> giant steps in a hash table, Pollard&rsquo;s Rho exploits collision duality on <code class="font-mono">H<sub>g,h</sub>(a,b) = g<sup>a</sup>h<sup>b</sup></code> with a deterministic pseudorandom walk and Floyd&rsquo;s tortoise/hare pointers. Finding a collision <code class="font-mono">g<sup>a<sub>1</sub></sup>h<sup>b<sub>1</sub></sup> = g<sup>a<sub>2</sub></sup>h<sup>b<sub>2</sub></sup></code> takes expected <code class="font-mono">O(&radic;q)</code> steps and constant RAM, directly giving <code class="font-mono">x = (a<sub>1</sub>&minus;a<sub>2</sub>)(b<sub>2</sub>&minus;b<sub>1</sub>)<sup>&minus;1</sup> mod q</code>.
+            </p>
+          </details>
+
+          <details class="rounded-lg border border-slate-800 bg-[#090e1a] p-3">
+            <summary class="font-semibold text-slate-100 flex items-center justify-between gap-2">
+              <span>Seal III: What exact structural property of Index Calculus made the 2015 Logjam attack practical at internet scale?</span>
+              <span class="font-mono text-emerald-400 shrink-0">[Reveal]</span>
+            </summary>
+            <p class="mt-2 text-slate-300 leading-relaxed border-t border-slate-800 pt-2">
+              Index Calculus (and NFS-DLP) splits into an expensive <strong>Phase 1</strong> (sieving relations and solving the sparse linear system for factor-base logs) that depends <em>only</em> on the shared group <code class="font-mono">(p, g)</code>, and a tiny <strong>Phase 2</strong> (descent for one target <code class="font-mono">h</code>). Paying Phase 1 once (~1 week for a shared 512-bit prime) let attackers break every individual TLS handshake using that prime in ~70 seconds.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <!-- STICKY RIGHT "ON THIS SCROLL" TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-4">
+      <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+        <div class="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold">On This Scroll</div>
+        <nav id="toc-nav" class="space-y-0.5">
+          <a href="#myth-hook" class="toc-link active">00 &middot; Key-Size Illusion</a>
+          <a href="#factoring-siege" class="toc-link">01 &middot; Factoring Sieges</a>
+          <a href="#dlp-siege" class="toc-link">02 &middot; DLP &amp; Index Calculus</a>
+          <a href="#cryptex-playground" class="toc-link">03 &middot; Cryptex Playground</a>
+          <a href="#hacker-lab" class="toc-link">04 &middot; Python Hacker Lab</a>
+          <a href="#beyond-seal" class="toc-link">05 &middot; Beyond the Seal</a>
+        </nav>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2 text-xs font-mono">
+        <div class="text-amber-300 font-bold">KEY FORMULAS</div>
+        <div class="text-slate-300 leading-relaxed space-y-1.5">
+          <div><span class="text-sky-300">BSGS:</span> h&middot;g<sup>i</sup> = g<sup>kt</sup> &rArr; O(&radic;q)</div>
+          <div><span class="text-purple-300">Rho:</span> g<sup>a<sub>1</sub></sup>h<sup>b<sub>1</sub></sup> = g<sup>a<sub>2</sub></sup>h<sup>b<sub>2</sub></sup>, O(1)</div>
+          <div><span class="text-amber-300">P&ndash;H:</span> O(&Sigma;&radic;p<sub>i</sub>) + CRT</div>
+          <div><span class="text-rose-300">GNFS:</span> L<sub>N</sub>[1/3, 1.92]</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- VANILLA JS CRYPTEX ENGINE -->
+  <script>
+    (() => {
+      function modPow(base, exp, mod) {
+        let res = 1, b = ((base % mod) + mod) % mod, e = exp;
+        while (e > 0) {
+          if (e & 1) res = (res * b) % mod;
+          b = (b * b) % mod;
+          e >>= 1;
+        }
+        return res;
+      }
+      function gcd(a, b) {
+        a = Math.abs(a); b = Math.abs(b);
+        while (b) { [a, b] = [b, a % b]; }
+        return a;
+      }
+      function modInv(a, m) {
+        let t = 0, newT = 1, r = m, newR = ((a % m) + m) % m;
+        while (newR !== 0) {
+          const q = Math.floor(r / newR);
+          [t, newT] = [newT, t - q * newT];
+          [r, newR] = [newR, r - q * newR];
+        }
+        return r === 1 ? ((t % m) + m) % m : null;
+      }
+
+      // ---- WIDGET 1: BSGS vs POHLIG-HELLMAN ----
+      let dlpMode = 'bsgs';
+      const groupSel = document.getElementById('dlp-group');
+      const xSlider = document.getElementById('dlp-x');
+      const xVal = document.getElementById('dlp-x-val');
+      const hVal = document.getElementById('dlp-h-val');
+      const stageOut = document.getElementById('dlp-stage-output');
+      const btnBsgs = document.getElementById('btn-mode-bsgs');
+      const btnPh = document.getElementById('btn-mode-ph');
+
+      function factorOrder(q) {
+        const out = [];
+        let rem = q;
+        for (let d = 2; d * d <= rem; d++) {
+          if (rem % d === 0) {
+            let e = 0;
+            while (rem % d === 0) { rem /= d; e++; }
+            out.push([d, e]);
+          }
+        }
+        if (rem > 1) out.push([rem, 1]);
+        return out;
+      }
+
+      function renderDLP() {
+        const [pStr, gStr, qStr] = groupSel.value.split(',');
+        const p = Number(pStr), g = Number(gStr), q = Number(qStr);
+        xSlider.max = String(q - 1);
+        if (Number(xSlider.value) >= q) xSlider.value = String(Math.max(1, Math.floor(q * 0.65)));
+        const x = Number(xSlider.value);
+        const h = modPow(g, x, p);
+        xVal.textContent = String(x);
+        hVal.textContent = String(h);
+
+        btnBsgs.className = dlpMode === 'bsgs'
+          ? 'cryptex-btn px-2.5 py-1 rounded-lg bg-sky-950/90 border border-sky-500 text-sky-200 font-bold'
+          : 'cryptex-btn px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300';
+        btnPh.className = dlpMode === 'ph'
+          ? 'cryptex-btn px-2.5 py-1 rounded-lg bg-amber-950/90 border border-amber-500 text-amber-200 font-bold'
+          : 'cryptex-btn px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300';
+
+        if (dlpMode === 'bsgs') {
+          const t = Math.floor(Math.sqrt(q));
+          const giants = [];
+          const map = new Map();
+          const maxK = Math.floor(q / t);
+          for (let k = 0; k <= maxK; k++) {
+            const val = modPow(g, k * t, p);
+            giants.push({ k, exp: k * t, val });
+            if (!map.has(val)) map.set(val, k);
+          }
+          const babies = [];
+          let hit = null;
+          for (let i = 0; i <= t; i++) {
+            const val = (h * modPow(g, i, p)) % p;
+            const matchK = map.has(val) ? map.get(val) : null;
+            babies.push({ i, val, hit: matchK !== null });
+            if (matchK !== null && hit === null) {
+              hit = { k: matchK, i, val, recovered: ((matchK * t - i) % q + q) % q };
+              break;
+            }
+          }
+          const giantPills = giants.map(e => {
+            const isHit = hit && e.k === hit.k;
+            const cls = isHit
+              ? 'bg-emerald-950 border-emerald-400 text-emerald-200 font-bold'
+              : 'bg-slate-900/90 border-slate-700 text-slate-300';
+            return `<span class="px-2 py-1 rounded border ${cls}">g<sup>${e.exp}</sup>=${e.val}</span>`;
+          }).join(' ');
+          const babyPills = babies.map(b => {
+            const cls = b.hit
+              ? 'bg-amber-950 border-amber-400 text-amber-200 font-bold'
+              : 'bg-slate-900/90 border-slate-800 text-slate-400';
+            return `<span class="px-2 py-1 rounded border ${cls}">h&middot;g<sup>${b.i}</sup>=${b.val}</span>`;
+          }).join(' ');
+          stageOut.innerHTML = `
+            <div class="text-sky-300 font-bold">BSGS Stride t = &lfloor;&radic;${q}&rfloor; = ${t} &middot; Stored ${giants.length} giant steps, probed ${babies.length} baby steps (Total: ${giants.length + babies.length} ops vs ${q} brute force)</div>
+            <div class="space-y-1"><div class="text-slate-400">Giant-Step Table (g<sup>k&middot;${t}</sup> mod ${p}):</div><div class="flex flex-wrap gap-1.5">${giantPills}</div></div>
+            <div class="space-y-1"><div class="text-slate-400">Baby-Step Probes (h&middot;g<sup>i</sup> mod ${p}):</div><div class="flex flex-wrap gap-1.5">${babyPills}</div></div>
+            <div class="pt-2 border-t border-slate-800 text-emerald-300 font-bold">COLLISION HIT: h&middot;g<sup>${hit.i}</sup> &equiv; g<sup>${hit.k * t}</sup> &equiv; ${hit.val} (mod ${p}) &rArr; x = (${hit.k * t} &minus; ${hit.i}) mod ${q} = <span class="bg-emerald-900 text-white px-1.5 py-0.5 rounded">${hit.recovered}</span></div>`;
+        } else {
+          const facs = factorOrder(q);
+          let rows = '';
+          let totalWork = 0;
+          const congruences = [];
+          facs.forEach(([pr, exp]) => {
+            const pe = Math.pow(pr, exp);
+            const gSub = modPow(g, q / pe, p);
+            const hSub = modPow(h, q / pe, p);
+            let r = 0;
+            for (let cand = 0; cand < pe; cand++) {
+              totalWork++;
+              if (modPow(gSub, cand, p) === hSub) { r = cand; break; }
+            }
+            congruences.push([r, pe]);
+            rows += `<div class="rounded border border-slate-800 bg-[#0b1220] px-3 py-2 flex flex-wrap justify-between gap-2">
+              <span class="text-amber-300">Subgroup order ${pr}${exp > 1 ? `<sup>${exp}</sup>=${pe}` : ''}: (${gSub})<sup>x</sup> &equiv; ${hSub} (mod ${p})</span>
+              <span class="text-emerald-300 font-bold">x &equiv; ${r} (mod ${pe})</span>
+            </div>`;
+          });
+          // CRT reconstruction
+          let xRec = 0, M = 1;
+          congruences.forEach(([r, m]) => {
+            const inv = modInv(M, m);
+            const k = (((r - xRec) % m + m) * inv) % m;
+            xRec = (xRec + M * k) % (M * m);
+            M *= m;
+          });
+          const primeWarning = facs.length === 1
+            ? `<div class="text-emerald-300 font-bold">SAFE PRIME-ORDER SUBGROUP! q = ${q} has NO smaller factors &mdash; Pohlig&ndash;Hellman cannot split it and degrades to generic search (${totalWork} checks).</div>`
+            : `<div class="text-rose-300 font-bold">SMOOTH ORDER SHATTERED! q = ${q} split into ${facs.length} tiny subgroups &mdash; CRT stitched exact x = <span class="bg-rose-900 text-white px-1.5 py-0.5 rounded">${xRec}</span> in only ${totalWork} subgroup ops!</div>`;
+          stageOut.innerHTML = `${primeWarning}<div class="space-y-1.5">${rows}</div>`;
+        }
+      }
+
+      btnBsgs.addEventListener('click', () => { dlpMode = 'bsgs'; renderDLP(); });
+      btnPh.addEventListener('click', () => { dlpMode = 'ph'; renderDLP(); });
+      groupSel.addEventListener('change', renderDLP);
+      xSlider.addEventListener('input', renderDLP);
+      renderDLP();
+
+      // ---- WIDGET 2A: GNFS MODULUS AUDITOR ----
+      const gnfsSlider = document.getElementById('gnfs-slider');
+      const gnfsLabel = document.getElementById('gnfs-bits-label');
+      const gnfsReadout = document.getElementById('gnfs-readout');
+
+      function renderGNFS() {
+        const bits = Number(gnfsSlider.value);
+        gnfsLabel.textContent = `${bits} bits`;
+        const lnN = bits * Math.LN2;
+        const c = Math.cbrt(64 / 9);
+        const raw = (c * Math.cbrt(lnN) * Math.pow(Math.log(lnN), 2 / 3)) / Math.LN2 - 8;
+        const secBits = Math.max(16, Math.round(raw));
+        const eccBits = secBits * 2;
+        let badge = 'text-emerald-300', status = 'HIGH MARGIN (Long-Term)';
+        if (bits < 1024) { badge = 'text-rose-400'; status = 'BROKEN (Academic / Logjam)'; }
+        else if (bits < 2048) { badge = 'text-rose-300'; status = 'INSECURE (Legacy Only)'; }
+        else if (bits < 3072) { badge = 'text-amber-300'; status = 'MINIMUM (~112b NIST)'; }
+        else if (bits < 4096) { badge = 'text-emerald-300'; status = 'RECOMMENDED (~128b NIST)'; }
+
+        gnfsReadout.innerHTML = `
+          <div class="rounded-lg border border-slate-800 bg-[#0b1220] p-3">
+            <div class="text-slate-400">Est. GNFS Classical Cost</div>
+            <div class="text-lg font-bold ${badge}">~2<sup>${secBits}</sup> ops</div>
+          </div>
+          <div class="rounded-lg border border-slate-800 bg-[#0b1220] p-3">
+            <div class="text-slate-400">Equivalent ECC Group</div>
+            <div class="text-lg font-bold text-purple-300">~${eccBits}-bit curve</div>
+          </div>
+          <div class="rounded-lg border border-slate-800 bg-[#0b1220] p-3">
+            <div class="text-slate-400">Engineering Verdict</div>
+            <div class="text-sm font-bold ${badge} pt-0.5">${status}</div>
+          </div>`;
+      }
+      gnfsSlider.addEventListener('input', renderGNFS);
+      renderGNFS();
+
+      // ---- WIDGET 2B: QUADRATIC SIEVE GF(2) TOGGLE (KL EX 10.3) ----
+      const QS_N = 377753;
+      const QS_PRIMES = [2, 13, 17, 23, 29];
+      const QS_RELS = [
+        { x: 620, q: 6647,  exps: [0, 0, 2, 1, 0], text: '620² mod N = 17²·23' },
+        { x: 621, q: 7888,  exps: [4, 0, 1, 0, 1], text: '621² mod N = 2⁴·17·29' },
+        { x: 645, q: 38272, exps: [7, 1, 0, 1, 0], text: '645² mod N = 2⁷·13·23' },
+        { x: 655, q: 51272, exps: [3, 1, 1, 0, 1], text: '655² mod N = 2³·13·17·29' }
+      ];
+      const qsSelected = [true, false, true, false];
+      const qsRowsEl = document.getElementById('qs-rows');
+      const qsResEl = document.getElementById('qs-result');
+
+      function renderQS() {
+        qsRowsEl.innerHTML = QS_RELS.map((r, idx) => {
+          const on = qsSelected[idx];
+          const parity = r.exps.map(e => e % 2).join(' ');
+          const cls = on
+            ? 'border-purple-500 bg-purple-950/50 text-purple-100'
+            : 'border-slate-800 bg-[#0b1220] text-slate-400';
+          return `<button data-idx="${idx}" class="qs-toggle cryptex-btn text-left rounded-lg border p-2.5 ${cls}">
+            <div class="flex justify-between"><strong>${r.text}</strong><span class="text-amber-300">[${parity}]</span></div>
+            <div class="text-xs text-slate-400">mod-2 vector over {2, 13, 17, 23, 29}</div>
+          </button>`;
+        }).join('');
+
+        qsRowsEl.querySelectorAll('.qs-toggle').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.idx);
+            qsSelected[idx] = !qsSelected[idx];
+            renderQS();
+          });
+        });
+
+        const sums = [0, 0, 0, 0, 0];
+        let count = 0;
+        let lhs = 1;
+        QS_RELS.forEach((r, idx) => {
+          if (qsSelected[idx]) {
+            count++;
+            lhs = (lhs * r.x) % QS_N;
+            r.exps.forEach((e, j) => { sums[j] += e; });
+          }
+        });
+        const xorVec = sums.map(s => s % 2);
+        const allZero = count > 0 && xorVec.every(v => v === 0);
+        if (allZero) {
+          let rhs = 1;
+          QS_PRIMES.forEach((pr, j) => { rhs = (rhs * modPow(pr, sums[j] / 2, QS_N)) % QS_N; });
+          const factor = gcd(lhs - rhs, QS_N);
+          qsResEl.innerHTML = `
+            <div class="text-emerald-300 font-bold">GF(2) NULLSPACE HIT! Parity XOR = [0 0 0 0 0] &rArr; Perfect Square!</div>
+            <div class="text-slate-200 mt-1">X = ${lhs}, Y = ${rhs} &rArr; ${lhs}&sup2; &equiv; ${rhs}&sup2; (mod ${QS_N}) &rArr; <strong class="text-amber-300">gcd(X&minus;Y, N) = ${factor}</strong> (${factor} &times; ${QS_N / factor} = ${QS_N})!</div>`;
+        } else {
+          qsResEl.innerHTML = `
+            <div class="text-amber-300">Current GF(2) Parity XOR = [${xorVec.join(' ')}] &mdash; ${count === 0 ? 'select smooth relations' : 'odd exponents remain! Toggle rows until every prime exponent is even.'}</div>`;
+        }
+      }
+      document.getElementById('btn-qs-solve').addEventListener('click', () => {
+        for (let i = 0; i < 4; i++) qsSelected[i] = true;
+        renderQS();
+      });
+      renderQS();
+
+      // Copy Lab Snippet Button
+      const copyBtn = document.getElementById('copy-lab-btn');
+      copyBtn.addEventListener('click', () => {
+        navigator.clipboard.writeText(document.getElementById('lab-code').innerText).then(() => {
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => { copyBtn.textContent = 'Copy Snippet'; }, 1600);
+        });
+      });
+
+      // Scroll-Spy TOC
+      const sections = Array.from(document.querySelectorAll('main section[id]'));
+      const links = Array.from(document.querySelectorAll('#toc-nav a'));
+      const observer = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + entry.target.id));
+          }
+        });
+      }, { rootMargin: '-18% 0px -70% 0px' });
+      sections.forEach(sec => observer.observe(sec));
+    })();
+  </script>
+</body>
+</html>
