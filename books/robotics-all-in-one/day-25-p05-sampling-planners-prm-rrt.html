@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ngày 25 &middot; Lập Kế Hoạch Dựa Trên Lấy Mẫu: PRM &amp; Cây Ngẫu Nhiên RRT</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 125%; }
+    .visual-stage { background: #ffffff; color: #111827; border: 1px solid var(--border); border-radius: 16px; }
+    .spec-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; color: #111827; background: #ffffff; }
+    .spec-table th, .spec-table td { border: 1.5px solid #1f2937; padding: 9px 11px; text-align: left; vertical-align: top; }
+    .spec-table th { text-align: center; font-weight: 700; background: #f8fafc; }
+    .spec-table th span { display: block; font-weight: 400; font-style: italic; color: #475569; font-size: 0.76rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: var(--muted-foreground); font-size: 0.85rem; text-decoration: none; transition: color 0.15s, border-color 0.15s; }
+    .toc-link:hover, .toc-link.active { color: var(--primary); border-left-color: var(--primary); font-weight: 600; }
+    input[type="range"] { accent-color: #2563eb; }
+    .pill-btn { transition: all 0.15s ease; cursor: pointer; }
+    .pill-btn.active { background: #111827; color: #ffffff; border-color: #111827; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #ffffff;
+    --content: #f8fafc;
+    --card: #ffffff;
+    --sidebar: #f8fafc;
+    --border: #e2e8f0;
+    --card-border: #e2e8f0;
+    --foreground: #0f172a;
+    --muted-foreground: #475569;
+    --placeholder: #94a3b8;
+    --code-foreground: #0f172a;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --secondary: #eff6ff;
+    --secondary-foreground: #1d4ed8;
+    --accent: #dbeafe;
+    --link: #2563eb;
+    --success: #16a34a;
+    --warning: #d97706;
+    --error: #dc2626;
+    --chart-1: #2563eb;
+    --chart-2: #0d9488;
+    --chart-3: #d97706;
+    --chart-4: #16a34a;
+    --chart-5: #7c3aed;
+    --chart-6: #dc2626;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .pub-nav-bar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #475569;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../robotics-all-in-one.html">&larr; Mục lục Robotics All-in-One</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/robotics-all-in-one/labs/day-25-p05-sampling-planners-prm-rrt.py" target="_blank" rel="noopener">Python Lab (GitHub)</a></div><div class="pub-nav-pills"><a href="day-24-p05-graph-search-astar-dstar-voronoi.html">&larr; Ngày 24</a> &middot; <span style="font-weight:600;color:#0f172a;">Ngày 25 / 50 &middot; MR §10.5 · RVC §5.2.4–5.2.5</span></div></div></nav>
+
+
+  <!-- TOP DOCS HEADER -->
+  <header class="sticky top-0 z-20 bg-[var(--card)] border-b border-[var(--border)] px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold text-white" style="background: #2563eb">&#10022;</span>
+        <span class="font-semibold text-sm tracking-tight">Robotics All-in-One &middot; Ngày 25 / 50</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium">Phần 5 &middot; Lập kế hoạch &amp; Robot di động</span>
+        <span class="hidden sm:inline text-[var(--muted-foreground)]">MR &sect;10.5 &middot; RVC &sect;5.2.4&ndash;5.2.5</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING LAYOUT -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER READING COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- HERO -->
+      <section id="overview" class="space-y-4">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Phần 5: Lập Kế Hoạch Chuyển Động &amp; Robot Di Động (Motion Planning &amp; Navigation) &rsaquo; MR &sect;10.5 &middot; RVC &sect;5.2.4&ndash;5.2.5</div>
+        <h1 class="text-3xl md:text-4xl font-bold tracking-tight leading-tight">
+          Lập Kế Hoạch Dựa Trên Lấy Mẫu: PRM &amp; Cây Ngẫu Nhiên RRT
+        </h1>
+        <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+          Ở Ngày 24, A* và D* tìm được đường ngắn nhất tuyệt đối trên lưới 2D — nhưng lưới có số ô phình theo hàm mũ <code class="font-mono text-xs">k<sup>n</sup></code>. Câu hỏi nguyên lý gốc hôm nay là: <strong class="text-[var(--foreground)]">khi cánh tay 6 bậc tự do (6-DOF) có tới <code class="font-mono text-xs">100<sup>6</sup> = 10<sup>12</sup></code> ô lưới (bất khả thi để lưu trữ), làm sao lấy mẫu ngẫu nhiên (sampling-based planning) kết hợp thiên vị Voronoi (Voronoi bias) lại chinh phục được không gian nhiều chiều?</strong>
+        </p>
+
+        <!-- First-Principles Axiom Box -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm leading-relaxed flex gap-3">
+          <div class="shrink-0 w-1 rounded-full" style="background: #2563eb"></div>
+          <div class="space-y-1">
+            <div class="font-semibold text-xs uppercase tracking-wider" style="color: #2563eb">Tiên Đề Cốt Lõi (Voronoi-Bias &amp; Probabilistic Completeness Axiom)</div>
+            <p class="text-[var(--muted-foreground)] m-0">
+              Thay vì liệt kê mọi ô của không gian tự do <code class="font-mono text-xs">X<sub>free</sub></code>, bộ lập kế hoạch lấy mẫu bốc điểm <code class="font-mono text-xs">x<sub>rand</sub> &sim; U(X)</code> rồi kết nối cục bộ: <strong class="text-[var(--foreground)]"><code class="font-mono text-xs">x<sub>new</sub> = Steer(x<sub>nearest</sub>, x<sub>rand</sub>)</code></strong>. Xác suất để một nút <code class="font-mono text-xs">v &isin; T</code> được chọn làm <code class="font-mono text-xs">x<sub>nearest</sub></code> tỷ lệ thuận chính xác với <strong class="text-[var(--foreground)]">thể tích ô Voronoi <code class="font-mono text-xs">Vol(V(v))</code></strong> của nó &mdash; nên các nút ngoài rìa hướng về vùng trống luôn bị &ldquo;kéo mạnh&rdquo; ra ngoài như tia sét. Đổi lại cho tốc độ ở số chiều cao, ta buông bỏ tối ưu theo độ phân giải lưới để lấy <strong class="text-[var(--foreground)]">tính đầy đủ xác suất (probabilistic completeness)</strong>: khi <code class="font-mono text-xs">N &rarr; &infin;</code>, xác suất tìm thấy nghiệm tiến về 100%.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- SECTION 1: PROJECTED ARCHITECTURE & VORONOI BIAS             -->
+      <!-- ============================================================ -->
+      <section id="rrt-voronoi" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">1. Phá Vỡ Lời Nguyền Số Chiều: Vòng Lặp RRT &amp; Thiên Vị Voronoi</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Với lưới điều khiển động học, độ phức tạp tăng theo <code class="font-mono text-xs">r<sup>n&tau;</sup></code> (MR &sect;10.5): chỉ cần tăng độ mịn điều khiển <code class="font-mono text-xs">r = 2</code> và chia nhỏ bước thời gian <code class="font-mono text-xs">&tau; = 4</code> trên tay máy 3 khớp đã khiến thời gian tìm kiếm tăng <code class="font-mono text-xs">2<sup>12</sup> = 4.096</code> lần! Lý do lấy mẫu thắng tuyệt đối là tỷ lệ thể tích &ldquo;nhìn thấy được&rdquo; bởi bộ nối cục bộ từ một mẫu không suy giảm theo hàm mũ của số chiều <code class="font-mono text-xs">n</code>.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Tại sao <strong class="text-[var(--foreground)]">cây ngẫu nhiên khám phá nhanh (Rapidly-Exploring Random Tree &mdash; RRT, MR Algorithm 10.3)</strong> lại không chọn bừa một nút cũ trong cây rồi bước đại một hướng ngẫu nhiên? Nếu làm kiểu &ldquo;ngây thơ&rdquo; đó (MR Fig. 10.17), cây sẽ tụ thành một cục đặc quanh <code class="font-mono text-xs">x<sub>start</sub></code> vì số nút bên trong đông gấp nhiều lần số nút ngoài rìa. Bằng cách bốc <code class="font-mono text-xs">x<sub>rand</sub></code> đều khắp không gian trước rồi mới tìm nút gần nhất <code class="font-mono text-xs">x<sub>nearest</sub></code>, các vùng chưa khám phá đóng vai trò lực kéo Voronoi liên tục giật các nhánh biên vươn xa.
+        </p>
+
+        <!-- PROJECTED-COMPONENT ARCHITECTURE SVG -->
+        <div class="visual-stage p-5 overflow-x-auto">
+          <svg viewBox="0 0 740 400" class="w-full min-w-[600px] h-auto" role="img" aria-label="Sơ đồ chuỗi lập kế hoạch lấy mẫu và phóng chiếu 4 bước lõi của thuật toán RRT cùng thiên vị Voronoi">
+            <defs>
+              <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+              </marker>
+            </defs>
+
+            <!-- TOP-LEVEL SAMPLING PIPELINE -->
+            <text x="18" y="22" font-size="13.5" font-weight="700" fill="#111827">Chuỗi Lập Kế Hoạch Dựa Trên Lấy Mẫu (Sampling-Based Planning Pipeline)</text>
+            <rect x="16" y="32" width="708" height="86" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+
+            <!-- Input pill -->
+            <rect x="28" y="59" width="82" height="32" rx="8" fill="#111827" />
+            <text x="69" y="79" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">x_s, X_g</text>
+            <line x1="110" y1="75" x2="132" y2="75" stroke="#111827" stroke-width="1.8" marker-end="url(#arr)" />
+
+            <!-- Collision Oracle -->
+            <rect x="136" y="48" width="132" height="54" rx="8" fill="#dbeafe" stroke="#111827" stroke-width="1.6" />
+            <text x="202" y="70" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">Kiểm Tra Va Chạm</text>
+            <text x="202" y="88" text-anchor="middle" font-size="12" fill="#1e3a8a">q &isin; X_free ?</text>
+            <line x1="268" y1="75" x2="290" y2="75" stroke="#111827" stroke-width="1.8" marker-end="url(#arr)" />
+
+            <!-- FOCAL HIGHLIGHTED COMPONENT -->
+            <rect x="294" y="44" width="214" height="62" rx="9" fill="#fef3b0" stroke="#2563eb" stroke-width="2.4" stroke-dasharray="5 3" />
+            <text x="401" y="68" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Bộ Tăng Trưởng RRT / PRM</text>
+            <text x="401" y="88" text-anchor="middle" font-size="12" font-weight="600" fill="#1e3a8a">Sample &rarr; Nearest &rarr; Steer</text>
+            <line x1="508" y1="75" x2="530" y2="75" stroke="#111827" stroke-width="1.8" marker-end="url(#arr)" />
+
+            <!-- Tree / Graph pill -->
+            <rect x="534" y="59" width="60" height="32" rx="8" fill="#111827" />
+            <text x="564" y="79" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">T / R</text>
+            <line x1="594" y1="75" x2="614" y2="75" stroke="#111827" stroke-width="1.8" marker-end="url(#arr)" />
+
+            <!-- Smoothing & Tracking -->
+            <rect x="618" y="48" width="94" height="54" rx="8" fill="#c5f0b4" stroke="#111827" stroke-width="1.6" />
+            <text x="665" y="70" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">Làm Mượt</text>
+            <text x="665" y="88" text-anchor="middle" font-size="12" fill="#14532d">q(s) &rarr; u(t)</text>
+
+            <!-- DIVERGING PROJECTION CONE & GUIDE RAYS -->
+            <polygon points="294,106 508,106 724,162 16,162" fill="#dbeafe" opacity="0.42" />
+            <line x1="294" y1="106" x2="16" y2="162" stroke="#475569" stroke-width="1.5" stroke-dasharray="5 4" />
+            <line x1="508" y1="106" x2="724" y2="162" stroke="#475569" stroke-width="1.5" stroke-dasharray="5 4" />
+
+            <!-- ZOOMED-IN PROJECTED PANEL -->
+            <rect x="16" y="162" width="708" height="226" rx="14" fill="#ffffff" stroke="#111827" stroke-width="2" />
+            <text x="34" y="186" font-size="13.5" font-weight="700" fill="#1e3a8a">Phóng Chiếu Nội Bộ: 4 Bước Lõi Một Vòng Lặp RRT &amp; Cơ Chế Thiên Vị Voronoi</text>
+
+            <!-- Left Mini Geometric Diagram: Voronoi Pull -->
+            <rect x="34" y="200" width="236" height="172" rx="10" fill="#f8fafc" stroke="#111827" stroke-width="1.5" />
+            <!-- Voronoi regions hint -->
+            <polygon points="34,200 148,200 132,280 34,268" fill="#dbeafe" opacity="0.55" />
+            <polygon points="148,200 270,200 270,316 154,284 132,280" fill="#fef3b0" opacity="0.65" />
+            <line x1="148" y1="200" x2="132" y2="280" stroke="#64748b" stroke-width="1.2" stroke-dasharray="4 3" />
+            <line x1="132" y1="280" x2="154" y2="284" stroke="#64748b" stroke-width="1.2" stroke-dasharray="4 3" />
+            <line x1="154" y1="284" x2="270" y2="316" stroke="#64748b" stroke-width="1.2" stroke-dasharray="4 3" />
+            <!-- Tree edges -->
+            <line x1="76" y1="330" x2="108" y2="288" stroke="#111827" stroke-width="2" />
+            <line x1="108" y1="288" x2="94" y2="246" stroke="#111827" stroke-width="2" />
+            <line x1="108" y1="288" x2="158" y2="262" stroke="#111827" stroke-width="2" />
+            <!-- Pull ray to x_rand -->
+            <line x1="158" y1="262" x2="242" y2="226" stroke="#dc2626" stroke-width="1.6" stroke-dasharray="4 3" />
+            <!-- Steered new edge -->
+            <line x1="158" y1="262" x2="206" y2="241" stroke="#15803d" stroke-width="3" marker-end="url(#arr)" />
+            <!-- Nodes -->
+            <circle cx="76" cy="330" r="6" fill="#2563eb" stroke="#111827" stroke-width="1.5" />
+            <circle cx="108" cy="288" r="4.5" fill="#111827" />
+            <circle cx="94" cy="246" r="4.5" fill="#111827" />
+            <circle cx="158" cy="262" r="6" fill="#fef3b0" stroke="#111827" stroke-width="1.8" />
+            <circle cx="206" cy="241" r="6" fill="#c5f0b4" stroke="#111827" stroke-width="1.8" />
+            <circle cx="242" cy="226" r="5" fill="#fca5a5" stroke="#111827" stroke-width="1.6" />
+            <text x="58" y="352" font-size="12" font-weight="700" fill="#1e3a8a">x_start</text>
+            <text x="148" y="302" font-size="12" font-weight="700" fill="#111827">x_near</text>
+            <text x="184" y="224" font-size="12" font-weight="700" fill="#15803d">x_new</text>
+            <text x="218" y="216" font-size="12" font-weight="700" fill="#b91c1c">x_rand</text>
+            <text x="152" y="362" text-anchor="middle" font-size="12" font-style="italic" fill="#475569">Ô Voronoi biên lớn &rarr; hút mẫu!</text>
+
+            <!-- Right 4-Step Flow Blocks -->
+            <rect x="292" y="200" width="194" height="72" rx="9" fill="#e9c5f5" stroke="#111827" stroke-width="1.6" />
+            <text x="389" y="221" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">1. Lấy Mẫu (Sample)</text>
+            <text x="389" y="241" text-anchor="middle" font-size="12" fill="#3b0764">x_rand &sim; U(X)</text>
+            <text x="389" y="259" text-anchor="middle" font-size="12" fill="#3b0764">(thiên vị đích 5&ndash;10%)</text>
+
+            <line x1="486" y1="236" x2="510" y2="236" stroke="#111827" stroke-width="1.8" marker-end="url(#arr)" />
+
+            <rect x="514" y="200" width="194" height="72" rx="9" fill="#fef3b0" stroke="#111827" stroke-width="1.6" />
+            <text x="611" y="221" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">2. Nút Gần Nhất (Nearest)</text>
+            <text x="611" y="241" text-anchor="middle" font-size="12" fill="#78350f">argmin &rho;(x, x_rand)</text>
+            <text x="611" y="259" text-anchor="middle" font-size="12" fill="#78350f">(kd-tree / hashing)</text>
+
+            <line x1="611" y1="272" x2="611" y2="296" stroke="#111827" stroke-width="1.8" marker-end="url(#arr)" />
+
+            <rect x="514" y="300" width="194" height="72" rx="9" fill="#c5f0b4" stroke="#111827" stroke-width="1.6" />
+            <text x="611" y="321" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">3. Lái Cục Bộ (Steer)</text>
+            <text x="611" y="341" text-anchor="middle" font-size="12" fill="#14532d">Bước d hoặc tích phân &Delta;t</text>
+            <text x="611" y="359" text-anchor="middle" font-size="12" fill="#14532d">tạo cạnh x_near &rarr; x_new</text>
+
+            <line x1="514" y1="336" x2="490" y2="336" stroke="#111827" stroke-width="1.8" marker-end="url(#arr)" />
+
+            <rect x="292" y="300" width="194" height="72" rx="9" fill="#fca5a5" stroke="#111827" stroke-width="1.6" />
+            <text x="389" y="321" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">4. Va Chạm &amp; Nối Cây</text>
+            <text x="389" y="341" text-anchor="middle" font-size="12" fill="#7f1d1d">Đoạn &sub; X_free &rArr; thêm T</text>
+            <text x="389" y="359" text-anchor="middle" font-size="12" fill="#7f1d1d">(RRT*: chọn cha + rewire)</text>
+          </svg>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- SECTION 2: INTERACTIVE RRT / RRT* / NAIVE EXPLORER           -->
+      <!-- ============================================================ -->
+      <section id="rrt-explorer" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">2. Từ RRT Khám Phá Nhanh Đến RRT* Tối Ưu Tiệm Cận</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          RRT cơ bản dừng ngay khi chạm vùng đích <code class="font-mono text-xs">X<sub>goal</sub></code> và <strong class="text-[var(--foreground)]">không bao giờ xóa hay sửa cạnh cũ</strong> — do đó đường đi thu được thường ngoằn ngoèo và không bao giờ hội tụ về đường ngắn nhất dù chạy vô hạn mẫu. Biến thể <strong class="text-[var(--foreground)]">Bidirectional RRT</strong> tăng tốc tìm đường bằng cách nuôi đồng thời hai cây từ <code class="font-mono text-xs">x<sub>start</sub></code> và <code class="font-mono text-xs">x<sub>goal</sub></code> rồi nối chúng lại.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Để đạt <strong class="text-[var(--foreground)]">tối ưu tiệm cận (asymptotic optimality)</strong>, thuật toán <strong class="text-[var(--foreground)]">RRT*</strong> (MR &sect;10.5.1.4) nâng cấp bước chèn nút bằng 2 thao tác trên tập láng giềng <code class="font-mono text-xs">X<sub>near</sub></code> trong bán kính <code class="font-mono text-xs">r</code> quanh <code class="font-mono text-xs">x<sub>new</sub></code>: (A) chọn nút cha <code class="font-mono text-xs">x<sub>min</sub> &isin; X<sub>near</sub></code> tối thiểu hóa tổng chi phí từ gốc <code class="font-mono text-xs">cost(x) + c(x, x<sub>new</sub>)</code>, và (B) <strong class="text-[var(--foreground)]">nối lại dây (rewire)</strong> mọi nút <code class="font-mono text-xs">x &isin; X<sub>near</sub></code> nếu đi vòng qua <code class="font-mono text-xs">x<sub>new</sub></code> giúp giảm tổng chi phí. Hãy tự thử nghiệm sự khác biệt giữa 3 chế độ ngay bên dưới!
+        </p>
+
+        <!-- INTERACTIVE WIDGET 1: NAIVE VS RRT VS RRT* -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div>
+              <div class="text-sm font-bold text-slate-900">Trình Khám Phá Trực Tiếp: Naive Tree vs. RRT vs. RRT* Rewiring</div>
+              <div class="text-xs text-slate-600">Chuyển chế độ, kéo bước nhảy <em>d</em> và quan sát sự khác biệt về độ phủ Voronoi &amp; độ mượt đường đi.</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5" id="rrt-modes">
+              <button data-mode="naive" class="pill-btn px-2.5 py-1 rounded-full border border-slate-300 text-xs font-semibold bg-white text-slate-800">Cây Ngây Thơ</button>
+              <button data-mode="rrt" class="pill-btn active px-2.5 py-1 rounded-full border border-slate-300 text-xs font-semibold bg-white text-slate-800">RRT (Voronoi)</button>
+              <button data-mode="rrtstar" class="pill-btn px-2.5 py-1 rounded-full border border-slate-300 text-xs font-semibold bg-white text-slate-800">RRT* (Rewire)</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-700">
+            <div class="flex flex-wrap items-center gap-4">
+              <label class="flex items-center gap-2 font-medium">
+                Bước nhảy <em>d</em>:
+                <input id="rrt-step" type="range" min="35" max="110" value="65" class="w-24" />
+                <span id="rrt-step-val" class="font-mono font-bold text-slate-900">0.65 m</span>
+              </label>
+              <label class="flex items-center gap-2 font-medium">
+                Thiên vị đích:
+                <input id="rrt-bias" type="range" min="0" max="25" value="8" class="w-20" />
+                <span id="rrt-bias-val" class="font-mono font-bold text-slate-900">8%</span>
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="rrt-anim" class="px-2.5 py-1 rounded-md text-xs font-semibold text-white cursor-pointer" style="background: #2563eb">&#9654; Chạy từng bước</button>
+              <button id="rrt-instant" class="px-2.5 py-1 rounded-md border border-slate-300 text-xs font-semibold bg-slate-50 text-slate-900 cursor-pointer">Tạo ngay</button>
+              <button id="rrt-seed" class="px-2.5 py-1 rounded-md border border-slate-300 text-xs font-semibold bg-white text-slate-700 cursor-pointer">Seed mới</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <svg id="rrt-svg" viewBox="0 0 680 340" class="w-full min-w-[520px] h-auto select-none" role="img" aria-label="Mô phỏng tăng trưởng cây Naive, RRT và RRT* trong mê cung 2D"></svg>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div class="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+              <div class="text-slate-500">Số nút trong cây</div>
+              <div id="r-nodes" class="font-mono font-bold text-slate-900 text-sm">0</div>
+            </div>
+            <div class="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+              <div class="text-slate-500">Độ dài đường đi</div>
+              <div id="r-len" class="font-mono font-bold text-emerald-700 text-sm">&mdash;</div>
+            </div>
+            <div class="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+              <div class="text-slate-500">Độ phủ lưới (1&times;1m)</div>
+              <div id="r-cov" class="font-mono font-bold text-blue-700 text-sm">0%</div>
+            </div>
+            <div class="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+              <div class="text-slate-500">Số lần Rewire (RRT*)</div>
+              <div id="r-rew" class="font-mono font-bold text-purple-700 text-sm">0</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- SECTION 3: 3 DESIGN CHOICES & NONHOLONOMIC BICYCLE RRT       -->
+      <!-- ============================================================ -->
+      <section id="nonholonomic-rrt" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">3. Ba Thiết Kế Cốt Lõi &amp; RRT Phi Holonomic Cho Xe Ô Tô</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Cả MR (&sect;10.5.1.1&ndash;10.5.1.3) và RVC (&sect;5.2.5) đều nhấn mạnh hiệu năng RRT phụ thuộc vào 3 lựa chọn kỹ thuật: <strong class="text-[var(--foreground)]">(1) Bộ lấy mẫu (Sampler)</strong> — ngẫu nhiên đều trên <code class="font-mono text-xs">&Ropf;<sup>n</sup>, T<sup>n</sup></code> hoặc lưới đa độ phân giải tất định (<strong class="text-[var(--foreground)]">Rapidly-Exploring Dense Trees &mdash; RDT</strong>); <strong class="text-[var(--foreground)]">(2) Độ đo khoảng cách <code class="font-mono text-xs">&rho;(x<sub>1</sub>, x<sub>2</sub>)</code></strong>; và <strong class="text-[var(--foreground)]">(3) Bộ nối cục bộ (Local Planner)</strong>.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Trên không gian tư thế xe hơi <code class="font-mono text-xs">SE(2) = &Ropf;<sup>2</sup> &times; S<sup>1</sup></code> (ký hiệu <code class="font-mono text-xs">&xi; = (x, y, &theta;)</code> trong RVC), khoảng cách Euclid ngây thơ đánh lừa ta ngay lập tức (MR Fig. 10.18): một xe nằm <strong class="text-[var(--foreground)]">ngay sau lưng 2 m</strong> dễ tiến tới đích hơn hẳn một xe nằm <strong class="text-[var(--foreground)]">lệch ngang 1 m</strong> hay <strong class="text-[var(--foreground)]">xoay 20&deg; tại chỗ</strong> vì bánh xe không thể trượt ngang! Hơn nữa, RVC (&sect;5.2.5) lưu ý cộng mét với radian phải dùng trọng số cẩn thận. Thay vì giải bộ điều khiển phi tuyến phức tạp, RRT phi holonomic chỉ cần <strong class="text-[var(--foreground)]">mô phỏng thử (rollout)</strong> vài tổ hợp vận tốc tiến/lùi <code class="font-mono text-xs">v = &plusmn;1 m/s</code> và góc lái <code class="font-mono text-xs">&gamma; &isin; [-1.2, 1.2] rad</code> theo mô hình xe đạp trong <code class="font-mono text-xs">&Delta;t = 1 s</code>, rồi giữ quỹ đạo không va chạm rơi gần <code class="font-mono text-xs">x<sub>rand</sub></code> nhất!
+        </p>
+
+        <!-- SVG: SE(2) METRIC PARADOX + BICYCLE ROLLOUT FAN -->
+        <div class="visual-stage p-5 overflow-x-auto">
+          <svg viewBox="0 0 740 278" class="w-full min-w-[580px] h-auto" role="img" aria-label="Nghịch lý khoảng cách trên SE(2) cho xe ô tô và quạt điều khiển tiến lùi của RRT mô hình xe đạp">
+            <defs>
+              <marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+              </marker>
+            </defs>
+
+            <!-- LEFT PANEL: SE(2) METRIC PARADOX (MR FIG 10.18) -->
+            <rect x="14" y="14" width="346" height="250" rx="12" fill="#f8fafc" stroke="#111827" stroke-width="1.6" />
+            <text x="187" y="38" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1e3a8a">Nghịch Lý Khoảng Cách Trên SE(2)</text>
+            <text x="187" y="55" text-anchor="middle" font-size="12" font-style="italic" fill="#475569">Xe nào &ldquo;gần&rdquo; đích xám hơn về động học? (MR Fig. 10.18)</text>
+
+            <!-- Target car (gray/tan) -->
+            <rect x="232" y="114" width="54" height="26" rx="5" fill="#e8d9be" stroke="#111827" stroke-width="2" />
+            <polygon points="286,120 296,127 286,134" fill="#111827" />
+            <text x="259" y="106" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">x_rand</text>
+
+            <!-- Candidate A: 2m straight behind (EASY - mint green) -->
+            <rect x="74" y="114" width="54" height="26" rx="5" fill="#c5f0b4" stroke="#15803d" stroke-width="2" stroke-dasharray="4 2" />
+            <line x1="128" y1="127" x2="226" y2="127" stroke="#15803d" stroke-width="2.2" marker-end="url(#arr2)" />
+            <text x="101" y="106" text-anchor="middle" font-size="12" font-weight="700" fill="#15803d">A: Lùi 2 m</text>
+            <text x="176" y="146" text-anchor="middle" font-size="12" font-weight="600" fill="#15803d">1 cú ga thẳng!</text>
+
+            <!-- Candidate B: 1m sideways (HARD - coral) -->
+            <rect x="232" y="188" width="54" height="26" rx="5" fill="#fca5a5" stroke="#b91c1c" stroke-width="2" stroke-dasharray="4 2" />
+            <line x1="259" y1="188" x2="259" y2="146" stroke="#b91c1c" stroke-width="1.6" stroke-dasharray="3 3" />
+            <text x="259" y="232" text-anchor="middle" font-size="12" font-weight="700" fill="#b91c1c">B: Lệch ngang 1 m</text>
+            <text x="140" y="206" text-anchor="middle" font-size="12" fill="#7f1d1d">Euclid ngắn hơn,</text>
+            <text x="140" y="222" text-anchor="middle" font-size="12" font-weight="700" fill="#b91c1c">nhưng phải đỗ song song!</text>
+
+            <!-- Candidate C: Rotated 20 deg in place -->
+            <g transform="translate(259 127) rotate(-26)">
+              <rect x="-27" y="-13" width="54" height="26" rx="5" fill="none" stroke="#7e22ce" stroke-width="1.8" stroke-dasharray="3 2" />
+            </g>
+            <circle cx="294" cy="100" r="3" fill="#ffffff" stroke="#7e22ce" stroke-width="1.5" />
+            <line x1="297" y1="100" x2="318" y2="82" stroke="#7e22ce" stroke-width="1.4" stroke-dasharray="3 2" />
+            <text x="310" y="76" text-anchor="middle" font-size="12" font-weight="700" fill="#7e22ce">C: Xoay 20&deg;</text>
+
+            <!-- RIGHT PANEL: BICYCLE ROLLOUT FAN & SIDEWAYS PARK (RVC §5.2.5) -->
+            <rect x="380" y="14" width="346" height="250" rx="12" fill="#f8fafc" stroke="#111827" stroke-width="1.6" />
+            <text x="553" y="38" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1e3a8a">Quạt Mô Phỏng Điều Khiển (RVC &sect;5.2.5)</text>
+            <text x="553" y="55" text-anchor="middle" font-size="12" font-style="italic" fill="#475569">&xi;&#775; = [v cos&theta;, v sin&theta;, (v/L) tan&gamma;]&top; &middot; v = &plusmn;1 m/s</text>
+
+            <!-- Origin car x_near -->
+            <g transform="translate(552 152)">
+              <!-- Forward blue arcs -->
+              <path d="M 0,0 Q 44,0 82,-54" fill="none" stroke="#2563eb" stroke-width="2" />
+              <path d="M 0,0 Q 48,0 92,-28" fill="none" stroke="#2563eb" stroke-width="2" />
+              <path d="M 0,0 L 96,0" fill="none" stroke="#2563eb" stroke-width="2.2" />
+              <path d="M 0,0 Q 48,0 92,28" fill="none" stroke="#2563eb" stroke-width="2" />
+              <path d="M 0,0 Q 44,0 82,54" fill="none" stroke="#2563eb" stroke-width="2" />
+              <!-- Reverse coral arcs -->
+              <path d="M 0,0 Q -44,0 -82,-54" fill="none" stroke="#dc2626" stroke-width="2" />
+              <path d="M 0,0 Q -48,0 -92,-28" fill="none" stroke="#dc2626" stroke-width="2" />
+              <path d="M 0,0 L -96,0" fill="none" stroke="#dc2626" stroke-width="2.2" />
+              <path d="M 0,0 Q -48,0 -92,28" fill="none" stroke="#dc2626" stroke-width="2" />
+              <path d="M 0,0 Q -44,0 -82,54" fill="none" stroke="#dc2626" stroke-width="2" />
+              <!-- Winning rollout highlighted -->
+              <path d="M 0,0 Q 44,0 82,-54" fill="none" stroke="#15803d" stroke-width="4" />
+              <circle cx="82" cy="-54" r="5.5" fill="#c5f0b4" stroke="#111827" stroke-width="1.6" />
+              <circle cx="110" cy="-74" r="5" fill="#fca5a5" stroke="#111827" stroke-width="1.5" />
+              <line x1="82" y1="-54" x2="105" y2="-70" stroke="#111827" stroke-width="1.3" stroke-dasharray="3 2" />
+              <!-- Center car node -->
+              <rect x="-18" y="-9" width="36" height="18" rx="4" fill="#fef3b0" stroke="#111827" stroke-width="1.8" />
+            </g>
+
+            <!-- Labels right panel -->
+            <text x="552" y="182" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">x_near</text>
+            <text x="668" y="88" text-anchor="middle" font-size="12" font-weight="700" fill="#b91c1c">x_rand</text>
+            <text x="646" y="114" text-anchor="middle" font-size="12" font-weight="700" fill="#15803d">x_new</text>
+            <rect x="404" y="224" width="128" height="26" rx="6" fill="#dbeafe" stroke="#111827" stroke-width="1.3" />
+            <text x="468" y="241" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Tiến (v &gt; 0)</text>
+            <rect x="576" y="224" width="128" height="26" rx="6" fill="#fca5a5" stroke="#111827" stroke-width="1.3" />
+            <text x="640" y="241" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">Lùi (v &lt; 0)</text>
+          </svg>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- SECTION 4: PRM MULTI-QUERY + INTERACTIVE WIDGET + TABLE      -->
+      <!-- ============================================================ -->
+      <section id="prm-roadmap" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">4. Bản Đồ Đường Xác Suất (PRM) Đa Truy Vấn &amp; Bẫy Hành Lang Hẹp</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Khi robot làm việc lặp đi lặp lại trong cùng một môi trường tĩnh (nhà kho, bàn lắp ráp cố định), dựng lại cây RRT từ đầu cho mỗi yêu cầu là quá lãng phí. <strong class="text-[var(--foreground)]">Bản đồ đường xác suất (Probabilistic Roadmap &mdash; PRM, MR Algorithm 10.4 &amp; RVC &sect;5.2.4)</strong> tách bài toán thành hai pha: <strong class="text-[var(--foreground)]">Pha học ngoại tuyến (Learning)</strong> rải <code class="font-mono text-xs">N</code> mốc tự do <code class="font-mono text-xs">q<sub>i</sub> &isin; C<sub>free</sub></code> rồi nối mỗi mốc tới <code class="font-mono text-xs">k</code> láng giềng gần nhất (hoặc trong bán kính <code class="font-mono text-xs">d<sub>max</sub></code>) bằng đoạn thẳng không va chạm thành đồ thị vô hướng <code class="font-mono text-xs">R</code>; và <strong class="text-[var(--foreground)]">Pha truy vấn trực tuyến (Query)</strong> gắn <code class="font-mono text-xs">q<sub>start</sub>, q<sub>goal</sub></code> vào <code class="font-mono text-xs">R</code> rồi chạy <strong class="text-[var(--foreground)]">A*</strong> tức thì!
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Tuy nhiên, PRM mang ba đánh đổi rõ rệt (RVC &sect;5.2.4 &amp; MR &sect;10.5.2): (1) cần bộ nối cục bộ <strong class="text-[var(--foreground)]">chính xác và hai chiều</strong> (phù hợp tay máy holonomic, khó dùng trực tiếp cho xe phi holonomic), (2) đồ thị có thể vỡ thành nhiều <strong class="text-[var(--foreground)]">thành phần liên thông (disjoint components)</strong> rời nhau nếu <code class="font-mono text-xs">N</code> hoặc <code class="font-mono text-xs">k</code> quá nhỏ, và (3) <strong class="text-[var(--foreground)]">bài toán hành lang hẹp (narrow passage problem)</strong> — mẫu đều rất hiếm khi rơi lọt vào khe nhỏ. Giải pháp kinh điển (MR p. 385) là <strong class="text-[var(--foreground)]">lấy mẫu bám biên vật cản (obstacle-biased sampling)</strong>: chỉ giữ những cặp điểm mà một điểm nằm trong vật cản, một điểm tự do kế bên!
+        </p>
+
+        <!-- INTERACTIVE WIDGET 2: MULTI-QUERY PRM & NARROW PASSAGE -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div>
+              <div class="text-sm font-bold text-slate-900">Trình Mô Phỏng PRM Đa Truy Vấn &amp; Bẫy Hành Lang Hẹp</div>
+              <div class="text-xs text-slate-600">Nhấp vào bất kỳ điểm trống nào để đổi đích <strong>G</strong> (chạy lại A* tức thì trên cùng bản đồ đường!).</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5" id="prm-samplers">
+              <button data-samp="uniform" class="pill-btn active px-2.5 py-1 rounded-full border border-slate-300 text-xs font-semibold bg-white text-slate-800">Lấy mẫu đều (Uniform)</button>
+              <button data-samp="biased" class="pill-btn px-2.5 py-1 rounded-full border border-slate-300 text-xs font-semibold bg-white text-slate-800">Bám biên vật cản</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-700">
+            <div class="flex flex-wrap items-center gap-4">
+              <label class="flex items-center gap-2 font-medium">
+                Số mẫu <em>N</em>:
+                <input id="prm-n" type="range" min="30" max="160" step="10" value="80" class="w-24" />
+                <span id="prm-n-val" class="font-mono font-bold text-slate-900">80</span>
+              </label>
+              <label class="flex items-center gap-2 font-medium">
+                Láng giềng <em>k</em>:
+                <input id="prm-k" type="range" min="3" max="10" value="6" class="w-20" />
+                <span id="prm-k-val" class="font-mono font-bold text-slate-900">6</span>
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="prm-narrow" class="pill-btn active px-2.5 py-1 rounded-md border border-slate-300 text-xs font-semibold bg-white text-slate-800">Khe hẹp: BẬT</button>
+              <button id="prm-rebuild" class="px-2.5 py-1 rounded-md border border-slate-300 text-xs font-semibold bg-slate-50 text-slate-900 cursor-pointer">Rải lại mẫu</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <svg id="prm-svg" viewBox="0 0 680 310" class="w-full min-w-[520px] h-auto select-none cursor-crosshair" role="img" aria-label="Bản đồ đường xác suất PRM với hành lang hẹp và truy vấn A* trực tiếp"></svg>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div class="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+              <div class="text-slate-500">Số cạnh bản đồ R</div>
+              <div id="p-edges" class="font-mono font-bold text-slate-900 text-sm">0</div>
+            </div>
+            <div class="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+              <div class="text-slate-500">Thành phần liên thông</div>
+              <div id="p-comps" class="font-mono font-bold text-amber-700 text-sm">1</div>
+            </div>
+            <div class="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+              <div class="text-slate-500">Độ dài truy vấn A*</div>
+              <div id="p-len" class="font-mono font-bold text-emerald-700 text-sm">&mdash;</div>
+            </div>
+            <div class="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+              <div class="text-slate-500">Mẫu lọt khe hẹp</div>
+              <div id="p-gap" class="font-mono font-bold text-blue-700 text-sm">0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CROSS-BOOK & PLANNER COMPARISON TABLE -->
+        <div class="visual-stage p-4 overflow-x-auto">
+          <table class="spec-table min-w-[580px]">
+            <thead>
+              <tr>
+                <th>Thuật Toán<span>(Planner)</span></th>
+                <th>Chế Độ Truy Vấn<span>(Query Mode)</span></th>
+                <th>Không Gian Hỗ Trợ<span>(MR vs. RVC)</span></th>
+                <th>Đảm Bảo Toán Học<span>(Guarantee)</span></th>
+                <th>Điểm Mạnh &amp; Điểm Yếu Chính<span>(Engineering Tradeoff)</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Grid A* / D*</strong><br /><span class="text-xs text-slate-500">(Ngày 24)</span></td>
+                <td>Đơn truy vấn / Sửa cục bộ</td>
+                <td>Lưới thấp chiều (<code class="font-mono">n &le; 3</code>)</td>
+                <td>Tối ưu theo độ phân giải</td>
+                <td>Chính xác nhưng bùng nổ bộ nhớ <code class="font-mono">k<sup>n</sup></code> ở số chiều cao.</td>
+              </tr>
+              <tr>
+                <td><strong>PRM</strong><br /><span class="text-xs text-slate-500">MR Alg. 10.4 &middot; RVC &sect;5.2.4</span></td>
+                <td><strong>Đa truy vấn</strong><br />(Học 1 lần, A* nhiều lần)</td>
+                <td>C-space động học (<code class="font-mono">q &isin; C<sub>free</sub></code>)</td>
+                <td>Đầy đủ xác suất</td>
+                <td>Rất nhanh cho tay máy trong nhà máy tĩnh; yếu ở khe hẹp &amp; khó nối xe phi holonomic.</td>
+              </tr>
+              <tr>
+                <td><strong>RRT</strong><br /><span class="text-xs text-slate-500">MR Alg. 10.3 &middot; RVC &sect;5.2.5</span></td>
+                <td><strong>Đơn truy vấn</strong><br />(Cây từ <code class="font-mono">x<sub>start</sub></code>)</td>
+                <td>C-space &amp; trạng thái phi holonomic (<code class="font-mono">x</code> / <code class="font-mono">&xi; &isin; SE(2)</code>)</td>
+                <td>Đầy đủ xác suất</td>
+                <td>Thiên vị Voronoi mở đường cực nhanh, chạy tốt với rollout xe đạp/động lực học; đường ngoằn ngoèo.</td>
+              </tr>
+              <tr>
+                <td><strong>RRT* / Bi-RRT</strong><br /><span class="text-xs text-slate-500">MR &sect;10.5.1.4</span></td>
+                <td>Đơn truy vấn (1 cây rewire / 2 cây đối đầu)</td>
+                <td>C-space có bộ nối chính xác (hoặc làm mượt sau)</td>
+                <td>RRT*: <strong>Tối ưu tiệm cận</strong></td>
+                <td>RRT* làm thẳng đường dần về tối ưu; Bi-RRT xuyên khe hẹp nhanh gấp nhiều lần.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- SECTION 5: HANDS-ON PYTHON LAB                               -->
+      <!-- ============================================================ -->
+      <section id="lab" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">5. Thực Hành Python: Voronoi Bias, RRT* Rewiring, PRM &amp; Đỗ Xe RRT</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Đoạn mã lõi thuần Python (không phụ thuộc thư viện ngoài) dưới đây triển khai bước <strong class="text-[var(--foreground)]">Steer + Rewire của RRT*</strong> (MR Algorithm 10.3 &amp; &sect;10.5.1.4). Bản đầy đủ trên GitHub chạy đủ 4 thí nghiệm đối chứng: (1) Naive Tree vs. RRT Voronoi Bias, (2) RRT vs. RRT*, (3) PRM đa truy vấn 3 cặp điểm, và (4) RRT mô hình xe đạp đỗ ngang 2 m (RVC Fig. 5.14).
+        </p>
+
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[var(--border)] bg-[var(--secondary)]">
+            <span class="font-mono text-xs font-semibold text-[var(--secondary-foreground)]">day-25-p05-sampling-planners-prm-rrt.py</span>
+            <div class="flex items-center gap-2">
+              <button id="copy-lab" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-semibold text-[var(--foreground)] hover:opacity-80 cursor-pointer">Sao chép mã</button>
+              <a href="https://github.com/khoa-nd/blog/blob/main/books/robotics-all-in-one/labs/day-25-p05-sampling-planners-prm-rrt.py" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-md text-xs font-semibold text-white no-underline" style="background: #2563eb">Mở bản đầy đủ trên GitHub &nearr;</a>
+            </div>
+          </div>
+          <pre id="lab-code" class="p-4 text-xs font-mono overflow-x-auto leading-relaxed text-[var(--foreground)] m-0">import math, random
+
+def rrt_star_step(nodes, parents, costs, goal, segment_free, step=0.65, r_near=1.65, bias=0.08):
+    x_rand = goal if random.random() &lt; bias else (random.uniform(0, 10), random.uniform(0, 10))
+    near_i = min(range(len(nodes)), key=lambda i: math.hypot(nodes[i][0]-x_rand[0], nodes[i][1]-x_rand[1]))
+    xn = nodes[near_i]
+    d = math.hypot(x_rand[0] - xn[0], x_rand[1] - xn[1])
+    if d &lt; 1e-9: return
+    x_new = x_rand if d &lt;= step else (xn[0] + step*(x_rand[0]-xn[0])/d, xn[1] + step*(x_rand[1]-xn[1])/d)
+    if not segment_free(xn, x_new): return
+
+    # Step A: Choose lowest-cost parent within X_near
+    best_p, best_c = near_i, costs[near_i] + math.hypot(x_new[0]-xn[0], x_new[1]-xn[1])
+    nbrs = [(j, math.hypot(p[0]-x_new[0], p[1]-x_new[1])) for j, p in enumerate(nodes)
+            if math.hypot(p[0]-x_new[0], p[1]-x_new[1]) &lt;= r_near]
+    for j, dj in nbrs:
+        if costs[j] + dj &lt; best_c and segment_free(nodes[j], x_new):
+            best_p, best_c = j, costs[j] + dj
+
+    new_i = len(nodes)
+    nodes.append(x_new); parents.append(best_p); costs.append(best_c)
+    # Step B: Rewire neighbors through x_new if strictly cheaper
+    for j, dj in nbrs:
+        if j != best_p and best_c + dj &lt; costs[j] and segment_free(x_new, nodes[j]):
+            parents[j], costs[j] = new_i, best_c + dj</pre>
+          <div class="px-4 py-2.5 border-t border-[var(--border)] bg-[var(--background)] text-xs font-mono text-[var(--muted-foreground)]">
+            Kết quả kiểm chứng: Voronoi (400 nút): Naive 18/100 ô vs. RRT 94/100 ô (5.2&times;) &middot; Mê cung 2 tường: RRT 24.50 m vs. RRT* 17.03 m (&minus;30.5%, 664 rewires) &middot; PRM 140 nút/632 cạnh giải 3 truy vấn (18.05 / 12.17 / 8.39 m) &middot; Xe đạp RRT đỗ ngang (0,0,0)&rarr;(0,2,0): sai số SE(2) = 0.216 (7 tiến, 4 lùi).
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- SECTION 6: FIRST-PRINCIPLES RECONSTRUCT CHECK                -->
+      <!-- ============================================================ -->
+      <section id="reconstruct" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">6. Kiểm Tra Tái Dựng Nguyên Lý Gốc (Reconstruct Check)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Nếu ngày mai bạn quên sạch mã giả của RRT, RRT* và PRM, chỉ cần giữ đúng 3 tiên đề sau để tự suy lại toàn bộ:
+        </p>
+        <div class="space-y-3 text-sm text-[var(--muted-foreground)] leading-relaxed">
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3.5">
+            <strong class="text-[var(--foreground)]">1. Thứ tự &ldquo;Bốc mẫu trước, tìm nút gần nhất sau&rdquo; tạo ra thiên vị Voronoi:</strong> Mọi nút trên cây chỉ được chọn khi mẫu ngẫu nhiên rơi vào ô Voronoi của nó; vì các nút biên hướng ra vùng trống sở hữu ô Voronoi khổng lồ, cây tự động vươn nhanh khắp không gian nhiều chiều mà không cần lưới <code class="font-mono text-xs">k<sup>n</sup></code>.
+          </div>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3.5">
+            <strong class="text-[var(--foreground)]">2. RRT chỉ mở rộng, còn RRT* tối ưu nhờ 2 bước nối lại dây (Rewire):</strong> Cây không bao giờ xóa cạnh sẽ mãi giữ đường ngoằn ngoèo; chỉ cần chọn nút cha rẻ nhất trong vùng <code class="font-mono text-xs">X<sub>near</sub></code> và nối lại các láng giềng qua <code class="font-mono text-xs">x<sub>new</sub></code> nếu rẻ hơn, nghiệm sẽ dần hội tụ về tối ưu tiệm cận.
+          </div>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3.5">
+            <strong class="text-[var(--foreground)]">3. PRM cho đa truy vấn động học, RRT cho đơn truy vấn &amp; ràng buộc phi holonomic:</strong> PRM xây đồ thị vô hướng một lần để trả lời vô số truy vấn A* nhưng đòi hỏi nối thẳng hai chiều chính xác và yếu ở khe hẹp; ngược lại RRT chỉ cần mô phỏng tiến (<code class="font-mono text-xs">x&#775; = f(x, u)</code>) nên lái được cả xe ô tô lẫn tay máy có động lực học.
+          </div>
+        </div>
+      </section>
+
+      <!-- WHAT'S NEXT 3-CARD GRID -->
+      <section class="pt-4 border-t border-[var(--border)] space-y-3">
+        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Liên Kết Học Tập &amp; Bước Tiếp Theo</div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <a href="day-24-p05-graph-search-astar-dstar-voronoi.html" class="block p-4 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition no-underline">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)] mb-1">&larr; Bài trước &middot; Ngày 24</div>
+            <div class="text-sm font-bold text-[var(--foreground)]">Tìm Đường Trên Đồ Thị &amp; Lưới: A*, D* &amp; Voronoi</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-1">Tối ưu trên lưới thấp chiều và vì sao A* là động cơ của pha truy vấn PRM.</div>
+          </a>
+          <div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)]">
+            <div class="text-xs font-semibold text-[#2563eb] mb-1">Tiếp theo &middot; Ngày 26 &rarr;</div>
+            <div class="text-sm font-bold text-[var(--foreground)]">Trường Thế Ảo &amp; Điều Hướng Phản Ứng</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-1">Khi mục tiêu là hố hấp dẫn, vật cản là lực đẩy — và làm mượt đường RRT/PRM.</div>
+          </div>
+          <div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)]">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)] mb-1">Cầu nối &middot; Ngày 28 &rarr;</div>
+            <div class="text-sm font-bold text-[var(--foreground)]">Đỗ Xe Song Song, Lie Brackets &amp; Reeds&ndash;Shepp</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-1">Bộ nối cục bộ chính xác cho xe ô tô trong RRT phi holonomic.</div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- RIGHT STICKY TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-3">
+      <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] px-3">Trong Bài Này</div>
+      <nav class="space-y-0.5" id="toc-nav">
+        <a href="#overview" class="toc-link active">Câu hỏi nguyên lý gốc</a>
+        <a href="#rrt-voronoi" class="toc-link">1. Kiến trúc RRT &amp; Voronoi</a>
+        <a href="#rrt-explorer" class="toc-link">2. Naive vs. RRT vs. RRT*</a>
+        <a href="#nonholonomic-rrt" class="toc-link">3. Metric SE(2) &amp; Xe Đạp</a>
+        <a href="#prm-roadmap" class="toc-link">4. PRM Đa Truy Vấn</a>
+        <a href="#lab" class="toc-link">5. Thực hành Python</a>
+        <a href="#reconstruct" class="toc-link">6. Reconstruct Check</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script>
+  (() => {
+    const $ = id => document.getElementById(id);
+    const tocLinks = Array.from(document.querySelectorAll('#toc-nav .toc-link'));
+    const secs = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    window.addEventListener('scroll', () => {
+      let cur = secs[0]?.id;
+      for (const s of secs) if (s.getBoundingClientRect().top <= 130) cur = s.id;
+      tocLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === `#${cur}`));
+    }, { passive: true });
+    $('copy-lab').addEventListener('click', function () {
+      navigator.clipboard?.writeText($('lab-code').innerText).then(() => {
+        this.textContent = 'Đã sao chép ✓';
+        setTimeout(() => { this.textContent = 'Sao chép mã'; }, 1600);
+      });
+    });
+
+    const mulberry32 = a => () => {
+      let t = a += 0x6D2B79F5;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const ptFree = (x, y, obs) => x >= 0.05 && x <= 9.95 && y >= 0.05 && y <= 9.95 && !obs.some(([a, b, c, d]) => x >= a && x <= c && y >= b && y <= d);
+    function segFree(a, b, obs, ds = 0.14) {
+      const steps = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / ds));
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        if (!ptFree(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), obs)) return false;
+      }
+      return true;
+    }
+
+    // WIDGET 1: NAIVE RANDOM TREE VS. RRT VS. RRT* REWIRING
+    const RW = 680, RH = 340, PAD = 18;
+    const toSX = x => PAD + (x / 10) * (RW - 2 * PAD), toSY = y => RH - PAD - (y / 10) * (RH - 2 * PAD);
+    const MAZE_OBS = [[3.2, 0.0, 4.1, 6.2], [6.2, 3.8, 7.1, 10.0]];
+    const R_START = [1.0, 1.4], R_GOAL = [9.0, 8.6], R_GOAL_RAD = 0.65;
+    let rMode = 'rrt', rSeed = 42, rTimer = null, rSim = null, rStepIdx = 0;
+
+    function buildTreeTrace(mode, stepLen, goalBias, seed) {
+      const rng = mulberry32(seed), nodes = [R_START.slice()], parents = [-1], costs = [0], frames = [];
+      let rewires = 0, bestGoal = -1;
+      const maxIter = mode === 'rrtstar' ? 420 : 320, rewireR = Math.max(1.4, stepLen * 2.4);
+      for (let it = 0; it < maxIter; it++) {
+        let xRand = null, nearI = 0, xNew = null;
+        if (mode === 'naive') {
+          nearI = Math.floor(rng() * nodes.length);
+          const ang = rng() * Math.PI * 2;
+          xNew = [nodes[nearI][0] + stepLen * Math.cos(ang), nodes[nearI][1] + stepLen * Math.sin(ang)];
+          if (!segFree(nodes[nearI], xNew, MAZE_OBS)) continue;
+          const ni = nodes.length;
+          nodes.push(xNew); parents.push(nearI);
+          costs.push(costs[nearI] + Math.hypot(xNew[0] - nodes[nearI][0], xNew[1] - nodes[nearI][1]));
+          if (Math.hypot(xNew[0] - R_GOAL[0], xNew[1] - R_GOAL[1]) <= R_GOAL_RAD && bestGoal === -1) bestGoal = ni;
+        } else {
+          xRand = rng() < goalBias ? R_GOAL.slice() : [rng() * 10, rng() * 10];
+          let bestD2 = Infinity;
+          for (let i = 0; i < nodes.length; i++) {
+            const d2 = (nodes[i][0] - xRand[0]) ** 2 + (nodes[i][1] - xRand[1]) ** 2;
+            if (d2 < bestD2) { bestD2 = d2; nearI = i; }
+          }
+          const xn = nodes[nearI], d = Math.sqrt(bestD2);
+          if (d < 1e-6) continue;
+          xNew = d <= stepLen ? xRand : [xn[0] + (stepLen / d) * (xRand[0] - xn[0]), xn[1] + (stepLen / d) * (xRand[1] - xn[1])];
+          if (!segFree(xn, xNew, MAZE_OBS)) continue;
+          let bestP = nearI, bestC = costs[nearI] + Math.hypot(xNew[0] - xn[0], xNew[1] - xn[1]);
+          const nbrs = [];
+          if (mode === 'rrtstar') {
+            for (let j = 0; j < nodes.length; j++) {
+              const dj = Math.hypot(nodes[j][0] - xNew[0], nodes[j][1] - xNew[1]);
+              if (dj <= rewireR) {
+                nbrs.push([j, dj]);
+                if (costs[j] + dj < bestC && segFree(nodes[j], xNew, MAZE_OBS)) { bestP = j; bestC = costs[j] + dj; }
+              }
+            }
+          }
+          const ni = nodes.length;
+          nodes.push(xNew); parents.push(bestP); costs.push(bestC);
+          if (mode === 'rrtstar') {
+            for (const [j, dj] of nbrs) {
+              if (j === bestP) continue;
+              const cand = bestC + dj;
+              if (cand + 1e-6 < costs[j] && segFree(xNew, nodes[j], MAZE_OBS)) {
+                const delta = costs[j] - cand; parents[j] = ni; costs[j] = cand; rewires++;
+                const stk = [j];
+                while (stk.length) {
+                  const u = stk.pop();
+                  for (let c = 0; c < parents.length; c++) if (parents[c] === u) { costs[c] -= delta; stk.push(c); }
+                }
+              }
+            }
+          }
+          if (Math.hypot(xNew[0] - R_GOAL[0], xNew[1] - R_GOAL[1]) <= R_GOAL_RAD) {
+            if (bestGoal === -1 || costs[ni] < costs[bestGoal]) bestGoal = ni;
+            if (mode === 'rrt') { frames.push({ n: nodes.length, parents: parents.slice(), xRand, nearI, bestGoal, rewires, costs: costs.slice() }); break; }
+          }
+        }
+        if (it % 4 === 0 || it === maxIter - 1) frames.push({ n: nodes.length, parents: parents.slice(), xRand, nearI, bestGoal, rewires, costs: costs.slice() });
+      }
+      if (!frames.length) frames.push({ n: nodes.length, parents: parents.slice(), xRand: null, nearI: 0, bestGoal, rewires, costs: costs.slice() });
+      return { nodes, frames };
+    }
+
+    function drawRRTFrame(idx) {
+      const f = rSim.frames[Math.min(idx, rSim.frames.length - 1)], nodes = rSim.nodes;
+      let svg = `<rect x="${PAD}" y="${PAD}" width="${RW-2*PAD}" height="${RH-2*PAD}" rx="8" fill="#f8fafc" stroke="#111827" stroke-width="1.6"/>`;
+      for (let g = 1; g < 10; g++) {
+        svg += `<line x1="${toSX(g)}" y1="${PAD}" x2="${toSX(g)}" y2="${RH-PAD}" stroke="#e2e8f0" stroke-width="0.9"/>` +
+               `<line x1="${PAD}" y1="${toSY(g)}" x2="${RW-PAD}" y2="${toSY(g)}" stroke="#e2e8f0" stroke-width="0.9"/>`;
+      }
+      for (const [x0, y0, x1, y1] of MAZE_OBS) svg += `<rect x="${toSX(x0)}" y="${toSY(y1)}" width="${toSX(x1)-toSX(x0)}" height="${toSY(y0)-toSY(y1)}" rx="5" fill="#e8d9be" stroke="#111827" stroke-width="1.8"/>`;
+      const gx = toSX(R_GOAL[0]), gy = toSY(R_GOAL[1]);
+      svg += `<circle cx="${gx}" cy="${gy}" r="${(R_GOAL_RAD/10)*(RH-2*PAD)}" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8" stroke-dasharray="4 3"/>`;
+      const col = rMode === 'rrtstar' ? '#7c3aed' : rMode === 'naive' ? '#94a3b8' : '#3b82f6';
+      for (let i = 1; i < f.n; i++) {
+        const p = f.parents[i]; if (p < 0) continue;
+        svg += `<line x1="${toSX(nodes[p][0]).toFixed(1)}" y1="${toSY(nodes[p][1]).toFixed(1)}" x2="${toSX(nodes[i][0]).toFixed(1)}" y2="${toSY(nodes[i][1]).toFixed(1)}" stroke="${col}" stroke-width="1.4" opacity="0.72"/>`;
+      }
+      if (f.xRand && idx < rSim.frames.length - 1) {
+        svg += `<line x1="${toSX(nodes[f.nearI][0])}" y1="${toSY(nodes[f.nearI][1])}" x2="${toSX(f.xRand[0])}" y2="${toSY(f.xRand[1])}" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="3 3"/>` +
+               `<circle cx="${toSX(f.xRand[0])}" cy="${toSY(f.xRand[1])}" r="4.5" fill="#fca5a5" stroke="#111827" stroke-width="1.4"/>`;
+      }
+      let solLen = null;
+      if (f.bestGoal !== -1) {
+        const pts = []; let cur = f.bestGoal, guard = 0;
+        while (cur !== -1 && guard++ < 600) { pts.push(`${toSX(nodes[cur][0]).toFixed(1)},${toSY(nodes[cur][1]).toFixed(1)}`); cur = f.parents[cur]; }
+        pts.reverse(); pts.push(`${gx.toFixed(1)},${gy.toFixed(1)}`);
+        svg += `<polyline points="${pts.join(' ')}" fill="none" stroke="#15803d" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+        solLen = f.costs[f.bestGoal] + Math.hypot(nodes[f.bestGoal][0] - R_GOAL[0], nodes[f.bestGoal][1] - R_GOAL[1]);
+      }
+      svg += `<circle cx="${toSX(R_START[0])}" cy="${toSY(R_START[1])}" r="8" fill="#16a34a" stroke="#111827" stroke-width="1.8"/><text x="${toSX(R_START[0])}" y="${toSY(R_START[1])+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">S</text>` +
+             `<circle cx="${gx}" cy="${gy}" r="8" fill="#2563eb" stroke="#111827" stroke-width="1.8"/><text x="${gx}" y="${gy+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">G</text>`;
+      $('rrt-svg').innerHTML = svg;
+      const cells = new Set();
+      for (let i = 0; i < f.n; i++) cells.add(`${Math.min(9, Math.floor(nodes[i][0]))},${Math.min(9, Math.floor(nodes[i][1]))}`);
+      $('r-nodes').textContent = `${f.n}`;
+      $('r-len').textContent = solLen !== null ? `${solLen.toFixed(2)} m` : 'Chưa chạm đích';
+      $('r-cov').textContent = `${Math.round((cells.size / 88) * 100)}%`;
+      $('r-rew').textContent = `${f.rewires}`;
+    }
+
+    const stopRAnim = () => { if (rTimer) { clearInterval(rTimer); rTimer = null; $('rrt-anim').textContent = '▶ Chạy từng bước'; } };
+    function runRRTSim(animate) {
+      stopRAnim();
+      const stepLen = +$('rrt-step').value / 100, bias = +$('rrt-bias').value / 100;
+      $('rrt-step-val').textContent = `${stepLen.toFixed(2)} m`; $('rrt-bias-val').textContent = `${Math.round(bias * 100)}%`;
+      rSim = buildTreeTrace(rMode, stepLen, bias, rSeed);
+      if (!animate) { drawRRTFrame(rSim.frames.length - 1); return; }
+      rStepIdx = 0; $('rrt-anim').textContent = '⏸ Dừng';
+      rTimer = setInterval(() => { drawRRTFrame(rStepIdx++); if (rStepIdx >= rSim.frames.length) { drawRRTFrame(rSim.frames.length - 1); stopRAnim(); } }, 45);
+    }
+    document.querySelectorAll('#rrt-modes .pill-btn').forEach(btn => btn.addEventListener('click', () => {
+      document.querySelectorAll('#rrt-modes .pill-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active'); rMode = btn.dataset.mode; runRRTSim(false);
+    }));
+    $('rrt-step').addEventListener('input', () => runRRTSim(false));
+    $('rrt-bias').addEventListener('input', () => runRRTSim(false));
+    $('rrt-anim').addEventListener('click', () => rTimer ? stopRAnim() : runRRTSim(true));
+    $('rrt-instant').addEventListener('click', () => runRRTSim(false));
+    $('rrt-seed').addEventListener('click', () => { rSeed += 17; runRRTSim(false); });
+    runRRTSim(false);
+
+    // WIDGET 2: MULTI-QUERY PRM & NARROW PASSAGE SIMULATOR
+    const PW = 680, PH = 310, PPAD = 16;
+    const pSX = x => PPAD + (x / 10) * (PW - 2 * PPAD), pSY = y => PH - PPAD - (y / 10) * (PH - 2 * PPAD);
+    let pSampler = 'uniform', pNarrow = true, pSeed = 101, pStart = [1.2, 5.0], pGoal = [8.8, 5.0], pGraph = null;
+    const getPrmObs = () => pNarrow ? [[4.2, 0.0, 5.8, 4.45], [4.2, 5.55, 5.8, 10.0]] : [[4.2, 0.0, 5.8, 3.0], [4.2, 7.0, 5.8, 10.0]];
+
+    function buildPRMGraph() {
+      const obs = getPrmObs(), N = +$('prm-n').value, K = +$('prm-k').value, rng = mulberry32(pSeed), nodes = [];
+      $('prm-n-val').textContent = `${N}`; $('prm-k-val').textContent = `${K}`;
+      for (let tries = 0; nodes.length < N && tries < N * 40; tries++) {
+        const q = [rng() * 10, rng() * 10];
+        if (pSampler === 'biased' && nodes.length % 2 === 0) {
+          if (!ptFree(q[0], q[1], obs)) {
+            const ang = rng() * Math.PI * 2, rad = 0.22 + rng() * 0.65;
+            const q2 = [q[0] + rad * Math.cos(ang), q[1] + rad * Math.sin(ang)];
+            if (ptFree(q2[0], q2[1], obs)) nodes.push(q2);
+          }
+        } else if (ptFree(q[0], q[1], obs)) nodes.push(q);
+      }
+      const adj = Array.from({ length: nodes.length }, () => []), edges = [], seen = new Set();
+      for (let i = 0; i < nodes.length; i++) {
+        const cand = [];
+        for (let j = 0; j < nodes.length; j++) {
+          if (i === j) continue;
+          const d = Math.hypot(nodes[i][0] - nodes[j][0], nodes[i][1] - nodes[j][1]);
+          if (d <= 3.1) cand.push([d, j]);
+        }
+        cand.sort((a, b) => a[0] - b[0]);
+        for (let m = 0; m < Math.min(K, cand.length); m++) {
+          const [d, j] = cand[m], ek = i < j ? `${i}-${j}` : `${j}-${i}`;
+          if (!seen.has(ek) && segFree(nodes[i], nodes[j], obs, 0.1)) {
+            seen.add(ek); edges.push([i, j]); adj[i].push([j, d]); adj[j].push([i, d]);
+          }
+        }
+      }
+      const compId = new Array(nodes.length).fill(-1); let comps = 0;
+      for (let i = 0; i < nodes.length; i++) {
+        if (compId[i] !== -1) continue;
+        const stk = [i]; compId[i] = comps;
+        while (stk.length) { const u = stk.pop(); for (const [v] of adj[u]) if (compId[v] === -1) { compId[v] = comps; stk.push(v); } }
+        comps++;
+      }
+      pGraph = { nodes, adj, edges, compId, comps, obs };
+    }
+
+    function renderPRM() {
+      if (!pGraph) buildPRMGraph();
+      const { nodes, adj, edges, compId, comps, obs } = pGraph, n = nodes.length, sId = n, gId = n + 1;
+      const extNodes = nodes.concat([pStart, pGoal]), extAdj = adj.map(a => a.slice()).concat([[], []]);
+      for (const [id, pt] of [[sId, pStart], [gId, pGoal]]) {
+        const c = nodes.map((p, j) => [Math.hypot(p[0] - pt[0], p[1] - pt[1]), j]).sort((a, b) => a[0] - b[0]);
+        for (let m = 0; m < Math.min(8, c.length); m++) if (segFree(pt, nodes[c[m][1]], obs, 0.1)) {
+          extAdj[id].push([c[m][1], c[m][0]]); extAdj[c[m][1]].push([id, c[m][0]]);
+        }
+      }
+      const gCost = new Array(n + 2).fill(Infinity), par = new Array(n + 2).fill(-1), closed = new Set();
+      gCost[sId] = 0;
+      const pq = [[Math.hypot(pStart[0] - pGoal[0], pStart[1] - pGoal[1]), 0, sId]];
+      let found = false;
+      while (pq.length) {
+        pq.sort((a, b) => a[0] - b[0]);
+        const [, gc, u] = pq.shift();
+        if (closed.has(u)) continue; closed.add(u);
+        if (u === gId) { found = true; break; }
+        for (const [v, w] of extAdj[u]) {
+          const ng = gc + w;
+          if (ng < gCost[v]) { gCost[v] = ng; par[v] = u; pq.push([ng + Math.hypot(extNodes[v][0] - pGoal[0], extNodes[v][1] - pGoal[1]), ng, v]); }
+        }
+      }
+      const cols = ['#2563eb', '#9333ea', '#d97706', '#dc2626', '#0d9488'];
+      let svg = `<rect x="${PPAD}" y="${PPAD}" width="${PW-2*PPAD}" height="${PH-2*PPAD}" rx="8" fill="#f8fafc" stroke="#111827" stroke-width="1.6"/>` +
+                `<rect x="${pSX(4.2)}" y="${pSY(pNarrow?5.55:7.0)}" width="${pSX(5.8)-pSX(4.2)}" height="${pSY(pNarrow?4.45:3.0)-pSY(pNarrow?5.55:7.0)}" fill="#fef3b0" opacity="0.5"/>`;
+      for (const [x0, y0, x1, y1] of obs) svg += `<rect x="${pSX(x0)}" y="${pSY(y1)}" width="${pSX(x1)-pSX(x0)}" height="${pSY(y0)-pSY(y1)}" rx="5" fill="#e8d9be" stroke="#111827" stroke-width="1.8"/>`;
+      for (const [i, j] of edges) svg += `<line x1="${pSX(nodes[i][0]).toFixed(1)}" y1="${pSY(nodes[i][1]).toFixed(1)}" x2="${pSX(nodes[j][0]).toFixed(1)}" y2="${pSY(nodes[j][1]).toFixed(1)}" stroke="#94a3b8" stroke-width="1.1" opacity="0.7"/>`;
+      let gapNodes = 0;
+      for (let i = 0; i < nodes.length; i++) {
+        const [x, y] = nodes[i]; if (x >= 4.2 && x <= 5.8) gapNodes++;
+        svg += `<circle cx="${pSX(x).toFixed(1)}" cy="${pSY(y).toFixed(1)}" r="3.4" fill="${cols[compId[i] % cols.length]}" stroke="#ffffff" stroke-width="0.8"/>`;
+      }
+      if (found) {
+        const pts = []; for (let cur = gId; cur !== -1; cur = par[cur]) pts.push(`${pSX(extNodes[cur][0]).toFixed(1)},${pSY(extNodes[cur][1]).toFixed(1)}`);
+        svg += `<polyline points="${pts.reverse().join(' ')}" fill="none" stroke="#15803d" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+      }
+      svg += `<circle cx="${pSX(pStart[0])}" cy="${pSY(pStart[1])}" r="8" fill="#16a34a" stroke="#111827" stroke-width="1.8"/><text x="${pSX(pStart[0])}" y="${pSY(pStart[1])+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">S</text>` +
+             `<circle cx="${pSX(pGoal[0])}" cy="${pSY(pGoal[1])}" r="8" fill="#2563eb" stroke="#111827" stroke-width="1.8"/><text x="${pSX(pGoal[0])}" y="${pSY(pGoal[1])+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">G</text>`;
+      $('prm-svg').innerHTML = svg;
+      $('p-edges').textContent = `${edges.length}`;
+      $('p-comps').textContent = `${comps} ${comps === 1 ? '(liên thông)' : '(bị tách!)'}`;
+      $('p-len').textContent = found ? `${gCost[gId].toFixed(2)} m` : 'Không có đường!';
+      $('p-gap').textContent = `${gapNodes} nút`;
+    }
+
+    const rebuildPRM = () => { buildPRMGraph(); renderPRM(); };
+    document.querySelectorAll('#prm-samplers .pill-btn').forEach(btn => btn.addEventListener('click', () => {
+      document.querySelectorAll('#prm-samplers .pill-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active'); pSampler = btn.dataset.samp; rebuildPRM();
+    }));
+    $('prm-n').addEventListener('input', rebuildPRM);
+    $('prm-k').addEventListener('input', rebuildPRM);
+    $('prm-narrow').addEventListener('click', function () { pNarrow = !pNarrow; this.classList.toggle('active', pNarrow); this.textContent = pNarrow ? 'Khe hẹp: BẬT' : 'Khe hẹp: TẮT'; rebuildPRM(); });
+    $('prm-rebuild').addEventListener('click', () => { pSeed += 23; rebuildPRM(); });
+    $('prm-svg').addEventListener('click', e => {
+      const r = $('prm-svg').getBoundingClientRect();
+      const x = (((e.clientX - r.left) / r.width) * PW - PPAD) / (PW - 2 * PPAD) * 10;
+      const y = (PH - PPAD - ((e.clientY - r.top) / r.height) * PH) / (PH - 2 * PPAD) * 10;
+      if (ptFree(x, y, getPrmObs())) { pGoal = [x, y]; renderPRM(); }
+    });
+    rebuildPRM();
+  })();
+  </script>
+</body>
+</html>
