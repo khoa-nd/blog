@@ -1,0 +1,48 @@
+# Weekly scan of laureate personal blogs & RSS feeds for The Modern Alexandria Lib.
+# Updates lists/data/recent-posts.json and rebuilds lists/the-modern-alexandria-lib.html
+# so the "Sort: Recent Post ↓" criterion stays current automatically every week.
+name: Scan Alexandria recent posts
+
+on:
+  schedule:
+    # Every Monday at 02:00 UTC (09:00 Asia/Ho_Chi_Minh)
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scan-alexandria-recent
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Scan laureate blogs and RSS feeds
+        run: python3 tools/alexandria-lib/scan_recent_posts.py
+
+      - name: Rebuild The Modern Alexandria Lib HTML
+        run: python3 tools/alexandria-lib/build.py
+
+      - name: Commit updated recent posts if changed
+        run: |
+          set -e
+          FILES="lists/data/recent-posts.json lists/the-modern-alexandria-lib.html"
+          if [ -z "$(git status --porcelain $FILES)" ]; then
+            echo "No recent-post updates."
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add $FILES
+          git commit -m "lists(alexandria): weekly scan of recent laureate blog posts"
+          git pull --rebase --autostash origin main
+          git push
