@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 20 &middot; The Twin Trapdoor of RSA: OAEP, PSS, Bleichenbacher &amp; Bellcore Faults</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 120%; }
+    .cryptex-root {
+      background:
+        radial-gradient(ellipse at 82% 8%, rgba(251, 191, 36, 0.08), transparent 44%),
+        radial-gradient(ellipse at 14% 46%, rgba(52, 211, 153, 0.07), transparent 44%),
+        radial-gradient(ellipse at 78% 84%, rgba(192, 132, 252, 0.08), transparent 42%),
+        #06090f;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .cryptex-stage {
+      background: #0b1220;
+      color: #e2e8f0;
+      border: 1.5px solid #1e293b;
+      border-radius: 16px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+    }
+    .cryptex-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      color: #e2e8f0;
+      background: #090e1a;
+    }
+    .cryptex-table th, .cryptex-table td {
+      border: 1.5px solid #283548;
+      padding: 9px 11px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .cryptex-table th {
+      text-align: center;
+      font-weight: 700;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    .cryptex-table th span {
+      display: block;
+      font-weight: 400;
+      font-style: italic;
+      color: #94a3b8;
+      font-size: 0.72rem;
+      margin-top: 2px;
+    }
+    .toc-link {
+      display: block;
+      padding: 5px 0 5px 12px;
+      border-left: 2px solid transparent;
+      color: #94a3b8;
+      font-size: 0.82rem;
+      text-decoration: none;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .toc-link:hover, .toc-link.active {
+      color: #34d399;
+      border-left-color: #34d399;
+      font-weight: 600;
+    }
+    .cryptex-btn {
+      transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .cryptex-btn:hover { transform: translateY(-1px); }
+    details summary { cursor: pointer; list-style: none; }
+    details summary::-webkit-details-marker { display: none; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #06090f;
+    --content: #090e1a;
+    --card: #0c1322;
+    --sidebar: #090e1a;
+    --border: #1e293b;
+    --card-border: #1e293b;
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --placeholder: #64748b;
+    --code-foreground: #34d399;
+    --primary: #10b981;
+    --primary-foreground: #022c22;
+    --secondary: #052e1c;
+    --secondary-foreground: #6ee7b7;
+    --accent: #2b1905;
+    --link: #34d399;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #f87171;
+    --chart-1: #34d399;
+    --chart-2: #fbbf24;
+    --chart-3: #c084fc;
+    --chart-4: #60a5fa;
+    --chart-5: #f87171;
+    --chart-6: #2dd4bf;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #06090f;
+    color: #e2e8f0;
+  }
+  .pub-nav-bar {
+    background: #090e1a;
+    border-bottom: 1px solid #1e293b;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #34d399;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    color: #fbbf24;
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: #052e1c;
+    border: 1px solid #10b981;
+    color: #6ee7b7 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="cryptex-root antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../cryptography-all-in-one.html">&larr; Codex Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-20-a3-rsa-oaep-pss-and-fault-attacks.py" target="_blank" rel="noopener">Hacker Lab (.py)</a></div><div class="pub-nav-pills"><a href="day-19-a3-attacks-pollard-rho-bsgs-index-calculus-gnfs.html">&larr; Day 19</a> &middot; <span style="font-weight:700;color:#fbbf24;">DAY 20 / 56 &middot; SC Ch.10 · KL §12.5, §13.4 · PC Ch.13 · CS255 L12–L13</span></div></div></nav>
+
+
+  <!-- TOP OBSIDIAN TELEMETRY BAR -->
+  <header class="sticky top-0 z-20 bg-[#06090f]/95 backdrop-blur border-b border-slate-800 px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-mono font-bold text-slate-950 bg-amber-400">&#9670;</span>
+        <span class="font-bold text-sm tracking-tight text-slate-100">Cryptography - All-in-one &middot; Day 20 / 56</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-full bg-purple-950/90 text-purple-300 border border-purple-700/70">Arc III &middot; Asymmetric Foundations</span>
+        <span class="px-2.5 py-1 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">~60m Study</span>
+        <span class="hidden md:inline text-slate-400">SC Ch.10 &middot; KL &sect;12.5, &sect;13.4 &middot; PC Ch.13 &middot; CS255 L12&ndash;L13</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING GRIMOIRE -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER GRIMOIRE COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- SECTION 00: MYTH & THREAT HOOK (10 MIN)                   -->
+      <!-- ========================================================= -->
+      <section id="myth-hook" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-mono text-amber-300/90">ARC III: NUMBER-THEORY ALCHEMY &amp; TRAPDOORS &rsaquo; SC Ch.10 &middot; KL &sect;12.5, &sect;13.4 &middot; PC Ch.13 &middot; CS255 L12&ndash;L13</div>
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-white leading-tight">
+          The Twin Trapdoor of RSA: OAEP, PSS, Bleichenbacher &amp; Bellcore Faults
+        </h1>
+        <p class="text-base text-slate-300 leading-relaxed">
+          In 1977, Rivest, Shamir, and Adleman forged the first dual-purpose public-key trapdoor: raising an integer to <code class="font-mono text-amber-300">e</code> modulo <code class="font-mono text-sky-300">N = pq</code> is effortless, yet extracting the <code class="font-mono text-amber-300">e</code>-th root without <code class="font-mono text-emerald-300">d</code> is intractable. Yet <strong class="text-rose-300">textbook RSA is catastrophically malleable</strong>&mdash;multiply a ciphertext by <code class="font-mono text-rose-300">2<sup>e</sup> mod N</code> and you silently double the hidden plaintext. Even adding ad-hoc <code class="font-mono text-rose-300">PKCS#1 v1.5</code> padding failed: in 1998, Daniel Bleichenbacher showed that a single 1-bit &ldquo;bad padding&rdquo; error message decrypts any ciphertext in ~1 million adaptive queries (<strong class="text-white">KL &sect;12.5.4, CS255 L12</strong>). And on the hardware side, a <strong class="text-rose-300">single stray cosmic ray</strong> during a 4&times; CRT-accelerated signature leaks the secret prime <code class="font-mono text-emerald-300">p = gcd(s'<sup>e</sup> &minus; m, N)</code> in one Euclidean sweep (<strong class="text-white">SC p.196</strong>).
+        </p>
+
+        <!-- 1-Hour Cognitive Pacing Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-amber-300 font-bold">10m</span> Malleable Trapdoor</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-emerald-300 font-bold">25m</span> OAEP, PSS &amp; Bellcore</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-purple-300 font-bold">10m</span> Fault &amp; Oracle Sims</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-sky-300 font-bold">15m</span> Python Lab &amp; Seals</div>
+        </div>
+
+        <!-- Irreducible Security Seal Admonition -->
+        <div class="rounded-xl border border-amber-500/40 bg-[#0c1322] p-4 flex gap-3.5 items-start shadow-lg">
+          <div class="w-1 self-stretch rounded-full bg-gradient-to-b from-amber-400 via-emerald-400 to-purple-400 shrink-0"></div>
+          <div class="space-y-1 text-sm">
+            <div class="font-mono text-xs font-bold uppercase tracking-wider text-amber-300">Irreducible Security Seal</div>
+            <p class="text-slate-200 leading-relaxed">
+              The RSA permutation <code class="font-mono text-sky-300">x &mapsto; x<sup>e</sup> mod N</code> is a <strong class="text-white">primitive trapdoor, never a finished cryptosystem</strong>. Encryption demands IND-CCA2 randomized encoding (<strong class="text-amber-300">RSA-OAEP</strong> or <strong class="text-emerald-300">RSA-KEM</strong>), signatures demand full-domain salted hashing (<strong class="text-purple-300">RSA-PSS</strong>, never &ldquo;encrypting with the private key&rdquo;), and every CRT signer must verify <code class="font-mono text-emerald-300">s<sup>e</sup> &equiv; m (mod N)</code> before emitting a single bit.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 01: TRAPDOOR ALGEBRA & TEXTBOOK ATTACKS           -->
+      <!-- ========================================================= -->
+      <section id="trapdoor-attacks" class="space-y-5 scroll-mt-20">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-amber-950/80 border border-amber-700/60 text-amber-300 font-mono text-xs font-bold">01</span>
+          <h2 class="text-2xl font-bold text-white tracking-tight">The RSA Trapdoor &amp; Why Textbook RSA Shatters</h2>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Sample two distinct random primes <code class="font-mono text-emerald-300">p, q</code> (~1024&ndash;2048 bits each) and set <code class="font-mono text-sky-300">N = pq</code>. By Euler&rsquo;s Theorem, the group <code class="font-mono text-sky-300">&#8484;<sub>N</sub>*</code> has order <code class="font-mono text-sky-300">&phi;(N) = (p&minus;1)(q&minus;1)</code>; Ferguson &amp; Schneier (<strong class="text-white">PC &sect;13.3</strong>) tighten this to Carmichael&rsquo;s totient <code class="font-mono text-amber-300">t = lcm(p&minus;1, q&minus;1)</code>. Pick public exponent <code class="font-mono text-amber-300">e</code> coprime to <code class="font-mono text-sky-300">&phi;(N)</code> (universally <code class="font-mono text-emerald-300">e = 65537 = 2<sup>16</sup> + 1</code> for low Hamming weight, or <code class="font-mono text-amber-300">e = 3, 5</code> in <strong class="text-white">PC</strong>) and compute the trapdoor <code class="font-mono text-emerald-300">d = e<sup>&minus;1</sup> mod &phi;(N)</code>. Because <code class="font-mono text-slate-200">e&middot;d = k&phi;(N) + 1</code>, we get <code class="font-mono text-emerald-300">(x<sup>e</sup>)<sup>d</sup> &equiv; x (mod N)</code>.
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Card 1: Encryption Shatters -->
+          <div class="rounded-xl border border-rose-800/60 bg-[#180a10] p-4 space-y-2">
+            <div class="font-mono text-xs font-bold uppercase tracking-wider text-rose-300">4 Ways Textbook Encryption Dies</div>
+            <ul class="text-xs text-slate-300 space-y-1.5 list-disc pl-4">
+              <li><strong class="text-white">Deterministic &amp; Malleable:</strong> <code class="font-mono text-rose-300">c<sub>1</sub>&middot;c<sub>2</sub> = (m<sub>1</sub>m<sub>2</sub>)<sup>e</sup> mod N</code>. Not even CPA-secure; leaks equality and enables chosen-ciphertext scaling (<strong class="text-white">KL &sect;12.5.1, SC p.185</strong>).</li>
+              <li><strong class="text-white">Small-e Integer Root:</strong> If <code class="font-mono text-rose-300">m &lt; N<sup>1/e</sup></code> (e.g., 256-bit key with <code class="font-mono">e=3</code> on RSA-2048), no wrap occurs: <code class="font-mono text-amber-300">m = c<sup>1/e</sup></code> over &#8484; (<strong class="text-white">KL &sect;12.5.1</strong>).</li>
+              <li><strong class="text-white">H&aring;stad&rsquo;s Broadcast (<code class="font-mono">e=3</code>):</strong> Sending the same <code class="font-mono">m</code> to 3 keys <code class="font-mono">N<sub>1</sub>, N<sub>2</sub>, N<sub>3</sub></code> lets CRT assemble <code class="font-mono text-rose-300">m<sup>3</sup> mod N<sub>1</sub>N<sub>2</sub>N<sub>3</sub> = m<sup>3</sup></code>, then integer cube-root recovers <code class="font-mono">m</code>!</li>
+              <li><strong class="text-white">Quadratic Meet-in-the-Middle &amp; Coppersmith:</strong> Uniform <code class="font-mono">m &lt; 2<sup>n</sup></code> splits as <code class="font-mono">m = r&middot;s</code> in <code class="font-mono text-rose-300">O(2<sup>n/2</sup>)</code> (<strong class="text-white">KL Alg. 12.28</strong>); known prefixes fall to Coppersmith roots (<code class="font-mono">|m| &le; N<sup>1/e</sup></code>).</li>
+            </ul>
+          </div>
+
+          <!-- Card 2: Signature & Key Pitfalls -->
+          <div class="rounded-xl border border-purple-800/60 bg-[#120b22] p-4 space-y-2">
+            <div class="font-mono text-xs font-bold uppercase tracking-wider text-purple-300">Textbook Signatures &amp; Key-Reuse Traps</div>
+            <ul class="text-xs text-slate-300 space-y-1.5 list-disc pl-4">
+              <li><strong class="text-white">No-Message Existential Forgery:</strong> Pick any random <code class="font-mono text-purple-300">&sigma;</code>, publish <code class="font-mono text-amber-300">m = &sigma;<sup>e</sup> mod N</code>&mdash;instant valid signature <code class="font-mono">(m, &sigma;)</code>! Plus trivial fixed points <code class="font-mono">0, 1, N&minus;1</code> (<strong class="text-white">KL &sect;13.4.1, SC p.188</strong>).</li>
+              <li><strong class="text-white">Blinding / Multiplicative Forgery:</strong> Given signatures <code class="font-mono">&sigma;<sub>1</sub>, &sigma;<sub>2</sub></code> on <code class="font-mono">m<sub>1</sub>, m<sub>2</sub></code>, <code class="font-mono text-rose-300">&sigma;<sub>1</sub>&sigma;<sub>2</sub> mod N</code> validly signs <code class="font-mono">m<sub>1</sub>m<sub>2</sub> mod N</code>.</li>
+              <li><strong class="text-white">Never Share Modulus <code class="font-mono">N</code>:</strong> Knowing ANY <code class="font-mono">(e, d)</code> for <code class="font-mono">N</code> factors <code class="font-mono">N</code> in milliseconds! Write <code class="font-mono">ed &minus; 1 = 2<sup>s</sup>u</code>; squaring random <code class="font-mono">a<sup>u</sup> mod N</code> hits a nontrivial root <code class="font-mono text-emerald-300">x<sup>2</sup> &equiv; 1 (mod N)</code>, giving <code class="font-mono text-emerald-300">p = gcd(x&minus;1, N)</code> (<strong class="text-white">SC Listing 10-7, PC &sect;13.4.3</strong>).</li>
+              <li><strong class="text-white">Small <code class="font-mono">d</code> (Wiener&rsquo;s Attack):</strong> Choosing <code class="font-mono">d &lt; N<sup>1/4</sup>/3</code> lets continued fractions of <code class="font-mono">e/N</code> recover <code class="font-mono">d</code> directly (<strong class="text-white">PC &sect;13.4.2, SC p.199</strong>).</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 02: OAEP FEISTEL CIRCUIT, PSS & RSA-KEM           -->
+      <!-- ========================================================= -->
+      <section id="oaep-pss-circuit" class="space-y-5 scroll-mt-20">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-700/60 text-emerald-300 font-mono text-xs font-bold">02</span>
+          <h2 class="text-2xl font-bold text-white tracking-tight">Breaking Malleability: RSA-OAEP, RSA-PSS &amp; RSA-KEM</h2>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Why did <strong class="text-rose-300">PKCS#1 v1.5</strong> (<code class="font-mono text-rose-300">0x00 || 0x02 || r || 0x00 || m</code>) collapse under Bleichenbacher&rsquo;s adaptive oracle? Because random bytes <code class="font-mono">r</code> and payload <code class="font-mono">m</code> sit side-by-side without cryptographic entanglement, and decryption checks a static 2-byte header (<code class="font-mono">2B &le; s&middot;m&#770; mod N &lt; 3B</code>). <strong class="text-amber-300">RSA-OAEP</strong> (Bellare&ndash;Rogaway, standardized in PKCS#1 v2 / RFC 8017) replaces ad-hoc padding with a <strong class="text-white">2-round Feistel network</strong> driven by mask-generation functions <code class="font-mono text-sky-300">G, H</code> (MGF1-SHA256). Flipping a single bit of the ciphertext scrambles <code class="font-mono">maskedDB</code>, which scrambles the recovered random <code class="font-mono">seed r</code>, which scrambles the entire <code class="font-mono">DB</code>&mdash;destroying the <code class="font-mono text-emerald-300">H(L) || 00..00 || 01</code> integrity tag with probability <code class="font-mono">1 &minus; 2<sup>&minus;256</sup></code> (<strong class="text-white">KL Construction 12.36, SC Fig. 10-2</strong>).
+        </p>
+
+        <!-- FOCAL COMPONENT ZOOM SVG: RSA-OAEP 2-ROUND FEISTEL -->
+        <div class="cryptex-stage p-4 md:p-5 space-y-3 overflow-x-auto">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+            <span class="text-amber-300 font-bold">RSA-OAEP ARCHITECTURE &middot; ZOOMED 2-ROUND FEISTEL SUB-CIRCUIT</span>
+            <span class="text-slate-400">RSA-2048 (k=256B) &middot; SHA-256 (h=32B) &middot; Max |M| = 190B</span>
+          </div>
+
+          <svg viewBox="0 0 760 455" class="w-full min-w-[660px] h-auto block" role="img" aria-label="RSA-OAEP encryption pipeline zooming into the 2-round Feistel padding sub-circuit">
+            <defs>
+              <marker id="arr-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa" />
+              </marker>
+              <marker id="arr-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+              </marker>
+              <marker id="arr-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+              </marker>
+            </defs>
+
+            <!-- TOP-LEVEL PIPELINE BAR -->
+            <text x="16" y="20" fill="#94a3b8" font-size="12" font-family="monospace" font-weight="700">TOP-LEVEL RSA-OAEP ENCRYPTION PIPELINE</text>
+
+            <!-- Node 1: Message + PRNG -->
+            <rect x="16" y="32" width="136" height="58" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75" />
+            <text x="84" y="55" text-anchor="middle" fill="#f1f5f9" font-size="13" font-weight="700">Key / Msg M</text>
+            <text x="84" y="75" text-anchor="middle" fill="#93c5fd" font-size="12" font-family="monospace">+ seed r (PRNG)</text>
+
+            <line x1="152" y1="61" x2="188" y2="61" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky)" />
+
+            <!-- Focal Module: OAEP Padding (Arcane Gold Dashed Highlight) -->
+            <rect x="192" y="28" width="218" height="66" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="6 4" />
+            <text x="301" y="54" text-anchor="middle" fill="#fde68a" font-size="13.5" font-weight="700">OAEP 2-Round Feistel</text>
+            <text x="301" y="76" text-anchor="middle" fill="#fbbf24" font-size="12" font-family="monospace">MGF1(G) &oplus; MGF1(H)</text>
+
+            <line x1="410" y1="61" x2="446" y2="61" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-gold)" />
+
+            <!-- Node 3: RSA Trapdoor -->
+            <rect x="450" y="32" width="144" height="58" rx="10" fill="#240b3b" stroke="#c084fc" stroke-width="1.75" />
+            <text x="522" y="55" text-anchor="middle" fill="#f3e8ff" font-size="13" font-weight="700">RSA Trapdoor</text>
+            <text x="522" y="75" text-anchor="middle" fill="#d8b4fe" font-size="12" font-family="monospace">EM^e mod N</text>
+
+            <line x1="594" y1="61" x2="626" y2="61" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)" />
+
+            <!-- Node 4: Ciphertext -->
+            <rect x="630" y="32" width="114" height="58" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75" />
+            <text x="687" y="55" text-anchor="middle" fill="#d1fae5" font-size="13" font-weight="700">Ciphertext C</text>
+            <text x="687" y="75" text-anchor="middle" fill="#6ee7b7" font-size="12" font-family="monospace">IND-CCA2</text>
+
+            <!-- DIVERGING AZURE PROJECTION CONE -->
+            <polygon points="194,95 408,95 740,148 20,148" fill="#3b82f6" opacity="0.16" />
+            <line x1="194" y1="95" x2="20" y2="148" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5 4" />
+            <line x1="408" y1="95" x2="740" y2="148" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5 4" />
+
+            <!-- ZOOMED-IN OAEP FEISTEL PANEL -->
+            <rect x="16" y="148" width="728" height="295" rx="14" fill="#080f1d" stroke="#fbbf24" stroke-width="1.5" />
+            <text x="32" y="172" fill="#fbbf24" font-size="12.5" font-family="monospace" font-weight="700">INSIDE OAEP: TWO-WAY RANDOM-ORACLE ENTANGLEMENT (KL &sect;12.5.4 / SC FIG. 10-2)</text>
+
+            <!-- Left Rail: Data Block DB -->
+            <rect x="34" y="186" width="388" height="44" rx="8" fill="#0c2342" stroke="#60a5fa" stroke-width="1.6" />
+            <text x="228" y="205" text-anchor="middle" fill="#f1f5f9" font-size="13" font-weight="700">DB = H(L) || 0x00 ... 0x00 || 0x01 || M</text>
+            <text x="228" y="222" text-anchor="middle" fill="#93c5fd" font-size="12" font-family="monospace">k &minus; h &minus; 1 = 223 bytes (fixed label hash + zero-pad + payload)</text>
+
+            <!-- Right Rail: Random Seed r -->
+            <rect x="520" y="186" width="204" height="44" rx="8" fill="#052e1c" stroke="#34d399" stroke-width="1.6" />
+            <text x="622" y="205" text-anchor="middle" fill="#d1fae5" font-size="13" font-weight="700">Random Seed r</text>
+            <text x="622" y="222" text-anchor="middle" fill="#6ee7b7" font-size="12" font-family="monospace">h = 32 fresh PRNG bytes</text>
+
+            <!-- Vertical rails down -->
+            <line x1="228" y1="230" x2="228" y2="262" stroke="#60a5fa" stroke-width="2" />
+            <line x1="622" y1="230" x2="622" y2="314" stroke="#34d399" stroke-width="2" />
+
+            <!-- Round 1: G = MGF1(r) -> XOR into DB -->
+            <line x1="622" y1="278" x2="496" y2="278" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr-em)" />
+            <rect x="358" y="256" width="134" height="42" rx="8" fill="#240b3b" stroke="#c084fc" stroke-width="1.6" />
+            <text x="425" y="275" text-anchor="middle" fill="#f3e8ff" font-size="12.5" font-weight="700">G = MGF1(r)</text>
+            <text x="425" y="291" text-anchor="middle" fill="#d8b4fe" font-size="12" font-family="monospace">expands to 223B</text>
+            <line x1="358" y1="278" x2="246" y2="278" stroke="#c084fc" stroke-width="1.8" marker-end="url(#arr-sky)" />
+
+            <!-- XOR Circle 1 (Left) -->
+            <circle cx="228" cy="278" r="15" fill="#2b1905" stroke="#fbbf24" stroke-width="2" />
+            <text x="228" y="283" text-anchor="middle" fill="#fde68a" font-size="16" font-weight="700">&oplus;</text>
+
+            <!-- Down to maskedDB -->
+            <line x1="228" y1="293" x2="228" y2="366" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-gold)" />
+            <text x="150" y="328" fill="#fde68a" font-size="12" font-family="monospace" font-weight="700">maskedDB</text>
+
+            <!-- Round 2: H = MGF1(maskedDB) -> XOR into r -->
+            <line x1="228" y1="330" x2="354" y2="330" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arr-gold)" />
+            <rect x="358" y="309" width="166" height="42" rx="8" fill="#240b3b" stroke="#c084fc" stroke-width="1.6" />
+            <text x="441" y="328" text-anchor="middle" fill="#f3e8ff" font-size="12.5" font-weight="700">H = MGF1(maskedDB)</text>
+            <text x="441" y="344" text-anchor="middle" fill="#d8b4fe" font-size="12" font-family="monospace">compresses to 32B</text>
+            <line x1="524" y1="330" x2="604" y2="330" stroke="#c084fc" stroke-width="1.8" marker-end="url(#arr-sky)" />
+
+            <!-- XOR Circle 2 (Right) -->
+            <circle cx="622" cy="330" r="15" fill="#2b1905" stroke="#fbbf24" stroke-width="2" />
+            <text x="622" y="335" text-anchor="middle" fill="#fde68a" font-size="16" font-weight="700">&oplus;</text>
+
+            <!-- Down to maskedSeed -->
+            <line x1="622" y1="345" x2="622" y2="366" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)" />
+
+            <!-- Final Encoded Message EM Bar -->
+            <rect x="34" y="370" width="76" height="44" rx="8" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5" />
+            <text x="72" y="396" text-anchor="middle" fill="#f8fafc" font-size="13" font-family="monospace" font-weight="700">0x00</text>
+
+            <rect x="116" y="370" width="214" height="44" rx="8" fill="#052e1c" stroke="#34d399" stroke-width="1.6" />
+            <text x="223" y="390" text-anchor="middle" fill="#d1fae5" font-size="13" font-weight="700">maskedSeed (32B)</text>
+            <text x="223" y="407" text-anchor="middle" fill="#6ee7b7" font-size="12" font-family="monospace">r &oplus; H(maskedDB)</text>
+
+            <rect x="336" y="370" width="388" height="44" rx="8" fill="#2b1905" stroke="#fbbf24" stroke-width="1.6" />
+            <text x="530" y="390" text-anchor="middle" fill="#fde68a" font-size="13" font-weight="700">maskedDB (223B)</text>
+            <text x="530" y="407" text-anchor="middle" fill="#fbbf24" font-size="12" font-family="monospace">DB &oplus; G(r)  &rarr;  EM &lt; N guaranteed by 0x00</text>
+
+            <text x="380" y="434" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="monospace">Decrypt: recover r = maskedSeed &oplus; H(maskedDB), then DB = maskedDB &oplus; G(r), verify 0x00 &amp; H(L) in constant time</text>
+          </svg>
+        </div>
+
+        <!-- Signatures: FDH vs PSS vs PC's RSA-KEM -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
+          <div class="rounded-xl border border-sky-800/60 bg-[#091526] p-4 space-y-2">
+            <div class="font-mono font-bold text-sky-300">RSA-FDH (Deterministic)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Hash <code class="font-mono text-white">m</code> onto the full domain <code class="font-mono text-sky-300">&#8484;<sub>N</sub>*</code> and sign <code class="font-mono text-emerald-300">&sigma; = H(m)<sup>d</sup> mod N</code>. Proven EUF-CMA in the ROM by programming <code class="font-mono">H(m<sub>i</sub>) = &sigma;<sub>i</sub><sup>e</sup> mod N</code> (<strong class="text-white">KL Thm. 13.7</strong>), but suffers a <code class="font-mono text-amber-300">1/q</code> reduction loss and remains exposed to deterministic fault comparisons.
+            </p>
+          </div>
+          <div class="rounded-xl border border-purple-800/60 bg-[#120b22] p-4 space-y-2">
+            <div class="font-mono font-bold text-purple-300">RSA-PSS (Modern Gold Standard)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Injects a random salt <code class="font-mono text-emerald-300">R</code> (32B): <code class="font-mono text-white">H = Hash(0<sup>64</sup> || Hash(M) || R)</code>, masks <code class="font-mono">L = (00..00||01||R) &oplus; MGF(H)</code>, and signs <code class="font-mono text-purple-300">P = L || H || 0xBC</code> (<strong class="text-white">SC p.190</strong>). Achieves a <strong class="text-white">tight security proof</strong> and neutralizes deterministic dual-signature fault attacks!
+            </p>
+          </div>
+          <div class="rounded-xl border border-emerald-800/60 bg-[#071c15] p-4 space-y-2">
+            <div class="font-mono font-bold text-emerald-300">RSA-KEM (PC Ch.13 Simplicity)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Ferguson &amp; Schneier argue OAEP is needlessly bug-prone for hybrid encryption. Instead: pick random <code class="font-mono text-emerald-300">r &isin; {0..2<sup>k</sup>&minus;1}</code>, derive symmetric key <code class="font-mono text-amber-300">K = SHA<sub>d</sub>-256(r)</code>, and send <code class="font-mono text-sky-300">c = r<sup>e</sup> mod N</code> (<strong class="text-white">PC &sect;13.6</strong>). Zero padding checks = zero padding oracles!
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 03: CRT SPEEDUP, BELLCORE FAULT & TIMING          -->
+      <!-- ========================================================= -->
+      <section id="crt-bellcore" class="space-y-5 scroll-mt-20">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-rose-950/80 border border-rose-700/60 text-rose-300 font-mono text-xs font-bold">03</span>
+          <h2 class="text-2xl font-bold text-white tracking-tight">RSA-CRT 4&times; Acceleration &amp; The Bellcore Fault Catastrophe</h2>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Computing <code class="font-mono text-sky-300">m<sup>d</sup> mod N</code> directly on a 2048-bit key costs ~2048 modular multiplications on 2048-bit integers. Using the <strong class="text-emerald-300">Chinese Remainder Theorem (CRT)</strong>, the signer precomputes <code class="font-mono">d<sub>p</sub> = d mod (p&minus;1)</code>, <code class="font-mono">d<sub>q</sub> = d mod (q&minus;1)</code>, and <code class="font-mono">q<sub>inv</sub> = q<sup>&minus;1</sup> mod p</code>, then computes two half-width exponentiations (<code class="font-mono text-emerald-300">s<sub>p</sub> = m<sup>d<sub>p</sub></sup> mod p</code>, <code class="font-mono text-emerald-300">s<sub>q</sub> = m<sup>d<sub>q</sub></sup> mod q</code>) and recombines via Garner&rsquo;s formula <code class="font-mono text-sky-300">s = s<sub>q</sub> + ((q<sub>inv</sub>(s<sub>p</sub> &minus; s<sub>q</sub>)) mod p)&middot;q</code>&mdash;yielding a <strong class="text-amber-300">~4&times; speedup</strong> (<strong class="text-white">SC p.195, PC &sect;13.6</strong>).
+        </p>
+
+        <!-- Bellcore Proof Strip -->
+        <div class="rounded-xl border border-rose-700/50 bg-[#140910] p-4 space-y-2.5 font-mono text-xs">
+          <div class="text-rose-300 font-bold uppercase tracking-wider">Bellcore Attack (Boneh&ndash;DeMillo&ndash;Lipton 1996) &middot; One Bit-Flip Factors N</div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-slate-200">
+            <div class="rounded-lg bg-[#0b1220] border border-slate-800 p-3">
+              <div class="text-emerald-300 font-bold mb-1">1. Half-Correct Glitch</div>
+              Voltage drop / laser pulse corrupts <code class="text-rose-300">s<sub>q</sub> &rarr; s'<sub>q</sub></code> while <code class="text-emerald-300">s<sub>p</sub></code> stays valid.
+            </div>
+            <div class="rounded-lg bg-[#0b1220] border border-slate-800 p-3">
+              <div class="text-amber-300 font-bold mb-1">2. Asymmetric Congruence</div>
+              <code class="text-emerald-300">s'<sup>e</sup> &equiv; m (mod p)</code> holds, so <code class="text-emerald-300">p | (s'<sup>e</sup> &minus; m)</code>; yet <code class="text-rose-300">q &#8740; (s'<sup>e</sup> &minus; m)</code>!
+            </div>
+            <div class="rounded-lg bg-[#0b1220] border border-slate-800 p-3">
+              <div class="text-rose-300 font-bold mb-1">3. Total Key Recovery</div>
+              <code class="text-amber-300 font-bold">p = gcd(s'<sup>e</sup> &minus; m, N)</code><br/>
+              <span class="text-slate-400">(or <code class="text-sky-300">gcd(s &minus; s', N)</code> if valid <code class="text-sky-300">s</code> known)</span>
+            </div>
+          </div>
+          <p class="font-sans text-xs text-slate-300 pt-1">
+            <strong class="text-emerald-300">Two Mandatory Implementation Defenses:</strong> (1) Always verify <code class="font-mono text-emerald-300">s<sup>e</sup> &equiv; m (mod N)</code> before returning a CRT signature (with <code class="font-mono">e=65537</code>, verification costs &lt;1% overhead!); (2) Apply <strong class="text-sky-300">RSA Blinding</strong>&mdash;multiply input by <code class="font-mono">r<sup>e</sup> mod N</code> before raising to <code class="font-mono">d</code> and divide out <code class="font-mono">r</code> afterward&mdash;to defeat Brumley&ndash;Boneh remote timing side-channels (<strong class="text-white">SC p.199, CS255 L12</strong>).
+          </p>
+        </div>
+
+        <!-- CROSS-SOURCE SYNTHESIS MATRIX -->
+        <div id="source-matrix" class="space-y-2.5 scroll-mt-20">
+          <h3 class="text-sm font-mono font-bold uppercase tracking-wider text-amber-300">Cross-Source Synthesis Matrix</h3>
+          <div class="overflow-x-auto rounded-xl border border-slate-800">
+            <table class="cryptex-table">
+              <thead>
+                <tr>
+                  <th>Source<span>Focus &amp; Chapters</span></th>
+                  <th>Encryption Stance<span>Padding vs. KEM</span></th>
+                  <th>Signature &amp; Exponent<span>FDH / PSS / Choice of e</span></th>
+                  <th>Signature Threat Highlight<span>Exploit / Proof Emphasis</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="font-mono text-amber-300 font-bold">SC Ch.10<br/><span class="text-slate-400 font-normal">Aumasson</span></td>
+                  <td>Mandates <strong class="text-white">RSA-OAEP</strong> (Fig. 10-2); warns against rolling your own big-int RSA.</td>
+                  <td>Contrasts <strong class="text-purple-300">PSS</strong> vs. <strong class="text-sky-300">FDH</strong>; recommends <code class="font-mono">e = 65537</code> &amp; &ge;2048&ndash;4096-bit <code class="font-mono">N</code>.</td>
+                  <td>CRT 4&times; speedup, <strong class="text-rose-300">Bellcore fault attack</strong>, and <code class="font-mono">(N,e,d) &rarr; p,q</code> factoring (Listing 10-7).</td>
+                </tr>
+                <tr>
+                  <td class="font-mono text-sky-300 font-bold">KL &sect;12.5, &sect;13.4<br/><span class="text-slate-400 font-normal">Katz &amp; Lindell 3E</span></td>
+                  <td>Proves <strong class="text-white">RSA-LSB hard-core bit</strong> (&sect;12.5.3) &amp; <strong class="text-amber-300">OAEP IND-CCA2</strong> in ROM (Const. 12.36).</td>
+                  <td>Formalizes <strong class="text-sky-300">RSA-FDH</strong> programmable-RO proof (Thm. 13.7) with <code class="font-mono">1/q</code> tightness loss.</td>
+                  <td>Plain RSA MitM (<code class="font-mono">O(&radic;B)</code>), Coppersmith, H&aring;stad broadcast, &amp; <strong class="text-rose-300">Bleichenbacher &rsquo;98</strong>.</td>
+                </tr>
+                <tr>
+                  <td class="font-mono text-emerald-300 font-bold">PC Ch.13<br/><span class="text-slate-400 font-normal">Ferguson &amp; Schneier</span></td>
+                  <td>Rejects PKCS#1 v1.5 &amp; OAEP complexity; prescribes ultra-clean <strong class="text-emerald-300">RSA-KEM</strong> (<code class="font-mono">SHA<sub>d</sub>-256(r)</code>).</td>
+                  <td>Uses Carmichael <code class="font-mono">t = lcm(p&minus;1,q&minus;1)</code>; prefers <code class="font-mono">e=3</code> (sign) / <code class="font-mono">e=5</code> (KEM) + Fortuna FDH.</td>
+                  <td>Never check <code class="font-mono">r &lt; 2<sup>k</sup></code> on decrypt (avoids padding oracles); quadratic <code class="font-mono">p<sup>2</sup> &minus; ps + n = 0</code> leak.</td>
+                </tr>
+                <tr>
+                  <td class="font-mono text-purple-300 font-bold">CS255 L12&ndash;L13<br/><span class="text-slate-400 font-normal">Stanford (Boneh)</span></td>
+                  <td>Trapdoor permutation &rarr; Hybrid KEM/DEM &amp; OAEP+ / PKCS#1 v2 CCA security.</td>
+                  <td>ISO/PKCS#1 v1.5 signature forgery (<code class="font-mono">e=3</code> Bleichenbacher cube-root) vs. PSS.</td>
+                  <td><strong class="text-rose-300">Bleichenbacher &rsquo;98</strong>, <strong class="text-rose-300">Bellcore faults</strong>, &amp; Brumley&ndash;Boneh remote timing attacks.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 04: INTERACTIVE CRYPTEX PLAYGROUND (10 MIN)       -->
+      <!-- ========================================================= -->
+      <section id="cryptex-playground" class="space-y-6 scroll-mt-20">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-purple-950/80 border border-purple-700/60 text-purple-300 font-mono text-xs font-bold">04</span>
+          <h2 class="text-2xl font-bold text-white tracking-tight">Interactive Cryptex Playground</h2>
+        </div>
+
+        <!-- SIMULATOR 1: BELLCORE CRT FAULT INJECTOR -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-mono font-bold text-rose-300 uppercase tracking-wider">Simulator A &middot; Hardware Fault Lab</div>
+              <h3 class="text-lg font-bold text-white">Bellcore RSA-CRT Fault Injector &amp; Prime Extractor</h3>
+            </div>
+            <div class="flex flex-wrap gap-2 text-xs font-mono">
+              <button id="bc-clean" class="cryptex-btn px-3 py-1.5 rounded-lg bg-emerald-950/80 border border-emerald-600/70 text-emerald-300 font-bold">Run Clean CRT</button>
+              <button id="bc-glitch" class="cryptex-btn px-3 py-1.5 rounded-lg bg-rose-950/90 border border-rose-500/80 text-rose-300 font-bold">&#9889; Glitch s_q</button>
+              <button id="bc-guard" class="cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-slate-300 font-bold">Verify Guard: OFF</button>
+              <button id="bc-newkey" class="cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sky-300">New Primes</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <svg viewBox="0 0 720 190" class="w-full min-w-[600px] h-auto block" role="img" aria-label="Interactive RSA-CRT Bellcore fault circuit">
+              <defs>
+                <marker id="arr-bc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa" />
+                </marker>
+              </defs>
+              <!-- Input m -->
+              <rect x="12" y="64" width="108" height="60" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75" />
+              <text x="66" y="88" text-anchor="middle" fill="#f1f5f9" font-size="13" font-weight="700">Digest m</text>
+              <text id="svg-bc-m" x="66" y="108" text-anchor="middle" fill="#93c5fd" font-size="12" font-family="monospace">m = 1337</text>
+
+              <!-- Split paths -->
+              <path d="M 120 82 L 166 44" stroke="#60a5fa" stroke-width="1.8" fill="none" marker-end="url(#arr-bc)" />
+              <path d="M 120 106 L 166 144" stroke="#60a5fa" stroke-width="1.8" fill="none" marker-end="url(#arr-bc)" />
+
+              <!-- Branch p (Always Clean) -->
+              <rect id="svg-box-sp" x="172" y="14" width="176" height="60" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75" />
+              <text x="260" y="37" text-anchor="middle" fill="#d1fae5" font-size="13" font-weight="700">s_p = m^(d_p) mod p</text>
+              <text id="svg-bc-sp" x="260" y="57" text-anchor="middle" fill="#6ee7b7" font-size="12" font-family="monospace">CLEAN</text>
+
+              <!-- Branch q (Glitch Target) -->
+              <rect id="svg-box-sq" x="172" y="114" width="176" height="60" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75" />
+              <text x="260" y="137" text-anchor="middle" fill="#d1fae5" font-size="13" font-weight="700">s_q = m^(d_q) mod q</text>
+              <text id="svg-bc-sq" x="260" y="157" text-anchor="middle" fill="#6ee7b7" font-size="12" font-family="monospace">CLEAN</text>
+
+              <!-- Recombine paths -->
+              <path d="M 348 44 L 396 82" stroke="#60a5fa" stroke-width="1.8" fill="none" marker-end="url(#arr-bc)" />
+              <path d="M 348 144 L 396 106" stroke="#60a5fa" stroke-width="1.8" fill="none" marker-end="url(#arr-bc)" />
+
+              <!-- CRT Recombine -->
+              <rect x="402" y="56" width="128" height="76" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="1.75" />
+              <text x="466" y="86" text-anchor="middle" fill="#fde68a" font-size="13" font-weight="700">CRT Garner</text>
+              <text id="svg-bc-guard-lbl" x="466" y="108" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="monospace">Guard: OFF</text>
+
+              <line x1="530" y1="94" x2="564" y2="94" stroke="#60a5fa" stroke-width="1.8" marker-end="url(#arr-bc)" />
+
+              <!-- Output / Attacker GCD -->
+              <rect id="svg-box-out" x="570" y="48" width="138" height="92" rx="10" fill="#090e1a" stroke="#334155" stroke-width="1.75" />
+              <text id="svg-bc-out1" x="639" y="76" text-anchor="middle" fill="#f1f5f9" font-size="13" font-weight="700">Signature s</text>
+              <text id="svg-bc-out2" x="639" y="99" text-anchor="middle" fill="#34d399" font-size="12" font-family="monospace">s^e == m</text>
+              <text id="svg-bc-out3" x="639" y="122" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="monospace">No leak</text>
+            </svg>
+          </div>
+
+          <div id="bc-log" class="rounded-xl bg-[#090e1a] border border-slate-800 p-3.5 font-mono text-xs text-slate-300 space-y-1 leading-relaxed"></div>
+        </div>
+
+        <!-- SIMULATOR 2: BLEICHENBACHER INTERVAL NARROWER -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-mono font-bold text-amber-300 uppercase tracking-wider">Simulator B &middot; Adaptive Padding Oracle</div>
+              <h3 class="text-lg font-bold text-white">Bleichenbacher &rsquo;98 PKCS#1 v1.5 Interval Narrower</h3>
+            </div>
+            <div class="flex flex-wrap gap-2 text-xs font-mono">
+              <button id="bl-step" class="cryptex-btn px-3 py-1.5 rounded-lg bg-amber-950/80 border border-amber-500/70 text-amber-300 font-bold">Step +1 Round</button>
+              <button id="bl-auto" class="cryptex-btn px-3 py-1.5 rounded-lg bg-rose-950/80 border border-rose-500/70 text-rose-300 font-bold">Crack to Exact Secret</button>
+              <button id="bl-reset" class="cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sky-300">New Secret</button>
+            </div>
+          </div>
+
+          <p class="text-xs text-slate-300">
+            Watch a 1-bit conformance oracle (<code class="font-mono text-amber-300">2B &le; (c&middot;s<sup>e</sup>)<sup>d</sup> mod N &lt; 3B</code>) collapse the candidate range <code class="font-mono text-sky-300">[a, b]</code> of a 48-bit PKCS#1 v1.5 demo key exponentially down to a single exact integer&mdash;without ever reading the private exponent <code class="font-mono text-emerald-300">d</code>!
+          </p>
+
+          <!-- Interval Progress SVG -->
+          <div class="rounded-xl bg-[#090e1a] border border-slate-800 p-3.5 space-y-2">
+            <div class="flex flex-wrap justify-between gap-2 text-xs font-mono">
+              <span class="text-slate-400">Oracle Queries: <strong id="bl-queries" class="text-rose-300">0</strong></span>
+              <span class="text-slate-400">Narrowing Round: <strong id="bl-round" class="text-amber-300">0</strong></span>
+              <span class="text-slate-400">Uncertainty: <strong id="bl-bits" class="text-sky-300">32.0 bits</strong></span>
+              <span class="text-slate-400">Status: <strong id="bl-status" class="text-emerald-300">READY</strong></span>
+            </div>
+            <svg viewBox="0 0 700 68" class="w-full h-auto block" role="img" aria-label="Bleichenbacher candidate interval narrowing bar">
+              <rect x="10" y="18" width="680" height="22" rx="6" fill="#0f172a" stroke="#334155" stroke-width="1.2" />
+              <rect id="bl-bar" x="10" y="18" width="680" height="22" rx="6" fill="#fbbf24" opacity="0.35" stroke="#fbbf24" stroke-width="1.5" />
+              <circle id="bl-secret-dot" cx="350" cy="29" r="5" fill="#34d399" />
+              <text x="10" y="58" fill="#94a3b8" font-size="12" font-family="monospace">2B (0x00 0x02 00...)</text>
+              <text id="bl-mid-lbl" x="350" y="58" text-anchor="middle" fill="#6ee7b7" font-size="12" font-family="monospace">True Secret m&#770;</text>
+              <text x="690" y="58" text-anchor="end" fill="#94a3b8" font-size="12" font-family="monospace">3B &minus; 1</text>
+            </svg>
+            <div id="bl-log" class="font-mono text-xs text-slate-300 leading-relaxed"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 05: RED/BLUE PYTHON HACKER LAB (15 MIN)           -->
+      <!-- ========================================================= -->
+      <section id="hacker-lab" class="space-y-4 scroll-mt-20">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <span class="px-2 py-0.5 rounded bg-sky-950/80 border border-sky-700/60 text-sky-300 font-mono text-xs font-bold">05</span>
+            <h2 class="text-2xl font-bold text-white tracking-tight">Red/Blue Python Hacker Lab (Stdlib-Only)</h2>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="copy-lab-btn" class="cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-emerald-300">Copy Snippet</button>
+            <a href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-20-a3-rsa-oaep-pss-and-fault-attacks.py" target="_blank" rel="noopener" class="cryptex-btn px-3 py-1.5 rounded-lg bg-emerald-950/80 border border-emerald-600/70 text-xs font-mono font-bold text-emerald-300">Full Lab on GitHub &rarr;</a>
+          </div>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed">
+          The standalone Python 3 script runs all five proofs with zero external packages: (1) Textbook malleability &amp; H&aring;stad&rsquo;s <code class="font-mono">e=3</code> CRT broadcast attack, (2) a full 256-bit <strong class="text-amber-300">Bleichenbacher &rsquo;98 padding oracle</strong> crack, (3) a 1024-bit <strong class="text-rose-300">Bellcore CRT fault extraction</strong> + verify-before-output guard, (4) <strong class="text-emerald-300">RFC 8017 RSA-OAEP</strong> non-malleability, and (5) factoring <code class="font-mono">N</code> from <code class="font-mono">(N, e, d)</code> alone.
+        </p>
+
+        <pre class="rounded-xl bg-[#090e1a] border border-slate-700/80 p-4 overflow-x-auto text-xs font-mono text-slate-200 leading-relaxed"><code id="lab-snippet">import hashlib, math, secrets
+
+def rsa_crt_sign(key, m_int, inject_fault=False, verify_output=False):
+    sp = pow(m_int, key["dp"], key["p"])
+    sq = pow(m_int, key["dq"], key["q"])
+    if inject_fault:
+        sq ^= 1  # 1-bit cosmic ray / voltage glitch in mod-q branch
+    s = sq + ((key["qinv"] * (sp - sq)) % key["p"]) * key["q"]
+    if verify_output and pow(s, key["e"], key["n"]) != (m_int % key["n"]):
+        raise ValueError("CRT fault detected! Signature suppressed.")
+    return s
+
+# Red Team: 1 faulty signature leaks the exact 512-bit prime p in O(log N)
+s_faulty = rsa_crt_sign(key, m_int, inject_fault=True, verify_output=False)
+leaked_p = math.gcd(pow(s_faulty, key["e"], key["n"]) - m_int, key["n"])
+assert leaked_p == key["p"]  # Total private-key compromise!
+
+# Blue Team: RFC 8017 RSA-OAEP 2-Round Feistel core (SHA-256 + MGF1)
+def oaep_encode(k_bytes, msg, label=b""):
+    lhash = hashlib.sha256(label).digest()
+    ps = b"\x00" * (k_bytes - len(msg) - 2 * len(lhash) - 2)
+    db = lhash + ps + b"\x01" + msg
+    seed = secrets.token_bytes(len(lhash))
+    masked_db = bytes(a ^ b for a, b in zip(db, mgf1_sha256(seed, len(db))))
+    masked_seed = bytes(a ^ b for a, b in zip(seed, mgf1_sha256(masked_db, len(seed))))
+    return b"\x00" + masked_seed + masked_db</code></pre>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 06: BEYOND THE SEAL & KEEPER'S 3-SEAL CHECK       -->
+      <!-- ========================================================= -->
+      <section id="beyond-seal" class="space-y-4 scroll-mt-20">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-amber-950/80 border border-amber-700/60 text-amber-300 font-mono text-xs font-bold">06</span>
+          <h2 class="text-2xl font-bold text-white tracking-tight">Beyond the Seal &amp; Keeper&rsquo;s 3-Seal Check</h2>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <!-- Card 1: Reminds -->
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-sky-300 font-bold uppercase tracking-wider">Reminds (Prereqs)</div>
+            <p class="text-slate-300 leading-relaxed">
+              <strong class="text-white">Chinese Remainder Theorem (Day 16)</strong> powers both the 4&times; RSA-CRT acceleration and H&aring;stad&rsquo;s broadcast attack; <strong class="text-white">Factoring &amp; GNFS (Days 17, 19)</strong> sets the 2048&ndash;4096-bit modulus floor.
+            </p>
+          </div>
+
+          <!-- Card 2: Bridges To -->
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-emerald-300 font-bold uppercase tracking-wider">Bridges To</div>
+            <p class="text-slate-300 leading-relaxed">
+              <strong class="text-white">ElGamal &amp; KEM/DEM (Day 21)</strong> generalizes Ferguson &amp; Schneier&rsquo;s RSA-KEM insight into hybrid CCA-secure encryption; <strong class="text-white">PKI &amp; TLS (Arc IV)</strong> explains why TLS 1.3 killed RSA key transport (ROBOT) and mandates RSA-PSS / ECDSA.
+            </p>
+          </div>
+
+          <!-- Card 3: Keeper's 3-Seal Check -->
+          <div class="rounded-xl border border-amber-700/50 bg-[#120f08] p-4 space-y-2">
+            <div class="font-mono text-amber-300 font-bold uppercase tracking-wider">Keeper&rsquo;s 3-Seal Check</div>
+            <details class="rounded-lg bg-[#0b1220] border border-slate-800 p-2">
+              <summary class="font-semibold text-slate-200">1. Why isn&rsquo;t signing &ldquo;encrypting with d&rdquo;?</summary>
+              <p class="text-slate-400 mt-1.5">Encryption requires semantic secrecy (randomization); signatures prove non-repudiation of public hashes and can leak message structure safely (<strong class="text-slate-200">SC p.188</strong>).</p>
+            </details>
+            <details class="rounded-lg bg-[#0b1220] border border-slate-800 p-2">
+              <summary class="font-semibold text-slate-200">2. Why does OAEP need TWO Feistel rounds?</summary>
+              <p class="text-slate-400 mt-1.5">Round 1 masks <code class="font-mono">DB</code> with <code class="font-mono">G(r)</code>; Round 2 masks <code class="font-mono">r</code> with <code class="font-mono">H(maskedDB)</code> so tampering with ANY ciphertext bit scrambles both halves and breaks <code class="font-mono">H(L)||00..01</code>.</p>
+            </details>
+            <details class="rounded-lg bg-[#0b1220] border border-slate-800 p-2">
+              <summary class="font-semibold text-slate-200">3. Why does PSS resist dual-sig Bellcore?</summary>
+              <p class="text-slate-400 mt-1.5">Each PSS signature uses a fresh random salt <code class="font-mono">R</code>, so <code class="font-mono">m<sub>1</sub> &ne; m<sub>2</sub></code>; still, <strong class="text-emerald-300">verify <code class="font-mono">s<sup>e</sup> &equiv; m</code></strong> because single-sig <code class="font-mono">gcd(s'<sup>e</sup>&minus;m, N)</code> needs only one faulty output if <code class="font-mono">m</code> is known!</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- STICKY RIGHT "ON THIS SCROLL" TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-4">
+      <div class="rounded-2xl border border-slate-800 bg-[#0b1220]/95 p-4 space-y-3">
+        <div class="text-xs font-mono font-bold uppercase tracking-wider text-amber-300">On This Scroll</div>
+        <nav id="toc-nav" class="space-y-0.5">
+          <a href="#myth-hook" class="toc-link active">00 &middot; Myth &amp; Threat Hook</a>
+          <a href="#trapdoor-attacks" class="toc-link">01 &middot; Trapdoor &amp; Textbook Attacks</a>
+          <a href="#oaep-pss-circuit" class="toc-link">02 &middot; OAEP Feistel, PSS &amp; KEM</a>
+          <a href="#crt-bellcore" class="toc-link">03 &middot; RSA-CRT &amp; Bellcore Faults</a>
+          <a href="#source-matrix" class="toc-link">03b &middot; Cross-Source Matrix</a>
+          <a href="#cryptex-playground" class="toc-link">04 &middot; Interactive Cryptex Lab</a>
+          <a href="#hacker-lab" class="toc-link">05 &middot; Python Hacker Lab</a>
+          <a href="#beyond-seal" class="toc-link">06 &middot; Beyond the Seal</a>
+        </nav>
+      </div>
+
+      <div class="rounded-2xl border border-slate-800 bg-[#0c1322] p-4 space-y-2 text-xs font-mono">
+        <div class="text-emerald-300 font-bold uppercase tracking-wider">Key Formulas</div>
+        <div class="text-slate-300">e&middot;d &equiv; 1 mod &phi;(N)</div>
+        <div class="text-amber-300">EM = 00 || r&oplus;H(t) || DB&oplus;G(r)</div>
+        <div class="text-rose-300">p = gcd(s'<sup>e</sup> &minus; m, N)</div>
+        <div class="text-sky-300">2B &le; s&middot;m&#770; mod N &lt; 3B</div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // =========================================================================
+    // BigInt Number-Theory Helpers (pure vanilla JS)
+    // =========================================================================
+    function modPow(base, exp, mod) {
+      let res = 1n, b = ((base % mod) + mod) % mod, e = exp;
+      while (e > 0n) {
+        if (e & 1n) res = (res * b) % mod;
+        b = (b * b) % mod;
+        e >>= 1n;
+      }
+      return res;
+    }
+    function gcdBig(a, b) {
+      a = a < 0n ? -a : a;
+      b = b < 0n ? -b : b;
+      while (b !== 0n) { const t = a % b; a = b; b = t; }
+      return a;
+    }
+    function modInv(a, m) {
+      let t = 0n, newT = 1n, r = m, newR = ((a % m) + m) % m;
+      while (newR !== 0n) {
+        const q = r / newR;
+        [t, newT] = [newT, t - q * newT];
+        [r, newR] = [newR, r - q * newR];
+      }
+      return t < 0n ? t + m : t;
+    }
+    function ceilDiv(a, b) { return (a + b - 1n) / b; }
+
+    // =========================================================================
+    // SIMULATOR A: BELLCORE CRT FAULT INJECTOR
+    // =========================================================================
+    const PRIME_PAIRS = [
+      [104729n, 104743n],
+      [1299709n, 1299721n],
+      [655373n, 655387n],
+      [999983n, 1000003n]
+    ];
+    let bcIdx = 0, bcGuard = false, bcState = null;
+
+    function initBellcoreKey() {
+      const [p, q] = PRIME_PAIRS[bcIdx % PRIME_PAIRS.length];
+      const n = p * q, phi = (p - 1n) * (q - 1n), e = 65537n;
+      const d = modInv(e, phi);
+      const dp = d % (p - 1n), dq = d % (q - 1n), qinv = modInv(q, p);
+      const m = 0x51a7f3n % n;
+      bcState = { p, q, n, e, d, dp, dq, qinv, m };
+      document.getElementById('svg-bc-m').textContent = `m = 0x${m.toString(16)}`;
+      runBellcore(false);
+    }
+
+    function runBellcore(glitch) {
+      const { p, q, n, e, dp, dq, qinv, m } = bcState;
+      const sp = modPow(m, dp, p);
+      let sq = modPow(m, dq, q);
+      if (glitch) sq = (sq ^ 1n) % q;
+      const h = (qinv * ((sp - sq) % p + p)) % p;
+      const s = sq + h * q;
+      const checkOk = modPow(s, e, n) === m;
+
+      const boxSq = document.getElementById('svg-box-sq');
+      const lblSq = document.getElementById('svg-bc-sq');
+      const boxOut = document.getElementById('svg-box-out');
+      const o1 = document.getElementById('svg-bc-out1');
+      const o2 = document.getElementById('svg-bc-out2');
+      const o3 = document.getElementById('svg-bc-out3');
+      document.getElementById('svg-bc-sp').textContent = `s_p=${sp}`;
+      document.getElementById('svg-bc-guard-lbl').textContent = `Guard: ${bcGuard ? 'ON' : 'OFF'}`;
+
+      const log = document.getElementById('bc-log');
+      if (!glitch) {
+        boxSq.setAttribute('fill', '#052e1c'); boxSq.setAttribute('stroke', '#34d399');
+        lblSq.textContent = `s_q=${sq} (OK)`; lblSq.setAttribute('fill', '#6ee7b7');
+        boxOut.setAttribute('fill', '#052e1c'); boxOut.setAttribute('stroke', '#34d399');
+        o1.textContent = 'Valid Sig s'; o2.textContent = 's^e == m mod N'; o2.setAttribute('fill', '#34d399');
+        o3.textContent = 'gcd = N (safe)'; o3.setAttribute('fill', '#94a3b8');
+        log.innerHTML =
+          `<div><span class="text-sky-300">Public Modulus N:</span> ${n}  <span class="text-slate-500">(secret p=${p}, q=${q})</span></div>` +
+          `<div><span class="text-emerald-300">[CLEAN CRT]</span> s = ${s} &rarr; s^e mod N == m (${checkOk}). Attacker gcd(s^e &minus; m, N) = N (zero leak).</div>`;
+      } else if (bcGuard) {
+        boxSq.setAttribute('fill', '#2f090c'); boxSq.setAttribute('stroke', '#f87171');
+        lblSq.textContent = `s'_q=${sq} (GLITCH!)`; lblSq.setAttribute('fill', '#fca5a5');
+        boxOut.setAttribute('fill', '#0c2342'); boxOut.setAttribute('stroke', '#60a5fa');
+        o1.textContent = 'BLOCKED!'; o2.textContent = 's\'^e != m'; o2.setAttribute('fill', '#fbbf24');
+        o3.textContent = 'Zero Output'; o3.setAttribute('fill', '#60a5fa');
+        log.innerHTML =
+          `<div><span class="text-rose-300">[FAULT INJECTED]</span> 1-bit flip perturbed s_q &rarr; s'_q = ${sq}.</div>` +
+          `<div><span class="text-emerald-300">[VERIFY GUARD TRIGGERED]</span> Signer checked s'^e mod N &ne; m and <strong class="text-white">suppressed s'</strong> before transmission. Prime p remains secret!</div>`;
+      } else {
+        const leakedP = gcdBig(modPow(s, e, n) - m, n);
+        const leakedQ = n / leakedP;
+        boxSq.setAttribute('fill', '#2f090c'); boxSq.setAttribute('stroke', '#f87171');
+        lblSq.textContent = `s'_q=${sq} (GLITCH!)`; lblSq.setAttribute('fill', '#fca5a5');
+        boxOut.setAttribute('fill', '#2f090c'); boxOut.setAttribute('stroke', '#f87171');
+        o1.textContent = 'KEY LEAKED!'; o2.textContent = `p = ${leakedP}`; o2.setAttribute('fill', '#fbbf24');
+        o3.textContent = `q = ${leakedQ}`; o3.setAttribute('fill', '#fca5a5');
+        log.innerHTML =
+          `<div><span class="text-rose-300">[BELLCORE EXPLOIT]</span> 1-bit glitch in s_q yielded faulty signature s' = ${s} (emitted unverified!).</div>` +
+          `<div><span class="text-amber-300">[INSTANT FACTORIZATION]</span> gcd(s'^e &minus; m, N) = <strong class="text-emerald-300">${leakedP}</strong> &rArr; q = N/p = <strong class="text-emerald-300">${leakedQ}</strong> (Exact match: ${leakedP === p})!</div>`;
+      }
+    }
+
+    document.getElementById('bc-clean').onclick = () => runBellcore(false);
+    document.getElementById('bc-glitch').onclick = () => runBellcore(true);
+    document.getElementById('bc-guard').onclick = (ev) => {
+      bcGuard = !bcGuard;
+      ev.target.textContent = `Verify Guard: ${bcGuard ? 'ON' : 'OFF'}`;
+      ev.target.className = bcGuard
+        ? 'cryptex-btn px-3 py-1.5 rounded-lg bg-sky-950/90 border border-sky-500 text-sky-300 font-bold'
+        : 'cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-slate-300 font-bold';
+      runBellcore(true);
+    };
+    document.getElementById('bc-newkey').onclick = () => { bcIdx++; initBellcoreKey(); };
+
+    // =========================================================================
+    // SIMULATOR B: BLEICHENBACHER '98 PKCS#1 v1.5 INTERVAL NARROWER (48-BIT DEMO)
+    // =========================================================================
+    // k = 6 bytes (48 bits): N in [2^40, 2^48), B = 2^(8*(6-2)) = 2^32
+    const BL_KEYS = [
+      { p: 1500007n, q: 1700021n, e: 65537n, secret: 0x4142n },
+      { p: 1600033n, q: 1800017n, e: 65537n, secret: 0x4b45n },
+      { p: 1550027n, q: 1750009n, e: 65537n, secret: 0x5253n }
+    ];
+    let blKeyIdx = 0, bl = null;
+
+    function initBleichenbacher() {
+      const cfg = BL_KEYS[blKeyIdx % BL_KEYS.length];
+      const n = cfg.p * cfg.q;
+      const phi = (cfg.p - 1n) * (cfg.q - 1n);
+      const d = modInv(cfg.e, phi);
+      const B = 1n << 32n; // 2^(8*(6-2))
+      const r1 = BigInt(41 + (blKeyIdx * 37) % 190);
+      const r2 = BigInt(73 + (blKeyIdx * 53) % 170);
+      const mHat = (2n * B) + (r1 << 24n) + (r2 << 16n) + cfg.secret;
+      const c0 = modPow(mHat, cfg.e, n);
+      bl = {
+        n, e: cfg.e, d, B, mHat, c0,
+        M: [[2n * B, 3n * B - 1n]],
+        s: 0n, round: 0, queries: 0, done: false
+      };
+      renderBleichenbacher('Initialized PKCS#1 v1.5 ciphertext. Click "Step +1 Round" or "Crack to Exact Secret".');
+    }
+
+    function blOracle(cProbe) {
+      bl.queries++;
+      const pt = modPow(cProbe, bl.d, bl.n);
+      return pt >= 2n * bl.B && pt < 3n * bl.B;
+    }
+
+    function blStepOnce() {
+      if (bl.done) return;
+      const { n, e, B, c0 } = bl;
+      if (bl.round === 0) {
+        let s = ceilDiv(n, 3n * B);
+        while (!blOracle((c0 * modPow(s, e, n)) % n)) s++;
+        bl.s = s;
+      } else if (bl.M.length > 1) {
+        let s = bl.s + 1n;
+        while (!blOracle((c0 * modPow(s, e, n)) % n)) s++;
+        bl.s = s;
+      } else {
+        const [a, b] = bl.M[0];
+        let r = ceilDiv(2n * (b * bl.s - 2n * B), n);
+        let found = false;
+        while (!found) {
+          const sLo = ceilDiv(2n * B + r * n, b);
+          const sHi = (3n * B - 1n + r * n) / a;
+          for (let sc = sLo; sc <= sHi; sc++) {
+            if (blOracle((c0 * modPow(sc, e, n)) % n)) {
+              bl.s = sc;
+              found = true;
+              break;
+            }
+          }
+          r++;
+        }
+      }
+      // Step 3: Narrow intervals
+      const nextM = [];
+      for (const [a, b] of bl.M) {
+        const rMin = ceilDiv(a * bl.s - 3n * B + 1n, n);
+        const rMax = (b * bl.s - 2n * B) / n;
+        for (let r = rMin; r <= rMax; r++) {
+          const lo = a > ceilDiv(2n * B + r * n, bl.s) ? a : ceilDiv(2n * B + r * n, bl.s);
+          const hi = b < (3n * B - 1n + r * n) / bl.s ? b : (3n * B - 1n + r * n) / bl.s;
+          if (lo <= hi) nextM.push([lo, hi]);
+        }
+      }
+      nextM.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
+      const merged = [];
+      for (const iv of nextM) {
+        if (!merged.length || iv[0] > merged[merged.length - 1][1] + 1n) merged.push(iv);
+        else if (iv[1] > merged[merged.length - 1][1]) merged[merged.length - 1][1] = iv[1];
+      }
+      bl.M = merged;
+      bl.round++;
+      if (bl.M.length === 1 && bl.M[0][0] === bl.M[0][1]) bl.done = true;
+    }
+
+    function renderBleichenbacher(msg) {
+      const span = bl.M.reduce((acc, [a, b]) => acc + (b - a + 1n), 0n);
+      const bitsLeft = span <= 1n ? 0 : Math.log2(Number(span));
+      document.getElementById('bl-queries').textContent = bl.queries.toLocaleString();
+      document.getElementById('bl-round').textContent = bl.round;
+      document.getElementById('bl-bits').textContent = `${bitsLeft.toFixed(1)} bits`;
+      const st = document.getElementById('bl-status');
+      st.textContent = bl.done ? 'CRACKED!' : (bl.round === 0 ? 'READY' : `${bl.M.length} INTERVAL(S)`);
+      st.className = bl.done ? 'text-rose-300 font-bold' : 'text-emerald-300';
+
+      const totalW = Number(bl.B);
+      const lo = Number(bl.M[0][0] - 2n * bl.B) / totalW;
+      const hi = Number(bl.M[bl.M.length - 1][1] - 2n * bl.B) / totalW;
+      const x = 10 + lo * 680;
+      const w = Math.max(4, (hi - lo) * 680);
+      const bar = document.getElementById('bl-bar');
+      bar.setAttribute('x', x.toFixed(1));
+      bar.setAttribute('width', w.toFixed(1));
+      bar.setAttribute('fill', bl.done ? '#34d399' : '#fbbf24');
+      bar.setAttribute('stroke', bl.done ? '#34d399' : '#fbbf24');
+
+      const dotX = 10 + (Number(bl.mHat - 2n * bl.B) / totalW) * 680;
+      document.getElementById('bl-secret-dot').setAttribute('cx', dotX.toFixed(1));
+      document.getElementById('bl-mid-lbl').setAttribute('x', Math.min(580, Math.max(120, dotX)).toFixed(1));
+
+      const logEl = document.getElementById('bl-log');
+      if (bl.done) {
+        const hex = bl.M[0][0].toString(16).padStart(12, '0');
+        logEl.innerHTML = `<span class="text-emerald-300 font-bold">[EXACT PLAINTEXT RECOVERED]</span> m&#770; = 0x${hex} (matches true secret: <strong class="text-white">${bl.M[0][0] === bl.mHat}</strong>) in ${bl.queries} queries across ${bl.round} rounds!`;
+      } else {
+        logEl.textContent = msg || `Round ${bl.round}: multiplier s = ${bl.s} hit oracle -> narrowed to [${bl.M[0][0].toString(16)} .. ${bl.M[bl.M.length - 1][1].toString(16)}]`;
+      }
+    }
+
+    document.getElementById('bl-step').onclick = () => { blStepOnce(); renderBleichenbacher(); };
+    document.getElementById('bl-auto').onclick = () => {
+      let guard = 0;
+      while (!bl.done && guard < 120) { blStepOnce(); guard++; }
+      renderBleichenbacher();
+    };
+    document.getElementById('bl-reset').onclick = () => { blKeyIdx++; initBleichenbacher(); };
+
+    // Copy snippet button
+    document.getElementById('copy-lab-btn').onclick = () => {
+      const code = document.getElementById('lab-snippet').textContent;
+      navigator.clipboard?.writeText(code);
+      const btn = document.getElementById('copy-lab-btn');
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = 'Copy Snippet'; }, 1400);
+    };
+
+    // Scroll-spy for sticky right TOC
+    const tocLinks = Array.from(document.querySelectorAll('#toc-nav a'));
+    const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          tocLinks.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + entry.target.id));
+        }
+      });
+    }, { rootMargin: '-20% 0px -65% 0px' });
+    sections.forEach(s => observer.observe(s));
+
+    // Boot simulators
+    initBellcoreKey();
+    initBleichenbacher();
+  </script>
+</body>
+</html>
