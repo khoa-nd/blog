@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 21 &middot; ElGamal &amp; The KEM/DEM Pact: Turning Asymmetric Traps into Bulk Secrecy</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 120%; }
+    .cryptex-root {
+      background:
+        radial-gradient(ellipse at 82% 8%, rgba(251, 191, 36, 0.08), transparent 44%),
+        radial-gradient(ellipse at 14% 46%, rgba(52, 211, 153, 0.07), transparent 44%),
+        radial-gradient(ellipse at 78% 84%, rgba(192, 132, 252, 0.08), transparent 42%),
+        #06090f;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .cryptex-stage {
+      background: #0b1220;
+      color: #e2e8f0;
+      border: 1.5px solid #1e293b;
+      border-radius: 16px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+    }
+    .cryptex-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      color: #e2e8f0;
+      background: #090e1a;
+    }
+    .cryptex-table th, .cryptex-table td {
+      border: 1.5px solid #283548;
+      padding: 9px 11px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .cryptex-table th {
+      text-align: center;
+      font-weight: 700;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    .cryptex-table th span {
+      display: block;
+      font-weight: 400;
+      font-style: italic;
+      color: #94a3b8;
+      font-size: 0.72rem;
+      margin-top: 2px;
+    }
+    .toc-link {
+      display: block;
+      padding: 5px 0 5px 12px;
+      border-left: 2px solid transparent;
+      color: #94a3b8;
+      font-size: 0.82rem;
+      text-decoration: none;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .toc-link:hover, .toc-link.active {
+      color: #34d399;
+      border-left-color: #34d399;
+      font-weight: 600;
+    }
+    .cryptex-btn {
+      transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .cryptex-btn:hover { transform: translateY(-1px); }
+    details summary { cursor: pointer; list-style: none; }
+    details summary::-webkit-details-marker { display: none; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #06090f;
+    --content: #090e1a;
+    --card: #0c1322;
+    --sidebar: #090e1a;
+    --border: #1e293b;
+    --card-border: #1e293b;
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --placeholder: #64748b;
+    --code-foreground: #34d399;
+    --primary: #10b981;
+    --primary-foreground: #022c22;
+    --secondary: #052e1c;
+    --secondary-foreground: #6ee7b7;
+    --accent: #2b1905;
+    --link: #34d399;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #f87171;
+    --chart-1: #34d399;
+    --chart-2: #fbbf24;
+    --chart-3: #c084fc;
+    --chart-4: #60a5fa;
+    --chart-5: #f87171;
+    --chart-6: #2dd4bf;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #06090f;
+    color: #e2e8f0;
+  }
+  .pub-nav-bar {
+    background: #090e1a;
+    border-bottom: 1px solid #1e293b;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #34d399;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    color: #fbbf24;
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: #052e1c;
+    border: 1px solid #10b981;
+    color: #6ee7b7 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="cryptex-root antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../cryptography-all-in-one.html">&larr; Codex Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-21-a3-elgamal-kem-dem-hybrid-encryption.py" target="_blank" rel="noopener">Hacker Lab (.py)</a></div><div class="pub-nav-pills"><a href="day-20-a3-rsa-oaep-pss-and-fault-attacks.html">&larr; Day 20</a> &middot; <span style="font-weight:700;color:#fbbf24;">DAY 21 / 56 &middot; KL §12.1–12.4 · CS255 L11</span></div></div></nav>
+
+
+  <!-- TOP OBSIDIAN TELEMETRY BAR -->
+  <header class="sticky top-0 z-20 bg-[#06090f]/95 backdrop-blur border-b border-slate-800 px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-mono font-bold text-slate-950 bg-amber-400">&#9670;</span>
+        <span class="font-bold text-sm tracking-tight text-slate-100">Cryptography - All-in-one &middot; Day 21 / 56</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-full bg-purple-950/90 text-purple-300 border border-purple-700/70">Arc III &middot; Asymmetric Foundations</span>
+        <span class="px-2.5 py-1 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">~60m Study</span>
+        <span class="hidden md:inline text-slate-400">KL &sect;12.1&ndash;12.4 &middot; CS255 L11</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2-COLUMN READING GRIMOIRE -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER GRIMOIRE COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- SECTION 00: MYTH & THREAT HOOK (10 MIN)                   -->
+      <!-- ========================================================= -->
+      <section id="myth-hook" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-mono text-amber-300/90">ARC III: NUMBER-THEORY ALCHEMY &amp; TRAPDOORS &rsaquo; KL &sect;12.1&ndash;12.4 &middot; CS255 L11</div>
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-white leading-tight">
+          ElGamal &amp; The KEM/DEM Pact: Turning Asymmetric Traps into Bulk Secrecy
+        </h1>
+        <p class="text-base text-slate-300 leading-relaxed">
+          Nobody encrypts a 4&nbsp;GB movie directly with RSA or ElGamal: public-key modular exponentiation is <strong class="text-amber-300">2&ndash;3 orders of magnitude slower</strong> than AES-GCM or ChaCha20, and raw ElGamal expands ciphertext by <code class="font-mono text-sky-300">2&times;</code> while forcing every chunk into a prime-order group <code class="font-mono text-sky-300">G</code> (<strong class="text-white">KL &sect;12.1, &sect;12.4.1</strong>). Worse still, in a sealed-bid auction using textbook ElGamal, Mallory intercepts Alice&rsquo;s ciphertext <code class="font-mono text-rose-300">&langle;c<sub>1</sub>, c<sub>2</sub>&rangle;</code> and submits <code class="font-mono text-rose-300">&langle;c<sub>1</sub>, 2&middot;c<sub>2</sub>&rangle;</code>&mdash;doubling Alice&rsquo;s unknown bid without ever learning it! How does the <strong class="text-emerald-300">KEM/DEM hybrid theorem</strong> fuse a single Diffie&ndash;Hellman group element with AEAD to deliver asymmetric key distribution at symmetric speed with full <strong class="text-purple-300">IND-CCA2 security</strong>?
+        </p>
+
+        <!-- 1-Hour Cognitive Pacing Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-amber-300 font-bold">10m</span> PKE Laws &amp; Threat</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-emerald-300 font-bold">25m</span> ElGamal &amp; KEM/DEM</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-purple-300 font-bold">10m</span> Cryptex Playgrounds</div>
+          <div class="rounded-lg border border-slate-800 bg-[#0c1322] px-3 py-2 text-slate-300"><span class="text-sky-300 font-bold">15m</span> Python Lab &amp; Seals</div>
+        </div>
+
+        <!-- Irreducible Security Seal Admonition -->
+        <div class="rounded-xl border border-amber-500/40 bg-[#0c1322] p-4 flex gap-3.5 items-start shadow-lg">
+          <div class="w-1 self-stretch rounded-full bg-gradient-to-b from-amber-400 via-emerald-400 to-purple-400 shrink-0"></div>
+          <div class="space-y-1 text-sm">
+            <div class="font-mono text-xs font-bold uppercase tracking-wider text-amber-300">Irreducible Security Seal</div>
+            <p class="text-slate-200 leading-relaxed">
+              In public-key cryptography, <strong class="text-white">never encrypt user data directly with an algebraic group operation</strong>. Use an asymmetric <strong class="text-amber-300">KEM</strong> solely to mint a fresh, uniform session key <code class="font-mono text-emerald-300">k = H(c &Vert; c<sup>x</sup>)</code>, validate <code class="font-mono text-rose-300">c &isin; G</code> before raising it to <code class="font-mono text-emerald-300">x</code>, and lock the payload with a <strong class="text-purple-300">CCA-secure AEAD DEM</strong>: <code class="font-mono text-sky-300">CCA-KEM + CCA-DEM &rArr; CCA2-PKE</code> (KL Theorem 12.14).
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 01: PUBLIC-KEY LAWS & HYBRID ECONOMICS            -->
+      <!-- ========================================================= -->
+      <section id="pke-laws" class="space-y-4 scroll-mt-20">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-amber-950/80 border border-amber-700/60 text-amber-300 font-mono text-xs font-bold">01</span>
+          <h2 class="text-2xl font-bold text-white tracking-tight">Public-Key Axioms &amp; Why Bulk Encryption Must Be Hybrid</h2>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed">
+          A public-key encryption scheme <code class="font-mono text-sky-300">&Pi; = (Gen, Enc, Dec)</code> separates encryption (<code class="font-mono text-amber-300">pk</code>, public but distributed over an <em>authenticated</em> channel) from decryption (<code class="font-mono text-emerald-300">sk</code>, secret). Giving the adversary <code class="font-mono text-amber-300">pk</code> changes three foundational rules compared to symmetric ciphers (<strong class="text-white">KL &sect;12.2</strong>):
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="rounded-xl border border-emerald-700/50 bg-[#0c1322] p-3.5 space-y-1.5">
+            <div class="font-mono font-bold text-emerald-300">1. EAV &equiv; CPA (Prop. 12.3)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Because anyone holding <code class="font-mono text-amber-300">pk</code> can run <code class="font-mono text-sky-300">Enc<sub>pk</sub>(&middot;)</code> locally, an eavesdropper gets a free encryption oracle. Single-message security also implies multi-message LR-CPA via a hybrid argument (<strong class="text-white">Thm. 12.6</strong>).
+            </p>
+          </div>
+          <div class="rounded-xl border border-rose-700/50 bg-[#0c1322] p-3.5 space-y-1.5">
+            <div class="font-mono font-bold text-rose-300">2. No Determinism (Thm. 12.4)</div>
+            <p class="text-slate-300 leading-relaxed">
+              No deterministic PKE is CPA-secure, and no PKE has perfect secrecy. If grades come from <code class="font-mono text-slate-200">{A,B,C,D,F}</code>, Eve encrypts all 5 with <code class="font-mono text-amber-300">pk</code> and matches the ciphertext immediately.
+            </p>
+          </div>
+          <div class="rounded-xl border border-purple-700/50 bg-[#0c1322] p-3.5 space-y-1.5">
+            <div class="font-mono font-bold text-purple-300">3. CCA Is Sharper (&sect;12.2.3)</div>
+            <p class="text-slate-300 leading-relaxed">
+              Open receivers decrypt messages from strangers. Mallory can either spoof a sender to observe error oracles or send a modified <code class="font-mono text-rose-300">c'</code> in her own name to trigger a quoted reply or auction bid warp.
+            </p>
+          </div>
+        </div>
+
+        <div class="rounded-xl border border-slate-800 bg-[#090e1a] p-4 text-xs font-mono space-y-2">
+          <div class="text-sky-300 font-bold">Asymptotic Hybrid Efficiency (KL &sect;12.3, Eq. 12.8&ndash;12.9)</div>
+          <div class="text-slate-300">
+            Let <span class="text-amber-300">&alpha;</span> = cost of encapsulating an <span class="text-sky-300">n</span>-bit key, and <span class="text-emerald-300">&beta;</span> = per-bit symmetric encryption cost (<span class="text-emerald-300">&beta; &approx; &alpha;/2<sup>11</sup></span>).
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div class="rounded-lg bg-[#0c1322] border border-slate-800 p-2.5">
+              <div class="text-rose-300 font-bold">Block-by-Block PKE (1 MB payload)</div>
+              <div class="text-slate-400 mt-1">Cost: &alpha;&middot;&lceil;2<sup>20</sup>/128&rceil; &approx; <span class="text-rose-300 font-bold">8,200&alpha;</span> &middot; Wire: <span class="text-rose-300">2 MB</span></div>
+            </div>
+            <div class="rounded-lg bg-[#0c1322] border border-emerald-800/60 p-2.5">
+              <div class="text-emerald-300 font-bold">Hybrid KEM/DEM (1 MB payload)</div>
+              <div class="text-slate-400 mt-1">Cost: &alpha;/|m| + &beta; &rarr; <span class="text-emerald-300 font-bold">512&alpha;</span> (16&times; faster) &middot; Wire: <span class="text-emerald-300">L + n + |m| (&approx;1 MB)</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 02: TEXTBOOK ELGAMAL & MALLEABILITY               -->
+      <!-- ========================================================= -->
+      <section id="elgamal-algebra" class="space-y-4 scroll-mt-20">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-700/60 text-emerald-300 font-mono text-xs font-bold">02</span>
+          <h2 class="text-2xl font-bold text-white tracking-tight">ElGamal Encryption: Non-Interactive Diffie&ndash;Hellman &amp; Its Cracks</h2>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed">
+          In 1985, Taher ElGamal noticed that two-round Diffie&ndash;Hellman becomes a one-shot public-key cipher if Alice publishes her first share <code class="font-mono text-amber-300">h = g<sup>x</sup></code> as a long-term key in a prime-order cyclic group <code class="font-mono text-sky-300">(G, q, g)</code> (<strong class="text-white">KL Construction 12.16</strong>). By <strong class="text-white">Lemma 12.15</strong>, multiplying any <code class="font-mono text-slate-200">m &isin; G</code> by a uniform group element <code class="font-mono text-emerald-300">k &isin; G</code> is a multiplicative One-Time Pad. Replacing <code class="font-mono text-emerald-300">k</code> with <code class="font-mono text-amber-300">h<sup>y</sup> = g<sup>xy</sup></code> makes textbook ElGamal <strong class="text-emerald-300">IND-CPA secure under DDH</strong> (<strong class="text-white">Theorem 12.18</strong>): any CPA attacker immediately distinguishes <code class="font-mono text-sky-300">(g<sup>x</sup>, g<sup>y</sup>, g<sup>xy</sup>)</code> from <code class="font-mono text-purple-300">(g<sup>x</sup>, g<sup>y</sup>, g<sup>z</sup>)</code>.
+        </p>
+
+        <!-- Compact Math Spec + Worked KL Example 12.17 -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="text-amber-300 font-bold uppercase tracking-wider">Construction 12.16 &middot; ElGamal in G</div>
+            <div class="text-slate-300"><span class="text-emerald-300">Gen</span>: x &larr; &#8484;<sub>q</sub>, h := g<sup>x</sup>. pk = &langle;G,q,g,h&rangle;, sk = x</div>
+            <div class="text-slate-300"><span class="text-sky-300">Enc</span>(pk, m &isin; G): y &larr; &#8484;<sub>q</sub>, output <span class="text-amber-300">&langle;c<sub>1</sub>, c<sub>2</sub>&rangle; = &langle;g<sup>y</sup>, h<sup>y</sup>&middot;m&rangle;</span></div>
+            <div class="text-slate-300"><span class="text-purple-300">Dec</span>(sk, &langle;c<sub>1</sub>, c<sub>2</sub>&rangle;): output <span class="text-emerald-300">c<sub>2</sub> &middot; (c<sub>1</sub><sup>x</sup>)<sup>&minus;1</sup> = m</span></div>
+            <div class="pt-1 border-t border-slate-800 text-slate-400">
+              KL Ex. 12.17: p=167, q=83, g=4, x=37 &rArr; h=76. For m=65, y=71: c=&langle;132, 44&rangle;, 132<sup>37</sup>&equiv;124, 44&middot;66&equiv;<span class="text-emerald-300">65</span>.
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-rose-800/60 bg-[#0c1322] p-4 space-y-2">
+            <div class="text-rose-300 font-bold uppercase tracking-wider">3 Fatal Cracks in Raw ElGamal</div>
+            <ul class="space-y-1.5 text-slate-300 font-sans text-xs leading-relaxed">
+              <li><strong class="text-rose-300">Multiplicative Malleability (Breaks CCA):</strong> Given <code class="font-mono text-sky-300">&langle;c<sub>1</sub>, c<sub>2</sub>&rangle;</code>, sending <code class="font-mono text-rose-300">&langle;c<sub>1</sub>, &alpha;&middot;c<sub>2</sub>&rangle;</code> encrypts <code class="font-mono text-rose-300">&alpha;&middot;m</code>. One CCA oracle query with <code class="font-mono">&alpha;=4</code> leaks <code class="font-mono text-rose-300">4m</code> &rArr; divide by 4 &rArr; exact <code class="font-mono">m</code>!</li>
+              <li><strong class="text-amber-300">Group Encoding Tax:</strong> Plaintext <code class="font-mono">m</code> must live inside prime-order subgroup <code class="font-mono">G</code> (not raw bytes), and ciphertext size doubles.</li>
+              <li><strong class="text-purple-300">Subgroup Confinement:</strong> Without checking <code class="font-mono text-emerald-300">c<sub>1</sub> &isin; G</code>, sending <code class="font-mono text-rose-300">c<sub>1</sub> = p&minus;1</code> (order 2) forces <code class="font-mono">c<sub>1</sub><sup>x</sup> &isin; {1, p&minus;1}</code>, leaking <code class="font-mono text-rose-300">x mod 2</code>!</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 03: KEM/DEM PACT & DHIES CIRCUIT ZOOM (25 MIN)    -->
+      <!-- ========================================================= -->
+      <section id="kem-dem-pact" class="space-y-5 scroll-mt-20">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-purple-950/80 border border-purple-700/60 text-purple-300 font-mono text-xs font-bold">03</span>
+          <h2 class="text-2xl font-bold text-white tracking-tight">The KEM/DEM Pact &amp; Inside the DHIES/ECIES Circuit</h2>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Why waste a second group element <code class="font-mono text-slate-200">c<sub>2</sub></code> encoding a random key into <code class="font-mono text-sky-300">G</code>? <strong class="text-white">Hashed ElGamal KEM (KL Construction 12.19)</strong> outputs <code class="font-mono text-amber-300">c = g<sup>y</sup></code> alone and hashes the shared secret into symmetric key material <code class="font-mono text-emerald-300">k<sub>E</sub> &Vert; k<sub>M</sub> = H(c &Vert; h<sup>y</sup>)</code>. Pairing this KEM with a symmetric <strong class="text-purple-300">DEM</strong> gives two landmark composition theorems (<strong class="text-white">KL &sect;12.3</strong>):
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="rounded-xl border border-sky-700/50 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="font-mono font-bold text-sky-300">Theorem 12.12 &middot; CPA Hybrid Composition</div>
+            <p class="text-slate-300 leading-relaxed">
+              <strong class="text-white">CPA-secure KEM</strong> + <strong class="text-emerald-300">EAV-secure DEM</strong> (even a single-use PRG!) &rArr; <strong class="text-sky-300">CPA-secure PKE</strong>. Proved by a 3-hop hybrid triangle replacing real <code class="font-mono">k</code> with uniform <code class="font-mono">k'</code>, swapping <code class="font-mono">m<sub>0</sub> &rarr; m<sub>1</sub></code>, then restoring <code class="font-mono">k</code>.
+            </p>
+          </div>
+          <div class="rounded-xl border border-amber-600/60 bg-[#0c1322] p-3.5 space-y-1">
+            <div class="font-mono font-bold text-amber-300">Theorem 12.14 &amp; Cor. 12.24 &middot; IND-CCA2 Composition</div>
+            <p class="text-slate-300 leading-relaxed">
+              <strong class="text-amber-300">CCA-secure KEM</strong> (Gap-CDH + ROM, <strong class="text-white">Thm. 12.22</strong>) + <strong class="text-purple-300">CCA-secure DEM</strong> (Encrypt-then-MAC / AEAD) &rArr; <strong class="text-emerald-300">IND-CCA2 PKE (DHIES / ECIES)</strong>. Drop <em>either</em> half below CCA and active attackers shatter the vault.
+            </p>
+          </div>
+        </div>
+
+        <!-- OBSIDIAN ARCHITECTURE DIAGRAM WITH FOCAL MODULE & AZURE PROJECTION CONE -->
+        <div class="cryptex-stage p-4 md:p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+            <span class="text-amber-300 font-bold">CIRCUIT ZOOM &middot; DHIES / ECIES HYBRID DECAPSULATION (KL CONST. 12.19 &amp; 12.23)</span>
+            <span class="text-slate-400">ISO/IEC 18033-2 &middot; HPKE (RFC 9180) Blueprint</span>
+          </div>
+
+          <div class="w-full overflow-x-auto">
+            <svg viewBox="0 0 820 430" class="w-full min-w-[660px] h-auto" role="img" aria-label="DHIES hybrid encryption architecture zooming into the 4-stage CCA2 decapsulation circuit">
+              <defs>
+                <marker id="arr-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa" />
+                </marker>
+                <marker id="arr-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+                </marker>
+                <marker id="arr-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171" />
+                </marker>
+              </defs>
+
+              <!-- TOP-LEVEL PROTOCOL FLOW -->
+              <rect x="16" y="18" width="142" height="72" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75" />
+              <text x="87" y="47" text-anchor="middle" fill="#f1f5f9" font-family="monospace" font-size="13" font-weight="700">Sender (Bob)</text>
+              <text x="87" y="67" text-anchor="middle" fill="#93c5fd" font-family="monospace" font-size="12">Encaps(pk) + DEM</text>
+
+              <line x1="158" y1="54" x2="210" y2="54" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky)" />
+
+              <!-- Wire Token Pill -->
+              <rect x="216" y="24" width="212" height="60" rx="10" fill="#090e1a" stroke="#334155" stroke-width="1.75" />
+              <text x="322" y="48" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="12" font-weight="700">Wire Ciphertext</text>
+              <text x="322" y="68" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="12">&langle;c = g^y,  c&prime; = Enc(m),  tag&rangle;</text>
+
+              <line x1="428" y1="54" x2="478" y2="54" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky)" />
+
+              <!-- FOCAL MODULE IN ARCANE GOLD -->
+              <rect x="484" y="14" width="194" height="80" rx="12" fill="#2b1905" stroke="#fbbf24" stroke-width="2.25" stroke-dasharray="6 4" />
+              <text x="581" y="44" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="13" font-weight="700">DHIES Dec_hy(sk)</text>
+              <text x="581" y="64" text-anchor="middle" fill="#fde68a" font-family="monospace" font-size="12">KEM Decaps + EtM Guard</text>
+              <text x="581" y="82" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="12">Focal CCA2 Gate</text>
+
+              <line x1="678" y1="54" x2="722" y2="54" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)" />
+
+              <rect x="728" y="24" width="76" height="60" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75" />
+              <text x="766" y="49" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="13" font-weight="700">m or &perp;</text>
+              <text x="766" y="68" text-anchor="middle" fill="#a7f3d0" font-family="monospace" font-size="12">Output</text>
+
+              <!-- DIVERGING AZURE PROJECTION CONE -->
+              <polygon points="484,94 678,94 800,156 20,156" fill="#3b82f6" opacity="0.16" />
+              <line x1="484" y1="94" x2="20" y2="156" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5 4" />
+              <line x1="678" y1="94" x2="800" y2="156" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5 4" />
+
+              <!-- ZOOMED-IN SUB-CIRCUIT PANEL -->
+              <rect x="20" y="156" width="780" height="256" rx="14" fill="#090e1a" stroke="#60a5fa" stroke-width="1.75" />
+              <text x="40" y="182" fill="#60a5fa" font-family="monospace" font-size="13" font-weight="700">ZOOMED SUB-CIRCUIT &middot; 4 MANDATORY STEPS INSIDE DHIES Dec_hy(sk, &langle;c, c&prime;, tag&rangle;)</text>
+
+              <!-- Stage 1: Subgroup Guard -->
+              <rect x="38" y="202" width="166" height="118" rx="10" fill="#2f090c" stroke="#f87171" stroke-width="1.75" />
+              <text x="121" y="226" text-anchor="middle" fill="#f87171" font-family="monospace" font-size="13" font-weight="700">1. Subgroup Guard</text>
+              <text x="121" y="250" text-anchor="middle" fill="#fecaca" font-family="monospace" font-size="12">Check c &isin; G:</text>
+              <text x="121" y="270" text-anchor="middle" fill="#f1f5f9" font-family="monospace" font-size="12">c^q &equiv; 1 (mod p)</text>
+              <text x="121" y="290" text-anchor="middle" fill="#f1f5f9" font-family="monospace" font-size="12">and 1 &lt; c &lt; p</text>
+              <text x="121" y="310" text-anchor="middle" fill="#fca5a5" font-family="monospace" font-size="12">Blocks c = p&minus;1 leak</text>
+
+              <line x1="204" y1="261" x2="232" y2="261" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky)" />
+
+              <!-- Stage 2: DH + KDF -->
+              <rect x="238" y="202" width="176" height="118" rx="10" fill="#240b3b" stroke="#c084fc" stroke-width="1.75" />
+              <text x="326" y="226" text-anchor="middle" fill="#c084fc" font-family="monospace" font-size="13" font-weight="700">2. KEM Decaps + RO</text>
+              <text x="326" y="250" text-anchor="middle" fill="#e9d5ff" font-family="monospace" font-size="12">ss := c^x mod p</text>
+              <text x="326" y="272" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="12">k_E &Vert; k_M :=</text>
+              <text x="326" y="292" text-anchor="middle" fill="#f1f5f9" font-family="monospace" font-size="12">H(c &Vert; ss)</text>
+              <text x="326" y="310" text-anchor="middle" fill="#d8b4fe" font-family="monospace" font-size="12">Domain-separated keys</text>
+
+              <line x1="414" y1="261" x2="442" y2="261" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky)" />
+
+              <!-- Stage 3: EtM MAC Verify -->
+              <rect x="448" y="202" width="168" height="118" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="1.75" />
+              <text x="532" y="226" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="13" font-weight="700">3. EtM Tag Verify</text>
+              <text x="532" y="250" text-anchor="middle" fill="#fde68a" font-family="monospace" font-size="12">Vrfy(k_M, c&Vert;c&prime;, tag)</text>
+              <text x="532" y="272" text-anchor="middle" fill="#f1f5f9" font-family="monospace" font-size="12">Constant-time eq?</text>
+              <text x="532" y="292" text-anchor="middle" fill="#fca5a5" font-family="monospace" font-size="12">Fail &rArr; Abort &perp;</text>
+              <text x="532" y="310" text-anchor="middle" fill="#fde68a" font-family="monospace" font-size="12">Kills malleability</text>
+
+              <line x1="616" y1="261" x2="644" y2="261" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)" />
+
+              <!-- Stage 4: Symmetric Bulk Decrypt -->
+              <rect x="650" y="202" width="132" height="118" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75" />
+              <text x="716" y="226" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="13" font-weight="700">4. DEM Open</text>
+              <text x="716" y="252" text-anchor="middle" fill="#a7f3d0" font-family="monospace" font-size="12">m := Dec&prime;(k_E, c&prime;)</text>
+              <text x="716" y="274" text-anchor="middle" fill="#f1f5f9" font-family="monospace" font-size="12">CTR / ChaCha20</text>
+              <text x="716" y="296" text-anchor="middle" fill="#6ee7b7" font-family="monospace" font-size="12">Arbitrary |m|</text>
+
+              <!-- Abort Rail at Bottom -->
+              <line x1="121" y1="320" x2="121" y2="364" stroke="#f87171" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-rose)" />
+              <line x1="532" y1="320" x2="532" y2="364" stroke="#f87171" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-rose)" />
+              <rect x="76" y="366" width="510" height="32" rx="8" fill="#2f090c" stroke="#f87171" stroke-width="1.4" />
+              <text x="331" y="387" text-anchor="middle" fill="#fecaca" font-family="monospace" font-size="12">Unified Silent Abort &perp; &mdash; Never distinguish subgroup failure from MAC failure!</text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- CROSS-SOURCE SYNTHESIS MATRIX -->
+        <div class="space-y-2">
+          <h3 class="text-sm font-mono uppercase tracking-wider text-emerald-300 font-bold">Cross-Source Synthesis Matrix &middot; Assumptions, Models &amp; Real-World Lineage</h3>
+          <div class="overflow-x-auto rounded-xl border border-slate-800">
+            <table class="cryptex-table">
+              <thead>
+                <tr>
+                  <th>Scheme / Variant<span>Source Anchor</span></th>
+                  <th>Hardness &amp; Model<span>Proof Requirement</span></th>
+                  <th>Security Level<span>CPA vs CCA2</span></th>
+                  <th>Ciphertext &amp; Pitfall Guard<span>Engineering Reality</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong class="text-sky-300">Textbook ElGamal</strong><br/><span class="text-slate-400">KL &sect;12.4.1 &middot; CS255 L11</span></td>
+                  <td><strong class="text-white">DDH</strong> in prime-order <code class="font-mono">G</code><br/>Standard Model</td>
+                  <td><span class="text-emerald-300 font-mono">IND-CPA</span><br/><span class="text-rose-300 font-mono">NOT CCA</span></td>
+                  <td><code class="font-mono">&langle;g<sup>y</sup>, h<sup>y</sup>m&rangle;</code> (2 group elems). Multiplicatively malleable; requires reversible <code class="font-mono">m &isin; G</code> encoding.</td>
+                </tr>
+                <tr>
+                  <td><strong class="text-amber-300">Hashed ElGamal KEM</strong><br/><span class="text-slate-400">KL Const. 12.19 &middot; Thm. 12.20&ndash;21</span></td>
+                  <td><strong class="text-white">DDH</strong> + extractor <code class="font-mono">H</code> (Std)<br/>or <strong class="text-purple-300">CDH</strong> + ROM</td>
+                  <td><span class="text-emerald-300 font-mono">CPA-KEM</span><br/>(with EAV-DEM &rArr; CPA)</td>
+                  <td><code class="font-mono">c = g<sup>y</sup></code> (1 group elem!). Halves asymmetric wire overhead; zero message-to-group encoding pain.</td>
+                </tr>
+                <tr>
+                  <td><strong class="text-purple-300">DHIES / ECIES</strong><br/><span class="text-slate-400">KL Const. 12.23 &middot; CS255 L11</span></td>
+                  <td><strong class="text-white">Gap-CDH</strong> + ROM<br/>+ CCA-DEM (EtM / AEAD)</td>
+                  <td><span class="text-amber-300 font-mono font-bold">IND-CCA2</span><br/>(Non-malleable)</td>
+                  <td><code class="font-mono">&langle;g<sup>y</sup>, Enc(m), Mac&rangle;</code>. <strong class="text-rose-300">Must check c &isin; G</strong> and hash <code class="font-mono">H(c &Vert; c<sup>x</sup>)</code>; powers HPKE (RFC 9180) &amp; Signal/Age.</td>
+                </tr>
+                <tr>
+                  <td><strong class="text-emerald-300">Twin ElGamal / Cramer&ndash;Shoup</strong><br/><span class="text-slate-400">CS255 L11</span></td>
+                  <td><strong class="text-white">DDH / CDH</strong> (Cramer&ndash;Shoup needs no ROM!)</td>
+                  <td><span class="text-amber-300 font-mono font-bold">IND-CCA2</span><br/>(Twin: CDH+ROM)</td>
+                  <td>Adds a second public key share <code class="font-mono">h<sub>2</sub> = g<sup>x<sub>2</sub></sup></code> to trap malformed queries without relying on Gap-CDH.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 04: LIVE CRYPTEX PLAYGROUNDS (10 MIN)             -->
+      <!-- ========================================================= -->
+      <section id="cryptex-lab" class="space-y-6 scroll-mt-20">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-sky-950/80 border border-sky-700/60 text-sky-300 font-mono text-xs font-bold">04</span>
+          <h2 class="text-2xl font-bold text-white tracking-tight">Hands-On Cryptex Playgrounds: Break ElGamal, Audit DHIES</h2>
+        </div>
+
+        <!-- PLAYGROUND A: ELGAMAL MALLEABILITY & 1-QUERY CCA ORACLE -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-mono text-rose-300 font-bold">PLAYGROUND A &middot; TEXTBOOK ELGAMAL MALLEABILITY &amp; 1-QUERY CCA ORACLE</div>
+              <div class="text-sm text-slate-300">Exact KL Ex. 12.17 group: <code class="font-mono text-sky-300">p = 167, q = 83, g = 4, sk x = 37, pk h = 76</code></div>
+            </div>
+            <span id="eg-badge" class="px-2.5 py-1 rounded-full text-xs font-mono bg-emerald-950 text-emerald-300 border border-emerald-700/60">HONEST CIPHERTEXT</span>
+          </div>
+
+          <!-- Controls -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+            <label class="rounded-lg bg-[#090e1a] border border-slate-800 p-3 block space-y-1.5">
+              <span class="text-slate-400">Alice&rsquo;s Secret Bid m &isin; G</span>
+              <select id="eg-msg" class="w-full bg-[#06090f] text-emerald-300 border border-slate-700 rounded px-2 py-1.5">
+                <option value="65" selected>m = 65 (30&sup2; mod 167 &middot; KL Ex)</option>
+                <option value="36">m = 36 (6&sup2; mod 167)</option>
+                <option value="100">m = 100 (10&sup2; mod 167)</option>
+                <option value="144">m = 144 (12&sup2; mod 167)</option>
+              </select>
+            </label>
+            <label class="rounded-lg bg-[#090e1a] border border-slate-800 p-3 block space-y-1.5">
+              <span class="text-slate-400">Mallory Multiplier &alpha; &isin; G</span>
+              <select id="eg-alpha" class="w-full bg-[#06090f] text-rose-300 border border-slate-700 rounded px-2 py-1.5">
+                <option value="1" selected>&alpha; = 1 (No Tamper)</option>
+                <option value="4">&alpha; = 4 (2&sup2; &middot; Quadruple Bid)</option>
+                <option value="9">&alpha; = 9 (3&sup2; &middot; 9&times; Bid)</option>
+                <option value="25">&alpha; = 25 (5&sup2; &middot; 25&times; Bid)</option>
+              </select>
+            </label>
+            <label class="rounded-lg bg-[#090e1a] border border-slate-800 p-3 block space-y-1.5">
+              <span class="text-slate-400">Re-Randomize Shift r: <span id="eg-r-val" class="text-amber-300">0</span></span>
+              <input id="eg-r" type="range" min="0" max="40" value="0" class="w-full accent-amber-400 mt-1" />
+            </label>
+          </div>
+
+          <div class="flex flex-wrap gap-2 text-xs font-mono">
+            <button id="eg-new-y" class="cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sky-300 font-bold">Fresh Ephemeral y</button>
+            <button id="eg-oracle-btn" class="cryptex-btn px-3 py-1.5 rounded-lg bg-rose-950/90 border border-rose-500 text-rose-200 font-bold">Run 1-Query CCA Oracle Steal</button>
+          </div>
+
+          <!-- Live Wire Readout -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs font-mono">
+            <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-3 space-y-1">
+              <div class="text-slate-400">Original Ciphertext (y=<span id="eg-y-lbl">71</span>)</div>
+              <div id="eg-orig" class="text-sky-300 text-sm font-bold">&langle;132, 44&rangle;</div>
+              <div class="text-slate-500">c<sub>1</sub> = 4<sup>y</sup>, c<sub>2</sub> = 76<sup>y</sup>&middot;m mod 167</div>
+            </div>
+            <div class="rounded-lg bg-[#090e1a] border border-rose-800/50 p-3 space-y-1">
+              <div class="text-slate-400">Mallory Forged Wire c&prime;</div>
+              <div id="eg-forged" class="text-amber-300 text-sm font-bold">&langle;132, 44&rangle;</div>
+              <div id="eg-diff" class="text-slate-500">c&prime; == c (unchanged)</div>
+            </div>
+            <div class="rounded-lg bg-[#090e1a] border border-emerald-800/50 p-3 space-y-1">
+              <div class="text-slate-400">Victim Dec<sub>sk</sub>(c&prime;)</div>
+              <div id="eg-dec" class="text-emerald-300 text-sm font-bold">m&prime; = 65</div>
+              <div id="eg-check" class="text-slate-400">Matches &alpha;&middot;m mod 167</div>
+            </div>
+          </div>
+          <div id="eg-log" class="rounded-lg bg-[#06090f] border border-slate-800 px-3.5 py-2.5 text-xs font-mono text-slate-300">
+            Select &alpha; &gt; 1 to warp Alice&rsquo;s bid without knowing m, or click &ldquo;Run 1-Query CCA Oracle Steal&rdquo; to recover m via Dec(c<sub>1</sub>, 4&middot;c<sub>2</sub>) &middot; 4<sup>&minus;1</sup>.
+          </div>
+        </div>
+
+        <!-- PLAYGROUND B: DHIES KEM/DEM VAULT TAMPER DEBUGGER -->
+        <div class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-mono text-amber-300 font-bold">PLAYGROUND B &middot; DHIES / KEM-DEM VAULT TAMPER DEBUGGER</div>
+              <div class="text-sm text-slate-300">Probe all 4 CCA2 gates and watch what breaks if the <code class="font-mono text-rose-300">c &isin; G</code> check or <code class="font-mono text-amber-300">EtM MAC</code> is omitted.</div>
+            </div>
+            <button id="dh-guard-btn" class="cryptex-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-emerald-950/90 border border-emerald-500 text-emerald-300 font-bold">c &isin; G Guard: ON</button>
+          </div>
+
+          <!-- Attack Mode Buttons -->
+          <div class="flex flex-wrap gap-2 text-xs font-mono">
+            <button data-atk="honest" class="dh-atk-btn cryptex-btn px-3 py-1.5 rounded-lg bg-sky-950 border border-sky-500 text-sky-200 font-bold">Honest Vault</button>
+            <button data-atk="dem-flip" class="dh-atk-btn cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300">Flip 1 Bit in DEM c&prime;</button>
+            <button data-atk="kem-tweak" class="dh-atk-btn cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300">Tweak KEM c &rarr; c&middot;g</button>
+            <button data-atk="subgroup" class="dh-atk-btn cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-rose-300">Inject Order-2 c = p&minus;1</button>
+            <button data-atk="no-mac" class="dh-atk-btn cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-amber-300">Drop MAC (CPA-only DEM)</button>
+          </div>
+
+          <!-- Live Pipeline SVG -->
+          <div class="w-full overflow-x-auto">
+            <svg viewBox="0 0 740 120" class="w-full min-w-[580px] h-auto" role="img" aria-label="Live DHIES 4-stage decapsulation pipeline status">
+              <rect id="n1" x="10" y="18" width="160" height="82" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="2" />
+              <text x="90" y="46" text-anchor="middle" fill="#f1f5f9" font-family="monospace" font-size="13" font-weight="700">1. c &isin; G Guard</text>
+              <text id="n1-sub" x="90" y="72" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="12">VALID (ord q)</text>
+
+              <line x1="170" y1="59" x2="196" y2="59" stroke="#60a5fa" stroke-width="2" />
+
+              <rect id="n2" x="196" y="18" width="160" height="82" rx="10" fill="#240b3b" stroke="#c084fc" stroke-width="2" />
+              <text x="276" y="46" text-anchor="middle" fill="#f1f5f9" font-family="monospace" font-size="13" font-weight="700">2. KDF(c &Vert; c^x)</text>
+              <text id="n2-sub" x="276" y="72" text-anchor="middle" fill="#d8b4fe" font-family="monospace" font-size="12">k_E, k_M match</text>
+
+              <line x1="356" y1="59" x2="382" y2="59" stroke="#60a5fa" stroke-width="2" />
+
+              <rect id="n3" x="382" y="18" width="160" height="82" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="2" />
+              <text x="462" y="46" text-anchor="middle" fill="#f1f5f9" font-family="monospace" font-size="13" font-weight="700">3. HMAC Verify</text>
+              <text id="n3-sub" x="462" y="72" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="12">TAG VALID</text>
+
+              <line x1="542" y1="59" x2="568" y2="59" stroke="#60a5fa" stroke-width="2" />
+
+              <rect id="n4" x="568" y="18" width="162" height="82" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="2" />
+              <text x="649" y="46" text-anchor="middle" fill="#f1f5f9" font-family="monospace" font-size="13" font-weight="700">4. DEM Result</text>
+              <text id="n4-sub" x="649" y="72" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="12">PLAINTEXT OK</text>
+            </svg>
+          </div>
+
+          <div id="dh-log" class="rounded-lg bg-[#06090f] border border-slate-800 px-3.5 py-2.5 text-xs font-mono text-emerald-300">
+            [HONEST] c = g^y verified in prime-order subgroup G, shared secret derived, HMAC-SHA256 verified over c||nonce||c&prime;, bulk plaintext decrypted cleanly.
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 05: RED/BLUE PYTHON HACKER LAB (15 MIN)           -->
+      <!-- ========================================================= -->
+      <section id="python-lab" class="space-y-4 scroll-mt-20">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-700/60 text-emerald-300 font-mono text-xs font-bold">05</span>
+          <h2 class="text-2xl font-bold text-white tracking-tight">Red/Blue Python Lab: Malleability, Subgroup Leak &amp; Full DHIES</h2>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Run the verified Python 3 stdlib-only script locally to reproduce <strong class="text-white">KL Example 12.17</strong>, mount a <strong class="text-rose-300">1-query CCA oracle attack</strong> on 128-bit ElGamal, extract <code class="font-mono text-rose-300">x mod 2</code> via <code class="font-mono text-rose-300">c = p&minus;1</code> against an unguarded KEM, and verify that full <strong class="text-emerald-300">DHIES (Hashed ElGamal KEM + SHA-256 CTR + HMAC)</strong> rejects every tamper vector.
+        </p>
+
+        <div class="rounded-xl border border-slate-700 bg-[#090e1a] overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-[#0f172a] border-b border-slate-800 text-xs font-mono">
+            <span class="text-emerald-300">labs/day-21-a3-elgamal-kem-dem-hybrid-encryption.py</span>
+            <div class="flex items-center gap-2">
+              <button id="copy-lab-btn" class="cryptex-btn px-2.5 py-1 rounded bg-slate-800 border border-slate-600 text-slate-200 hover:border-emerald-400">Copy Snippet</button>
+              <a href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-21-a3-elgamal-kem-dem-hybrid-encryption.py" target="_blank" rel="noopener" class="cryptex-btn px-2.5 py-1 rounded bg-emerald-950 border border-emerald-600 text-emerald-300 font-bold">Full Lab on GitHub &rarr;</a>
+            </div>
+          </div>
+          <pre id="lab-snippet" class="p-4 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed"><code>def in_qr_subgroup(elem: int, p: int, q: int) -&gt; bool:
+    return 1 &lt; elem &lt; p and pow(elem, q, p) == 1
+
+def kdf_dhies(c_kem: int, shared_secret: int) -&gt; tuple[bytes, bytes]:
+    blob = c_kem.to_bytes(16, "big") + shared_secret.to_bytes(16, "big")
+    k_enc = hashlib.sha256(b"DHIES-ENC|" + blob).digest()
+    k_mac = hashlib.sha256(b"DHIES-MAC|" + blob).digest()
+    return k_enc, k_mac
+
+def dhies_decrypt(p: int, q: int, sk_x: int, ct: tuple[int, bytes, bytes, bytes]):
+    c_kem, nonce, c_dem, tag = ct
+    if not in_qr_subgroup(c_kem, p, q):          # Mandatory Step 0: blocks c = p-1 leak
+        return None
+    ss = pow(c_kem, sk_x, p)
+    k_enc, k_mac = kdf_dhies(c_kem, ss)          # Bind c_kem + ss in Random Oracle
+    expected = hmac.new(k_mac, c_kem.to_bytes(16, "big") + nonce + c_dem, hashlib.sha256).digest()
+    if not hmac.compare_digest(tag, expected):   # Constant-time EtM tag check
+        return None
+    return ctr_sha256_xor(k_enc, nonce, c_dem)   # Bulk symmetric decryption</code></pre>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 06: KEEPER'S 3-SEAL CHECK & BEYOND THE SEAL       -->
+      <!-- ========================================================= -->
+      <section id="beyond-seal" class="space-y-5 scroll-mt-20">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-amber-950/80 border border-amber-700/60 text-amber-300 font-mono text-xs font-bold">06</span>
+          <h2 class="text-2xl font-bold text-white tracking-tight">Keeper&rsquo;s 3-Seal Check &amp; Beyond the Seal</h2>
+        </div>
+
+        <!-- 3-Seal Collapsible Verification -->
+        <div class="space-y-2.5 text-sm">
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-3.5">
+            <summary class="font-mono text-xs font-bold text-amber-300 flex items-center justify-between">
+              <span>SEAL I &middot; Why is an EAV-secure DEM enough for CPA hybrid encryption, yet fatal for CCA2?</span>
+              <span class="text-slate-500">[Reveal]</span>
+            </summary>
+            <p class="mt-2 text-xs text-slate-300 leading-relaxed">
+              Under CPA, each KEM invocation mints a brand-new uniform key <code class="font-mono text-emerald-300">k</code> used exactly once, so one-time EAV security suffices (<strong class="text-white">KL Thm. 12.12</strong>). Under CCA2, Mallory can flip a bit of <code class="font-mono text-rose-300">c' = G(k) &oplus; m</code> and ask the decryption oracle for <code class="font-mono text-rose-300">&langle;c, c' &oplus; 1&rangle;</code>, instantly recovering <code class="font-mono">m</code> unless the DEM authenticates ciphertexts (<strong class="text-white">Thm. 12.14</strong>).
+            </p>
+          </details>
+
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-3.5">
+            <summary class="font-mono text-xs font-bold text-emerald-300 flex items-center justify-between">
+              <span>SEAL II &middot; How does Hashed ElGamal KEM jump from DDH (Standard) to CDH and Gap-CDH (ROM)?</span>
+              <span class="text-slate-500">[Reveal]</span>
+            </summary>
+            <p class="mt-2 text-xs text-slate-300 leading-relaxed">
+              In the standard model, <code class="font-mono">H(h<sup>y</sup>)</code> needs DDH so <code class="font-mono">h<sup>y</sup></code> looks uniform before extraction (<strong class="text-white">Thm. 12.20</strong>). Modeling <code class="font-mono">H</code> as a Random Oracle means any attacker distinguishing <code class="font-mono">H(h<sup>y</sup>)</code> must query <code class="font-mono">h<sup>y</sup></code> directly&mdash;solving CDH (<strong class="text-white">Thm. 12.21</strong>). Adding a <code class="font-mono">Decaps</code> oracle requires simulating consistency via a DDH oracle, giving CCA under <strong class="text-purple-300">Gap-CDH</strong> (<strong class="text-white">Thm. 12.22</strong>).
+            </p>
+          </details>
+
+          <details class="rounded-xl border border-slate-800 bg-[#0c1322] p-3.5">
+            <summary class="font-mono text-xs font-bold text-purple-300 flex items-center justify-between">
+              <span>SEAL III &middot; Why must DHIES check c &isin; G before raising c to the private key x?</span>
+              <span class="text-slate-500">[Reveal]</span>
+            </summary>
+            <p class="mt-2 text-xs text-slate-300 leading-relaxed">
+              In <code class="font-mono">&#8484;<sub>p</sub>*</code> (<code class="font-mono">p = 2q + 1</code>), <code class="font-mono">c = p &minus; 1</code> has order 2 outside the prime-order subgroup <code class="font-mono">G</code>. Computing <code class="font-mono">(p &minus; 1)<sup>x</sup> mod p</code> produces only 2 possible shared secrets (<code class="font-mono">1</code> or <code class="font-mono">p &minus; 1</code>), letting an active attacker forge a matching MAC for <code class="font-mono">H(1)</code> and learn <code class="font-mono text-rose-300">x mod 2</code> (or every small prime factor residue in composite-order groups).
+            </p>
+          </details>
+        </div>
+
+        <!-- Beyond the Seal 3-Card Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-emerald-300 font-bold uppercase">Reminds &middot; Prior Seals</div>
+            <ul class="space-y-1.5 text-slate-300">
+              <li><a href="day-18-a3-diffie-hellman-discrete-log-logjam.html" class="text-sky-300 hover:underline">Day 18 &middot; Diffie&ndash;Hellman &amp; DDH</a> &mdash; The algebraic hardness underneath ElGamal.</li>
+              <li><a href="day-13-a2-aead-etm-aes-gcm-and-nonce-misuse.html" class="text-sky-300 hover:underline">Day 13 &middot; AEAD &amp; Encrypt-then-MAC</a> &mdash; The CCA-secure DEM half of DHIES.</li>
+            </ul>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-amber-300 font-bold uppercase">Today&rsquo;s Core Artifact</div>
+            <p class="text-slate-300 leading-relaxed">
+              <strong class="text-white">KEM/DEM Separation:</strong> Decouple asymmetric key agreement (<code class="font-mono">c = g<sup>y</sup></code>) from symmetric bulk authenticated encryption so every protocol upgrades cleanly to curves and post-quantum KEMs.
+            </p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-[#0c1322] p-4 space-y-2">
+            <div class="font-mono text-purple-300 font-bold uppercase">Bridges To &middot; Next Seals</div>
+            <ul class="space-y-1.5 text-slate-300">
+              <li><a href="day-22-a3-elliptic-curves-group-law-ecdlp.html" class="text-purple-300 hover:underline">Day 22 &middot; Elliptic Curves (ECIES)</a> &mdash; Shrinking 3072-bit DH groups to 256-bit curves.</li>
+              <li><a href="day-26-a4-tls-1-3-handshake-hkdf-0rtt.html" class="text-purple-300 hover:underline">Day 26 &middot; TLS 1.3 Key Schedule</a> &mdash; Ephemeral ECDHE + HKDF + AEAD at web scale.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- STICKY RIGHT TOC -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-4">
+      <div class="rounded-xl border border-slate-800 bg-[#0c1322]/90 p-4 space-y-3">
+        <div class="text-xs font-mono font-bold uppercase tracking-wider text-amber-300">On This Scroll</div>
+        <nav id="toc-nav" class="space-y-0.5">
+          <a href="#myth-hook" class="toc-link active">00 &middot; Myth &amp; Threat Hook</a>
+          <a href="#pke-laws" class="toc-link">01 &middot; PKE Axioms &amp; Hybrid Math</a>
+          <a href="#elgamal-algebra" class="toc-link">02 &middot; ElGamal &amp; Malleability</a>
+          <a href="#kem-dem-pact" class="toc-link">03 &middot; KEM/DEM &amp; DHIES Circuit</a>
+          <a href="#cryptex-lab" class="toc-link">04 &middot; Cryptex Playgrounds</a>
+          <a href="#python-lab" class="toc-link">05 &middot; Red/Blue Python Lab</a>
+          <a href="#beyond-seal" class="toc-link">06 &middot; Keeper&rsquo;s 3-Seal Check</a>
+        </nav>
+        <div class="pt-3 border-t border-slate-800 text-xs font-mono text-slate-400 space-y-1">
+          <div><span class="text-emerald-300">Notation:</span></div>
+          <div>&langle;g<sup>y</sup>, h<sup>y</sup>&middot;m&rangle;</div>
+          <div>KEM(pk) &Vert; DEM<sub>AEAD</sub>(k, m)</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // =========================================================================
+    // MODULAR ARITHMETIC HELPERS (KL Example 12.17: p=167, q=83, g=4, x=37, h=76)
+    // =========================================================================
+    const EG = { p: 167, q: 83, g: 4, x: 37, h: 76, y: 71 };
+    function modPow(base, exp, mod) {
+      let res = 1, b = ((base % mod) + mod) % mod, e = exp;
+      while (e > 0) {
+        if (e & 1) res = (res * b) % mod;
+        b = (b * b) % mod;
+        e >>= 1;
+      }
+      return res;
+    }
+    function modInv(a, p) { return modPow(a, p - 2, p); }
+
+    // =========================================================================
+    // PLAYGROUND A: TEXTBOOK ELGAMAL MALLEABILITY & 1-QUERY CCA ORACLE
+    // =========================================================================
+    function updateElGamal(oracleMode = false) {
+      const m = parseInt(document.getElementById('eg-msg').value, 10);
+      const alpha = parseInt(document.getElementById('eg-alpha').value, 10);
+      const r = parseInt(document.getElementById('eg-r').value, 10);
+      document.getElementById('eg-r-val').textContent = r;
+      document.getElementById('eg-y-lbl').textContent = EG.y;
+
+      const c1 = modPow(EG.g, EG.y, EG.p);
+      const c2 = (modPow(EG.h, EG.y, EG.p) * m) % EG.p;
+
+      const fc1 = (c1 * modPow(EG.g, r, EG.p)) % EG.p;
+      const fc2 = (c2 * modPow(EG.h, r, EG.p) % EG.p * alpha) % EG.p;
+
+      const s = modPow(fc1, EG.x, EG.p);
+      const decM = (fc2 * modInv(s, EG.p)) % EG.p;
+      const expected = (m * alpha) % EG.p;
+
+      document.getElementById('eg-orig').textContent = `\u27E8${c1}, ${c2}\u27E9`;
+      document.getElementById('eg-forged').textContent = `\u27E8${fc1}, ${fc2}\u27E9`;
+      document.getElementById('eg-dec').textContent = `m\u2032 = ${decM}`;
+
+      const same = (fc1 === c1 && fc2 === c2);
+      document.getElementById('eg-diff').textContent = same
+        ? 'c\u2032 == c (unchanged)'
+        : `c\u2032 \u2260 c (bypassed oracle filter!)`;
+      document.getElementById('eg-check').textContent = `Expected \u03B1\u00B7m mod 167 = ${expected} (match: ${decM === expected})`;
+
+      const badge = document.getElementById('eg-badge');
+      const log = document.getElementById('eg-log');
+      if (oracleMode) {
+        const qFactor = 4; // 2^2 in G
+        const qc2 = (c2 * qFactor) % EG.p;
+        const oracleAns = (qc2 * modInv(modPow(c1, EG.x, EG.p), EG.p)) % EG.p;
+        const stolen = (oracleAns * modInv(qFactor, EG.p)) % EG.p;
+        badge.textContent = 'CCA ORACLE BROKEN';
+        badge.className = 'px-2.5 py-1 rounded-full text-xs font-mono bg-rose-950 text-rose-300 border border-rose-600';
+        log.innerHTML = `<span class="text-rose-300 font-bold">[1-QUERY CCA STEAL]</span> Queried oracle with \u27E8${c1}, 4\u00B7${c2} mod 167\u27E9 = \u27E8${c1}, ${qc2}\u27E9 (\u2260 challenge c) &rarr; Oracle returned <span class="text-amber-300">${oracleAns}</span> &rarr; Multiply by 4<sup>&minus;1</sup> (${modInv(4, EG.p)}) mod 167 = <strong class="text-emerald-300">${stolen}</strong> (exact secret m = ${m}!)`;
+      } else if (alpha > 1) {
+        badge.textContent = `BID WARPED (\u00D7${alpha})`;
+        badge.className = 'px-2.5 py-1 rounded-full text-xs font-mono bg-rose-950 text-rose-300 border border-rose-600';
+        log.innerHTML = `<span class="text-rose-300 font-bold">[MALLEABILITY HIT]</span> Mallory scaled c<sub>2</sub> by &alpha;=${alpha} without sk. Receiver decrypted m&prime; = <span class="text-amber-300">${decM}</span> = (${alpha}&middot;${m}) mod 167!`;
+      } else if (r > 0) {
+        badge.textContent = 'RE-RANDOMIZED';
+        badge.className = 'px-2.5 py-1 rounded-full text-xs font-mono bg-amber-950 text-amber-300 border border-amber-600';
+        log.innerHTML = `<span class="text-amber-300 font-bold">[RE-RANDOMIZED]</span> Multiplied by (g<sup>${r}</sup>, h<sup>${r}</sup>): wire bytes changed completely to \u27E8${fc1}, ${fc2}\u27E9 yet decrypt to identical m = ${decM}.`;
+      } else {
+        badge.textContent = 'HONEST CIPHERTEXT';
+        badge.className = 'px-2.5 py-1 rounded-full text-xs font-mono bg-emerald-950 text-emerald-300 border border-emerald-700/60';
+        log.textContent = 'Honest KL Ex. 12.17 encryption. Change \u03B1 > 1 to forge a scaled bid, drag r to re-randomize, or run the 1-query CCA oracle.';
+      }
+    }
+
+    document.getElementById('eg-msg').onchange = () => updateElGamal(false);
+    document.getElementById('eg-alpha').onchange = () => updateElGamal(false);
+    document.getElementById('eg-r').oninput = () => updateElGamal(false);
+    document.getElementById('eg-new-y').onclick = () => {
+      EG.y = 1 + ((EG.y + 19) % (EG.q - 1));
+      updateElGamal(false);
+    };
+    document.getElementById('eg-oracle-btn').onclick = () => updateElGamal(true);
+
+    // =========================================================================
+    // PLAYGROUND B: DHIES KEM/DEM VAULT TAMPER DEBUGGER
+    // =========================================================================
+    let dhGuard = true;
+    let dhMode = 'honest';
+
+    const NODE_STYLES = {
+      ok:   { fill: '#052e1c', stroke: '#34d399', text: '#34d399' },
+      ro:   { fill: '#240b3b', stroke: '#c084fc', text: '#d8b4fe' },
+      warn: { fill: '#2b1905', stroke: '#fbbf24', text: '#fbbf24' },
+      bad:  { fill: '#2f090c', stroke: '#f87171', text: '#f87171' },
+      halt: { fill: '#0f172a', stroke: '#475569', text: '#94a3b8' }
+    };
+
+    function paintNode(id, styleKey, subText) {
+      const s = NODE_STYLES[styleKey];
+      const rect = document.getElementById(id);
+      const lbl = document.getElementById(id + '-sub');
+      rect.setAttribute('fill', s.fill);
+      rect.setAttribute('stroke', s.stroke);
+      lbl.setAttribute('fill', s.text);
+      lbl.textContent = subText;
+    }
+
+    function renderDHIES() {
+      const log = document.getElementById('dh-log');
+      if (dhMode === 'honest') {
+        paintNode('n1', 'ok', 'VALID (ord q)');
+        paintNode('n2', 'ro', 'k_E, k_M match');
+        paintNode('n3', 'ok', 'TAG VALID');
+        paintNode('n4', 'ok', 'PLAINTEXT OK');
+        log.className = 'rounded-lg bg-[#06090f] border border-emerald-800/60 px-3.5 py-2.5 text-xs font-mono text-emerald-300';
+        log.textContent = '[HONEST] c = g^y verified in prime-order subgroup G -> H(c||c^x) derives (k_E, k_M) -> HMAC verified -> bulk plaintext decrypted cleanly.';
+      } else if (dhMode === 'dem-flip') {
+        paintNode('n1', 'ok', 'VALID (ord q)');
+        paintNode('n2', 'ro', 'k_E, k_M match');
+        paintNode('n3', 'bad', 'MAC MISMATCH');
+        paintNode('n4', 'halt', 'ABORTED (\u22A5)');
+        log.className = 'rounded-lg bg-[#06090f] border border-amber-700/60 px-3.5 py-2.5 text-xs font-mono text-amber-300';
+        log.textContent = '[DEFENDED] 1-bit flip in DEM ciphertext c\u2032 caught before decryption by Encrypt-then-MAC tag check -> silent \u22A5.';
+      } else if (dhMode === 'kem-tweak') {
+        paintNode('n1', 'ok', 'VALID (ord q)');
+        paintNode('n2', 'warn', 'RANDOM k\u2032_E, k\u2032_M');
+        paintNode('n3', 'bad', 'MAC MISMATCH');
+        paintNode('n4', 'halt', 'ABORTED (\u22A5)');
+        log.className = 'rounded-lg bg-[#06090f] border border-amber-700/60 px-3.5 py-2.5 text-xs font-mono text-amber-300';
+        log.textContent = '[DEFENDED] Tampering c -> c\u00B7g changes c^x to unrelated group element -> Random Oracle H outputs unrecognizable (k\u2032_E, k\u2032_M) -> HMAC fails -> \u22A5.';
+      } else if (dhMode === 'subgroup') {
+        if (dhGuard) {
+          paintNode('n1', 'bad', 'REJECTED c\u2209G');
+          paintNode('n2', 'halt', 'SKIPPED');
+          paintNode('n3', 'halt', 'SKIPPED');
+          paintNode('n4', 'halt', 'ABORTED (\u22A5)');
+          log.className = 'rounded-lg bg-[#06090f] border border-emerald-800/60 px-3.5 py-2.5 text-xs font-mono text-emerald-300';
+          log.textContent = '[DEFENDED BY STEP 0] Mallory sent c = p-1 (order 2). Guard checked (p-1)^q = -1 \u2260 1 mod p and halted BEFORE computing c^x!';
+        } else {
+          paintNode('n1', 'bad', 'GUARD OFF!');
+          paintNode('n2', 'bad', 'ss = (-1)^x !');
+          paintNode('n3', 'bad', 'FORGED MAC OK');
+          paintNode('n4', 'bad', 'x mod 2 LEAKED!');
+          log.className = 'rounded-lg bg-[#06090f] border border-rose-600 px-3.5 py-2.5 text-xs font-mono text-rose-300';
+          log.textContent = '[BREACH! SUBGROUP LEAK] Without c \u2208 G check, (p-1)^x \u2208 {1, p-1}. Mallory forges MAC under H(c||1): acceptance reveals x is EVEN, rejection reveals x is ODD!';
+        }
+      } else if (dhMode === 'no-mac') {
+        paintNode('n1', 'ok', 'VALID (ord q)');
+        paintNode('n2', 'ro', 'k_E match');
+        paintNode('n3', 'bad', 'MAC REMOVED!');
+        paintNode('n4', 'bad', 'BIT-FLIPPED m\u2032!');
+        log.className = 'rounded-lg bg-[#06090f] border border-rose-600 px-3.5 py-2.5 text-xs font-mono text-rose-300';
+        log.textContent = '[BREACH! CPA-ONLY DEM] Even with a CCA-secure KEM, a bare CTR/PRG DEM lets Mallory flip bit i of c\u2032 and flip bit i of plaintext m silently (KL \u00A712.3.2).';
+      }
+    }
+
+    document.querySelectorAll('.dh-atk-btn').forEach(btn => {
+      btn.onclick = () => {
+        dhMode = btn.dataset.atk;
+        document.querySelectorAll('.dh-atk-btn').forEach(b => {
+          b.className = b === btn
+            ? 'dh-atk-btn cryptex-btn px-3 py-1.5 rounded-lg bg-sky-950 border border-sky-500 text-sky-200 font-bold'
+            : 'dh-atk-btn cryptex-btn px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300';
+        });
+        renderDHIES();
+      };
+    });
+
+    document.getElementById('dh-guard-btn').onclick = (ev) => {
+      dhGuard = !dhGuard;
+      ev.target.textContent = dhGuard ? 'c \u2208 G Guard: ON' : 'c \u2208 G Guard: OFF';
+      ev.target.className = dhGuard
+        ? 'cryptex-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-emerald-950/90 border border-emerald-500 text-emerald-300 font-bold'
+        : 'cryptex-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-rose-950/90 border border-rose-500 text-rose-300 font-bold';
+      renderDHIES();
+    };
+
+    // Copy snippet button
+    document.getElementById('copy-lab-btn').onclick = () => {
+      const code = document.getElementById('lab-snippet').textContent;
+      navigator.clipboard?.writeText(code);
+      const btn = document.getElementById('copy-lab-btn');
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = 'Copy Snippet'; }, 1400);
+    };
+
+    // Scroll-spy for sticky right TOC
+    const tocLinks = Array.from(document.querySelectorAll('#toc-nav a'));
+    const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          tocLinks.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + entry.target.id));
+        }
+      });
+    }, { rootMargin: '-20% 0px -65% 0px' });
+    sections.forEach(s => observer.observe(s));
+
+    // Boot playgrounds
+    updateElGamal(false);
+    renderDHIES();
+  </script>
+</body>
+</html>
