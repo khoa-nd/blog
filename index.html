@@ -67,15 +67,19 @@
 }
 </script>
 <!-- /build:head -->
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>◈</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26' fill='%23ffe81f'>✦</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Orbitron:wght@600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- Theme first: style.css reads the tokens it defines.
      Swap this one href to re-skin the whole site. -->
-<link rel="stylesheet" href="css/themes/classic.css">
+<link rel="stylesheet" href="css/themes/starwars-2027.css">
 <link rel="stylesheet" href="css/style.css">
 <!-- Dev-only theme switcher; inert on any non-local host. -->
 <link rel="stylesheet" href="css/devbar.css">
 </head>
 <body>
+<canvas id="starfield" aria-hidden="true"></canvas>
 <a class="skip-link" href="#main">Skip to content</a>
 
 <header class="site-header">
@@ -101,6 +105,30 @@
 
   <!-- ============ Hero ============ -->
   <section class="wrap hero">
+    <div class="sw-banner" role="region" aria-label="Happy New Year 2027 Fighting Mode">
+      <div class="sw-eyebrow">
+        <span class="sw-pulse" aria-hidden="true"></span>
+        <span>Episode MMXXVII &middot; Transmission Open</span>
+      </div>
+      <div class="sw-title-wrap">
+        <h2 class="sw-title">Happy New Year 2027</h2>
+        <span class="sw-mode-tag">&#9876; Year of Fighting Mode</span>
+      </div>
+      <div class="saber-bar" aria-hidden="true"></div>
+      <div class="sw-crawl-row">
+        <p class="sw-motto">
+          No excuses. No drifting. <strong>2027 is the year of fighting mode</strong> &mdash; sharper systems, deeper focus, relentless building.
+        </p>
+        <div class="sw-hud">
+          <div class="countdown-box" id="ny-countdown" aria-live="polite">
+            <span class="cd-lbl">T-Minus</span>
+            <span id="ny-clock">--:--:--</span>
+          </div>
+          <button class="warp-btn" type="button" id="warp-toggle" aria-pressed="false">&#10022; Hyperdrive</button>
+        </div>
+      </div>
+    </div>
+
     <h1>Hi, I&rsquo;m Khoa.</h1>
     <!-- Text comes from "intro" in content/site.json; **bold** is honoured. -->
     <p class="hero-body" data-site-rich="intro"><!-- build:hero-intro -->
@@ -255,8 +283,148 @@ ndkhoa.is@gmail.com
 <footer class="site-footer">
   <div class="wrap footer-inner">
     <span>&copy; <span data-year-now>2026</span> <span data-site="name">Your Name</span></span>
+    <span class="footer-force">May the Force be with 2027 &middot; Fighting Mode</span>
   </div>
 </footer>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---- 2027 Countdown (Asia/Ho_Chi_Minh, +07:00) ---- */
+  const targetMs = new Date('2027-01-01T00:00:00+07:00').getTime();
+  const clockEl = document.getElementById('ny-clock');
+  const boxEl = document.getElementById('ny-countdown');
+  const pad = n => String(n).padStart(2, '0');
+
+  function tickCountdown() {
+    if (!clockEl || !boxEl) return;
+    const diff = targetMs - Date.now();
+    if (diff <= 0) {
+      boxEl.classList.add('live');
+      const lbl = boxEl.querySelector('.cd-lbl');
+      if (lbl) lbl.textContent = 'Status';
+      clockEl.textContent = '2027 ENGAGED';
+      return;
+    }
+    const totalSec = Math.floor(diff / 1000);
+    const d = Math.floor(totalSec / 86400);
+    const h = Math.floor((totalSec % 86400) / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    clockEl.textContent = d > 0 ? `${d}d ${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(h)}:${pad(m)}:${pad(s)}`;
+  }
+  tickCountdown();
+  setInterval(tickCountdown, 1000);
+
+  /* ---- Starfield + Hyperdrive Canvas ---- */
+  const canvas = document.getElementById('starfield');
+  const warpBtn = document.getElementById('warp-toggle');
+  if (!canvas || !canvas.getContext) return;
+  const ctx = canvas.getContext('2d');
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let w = 0, h = 0, cx = 0, cy = 0;
+  let warp = false;
+  let stars = [];
+  const COUNT = 170;
+
+  function resize() {
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+    cx = w / 2;
+    cy = h / 2;
+  }
+  function makeStar() {
+    return {
+      x: (Math.random() - 0.5) * w * 1.4,
+      y: (Math.random() - 0.5) * h * 1.4,
+      z: Math.random() * w + 1,
+      pz: 0,
+      tint: Math.random() < 0.12 ? '#ffe81f' : (Math.random() < 0.18 ? '#8ad8ff' : '#ffffff'),
+    };
+  }
+  function init() {
+    resize();
+    stars = Array.from({ length: COUNT }, () => {
+      const s = makeStar();
+      s.pz = s.z;
+      return s;
+    });
+  }
+  function drawStatic() {
+    ctx.clearRect(0, 0, w, h);
+    for (const s of stars) {
+      const sx = (s.x / s.z) * w + cx;
+      const sy = (s.y / s.z) * h + cy;
+      if (sx < 0 || sx > w || sy < 0 || sy > h) continue;
+      const r = Math.max(0.6, (1 - s.z / w) * 2.1);
+      ctx.fillStyle = s.tint;
+      ctx.globalAlpha = Math.min(1, 0.35 + (1 - s.z / w) * 0.65);
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  function frame() {
+    ctx.clearRect(0, 0, w, h);
+    const speed = warp ? 26 : 1.25;
+    for (const s of stars) {
+      s.pz = s.z;
+      s.z -= speed;
+      if (s.z <= 1) {
+        const fresh = makeStar();
+        fresh.z = w;
+        fresh.pz = w;
+        s.x = fresh.x; s.y = fresh.y; s.z = fresh.z; s.pz = fresh.pz; s.tint = fresh.tint;
+      }
+      const sx = (s.x / s.z) * w + cx;
+      const sy = (s.y / s.z) * h + cy;
+      const px = (s.x / s.pz) * w + cx;
+      const py = (s.y / s.pz) * h + cy;
+      if (sx < -20 || sx > w + 20 || sy < -20 || sy > h + 20) continue;
+
+      const depth = Math.max(0, 1 - s.z / w);
+      if (warp) {
+        ctx.strokeStyle = s.tint;
+        ctx.globalAlpha = 0.25 + depth * 0.75;
+        ctx.lineWidth = 0.8 + depth * 2.0;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = s.tint;
+        ctx.globalAlpha = 0.25 + depth * 0.75;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 0.55 + depth * 1.75, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(frame);
+  }
+
+  init();
+  window.addEventListener('resize', () => { resize(); if (reduced) drawStatic(); });
+  if (reduced) {
+    drawStatic();
+  } else {
+    requestAnimationFrame(frame);
+  }
+
+  if (warpBtn) {
+    warpBtn.addEventListener('click', () => {
+      warp = !warp;
+      warpBtn.classList.toggle('active', warp);
+      warpBtn.setAttribute('aria-pressed', warp ? 'true' : 'false');
+      document.body.classList.toggle('warp-active', warp);
+      warpBtn.innerHTML = warp ? '&#9889; Warp Active' : '&#10022; Hyperdrive';
+    });
+  }
+})();
+</script>
 
 <script src="js/theme-switcher.js"></script>
 <script src="js/icons.js"></script>
