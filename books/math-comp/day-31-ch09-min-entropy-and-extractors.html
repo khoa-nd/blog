@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 31 &mdash; Weak Random Sources, Min-Entropy &amp; Extractors</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 125%; }
+    .visual-stage { background: #ffffff; color: #111827; border: 1px solid var(--border); border-radius: 16px; }
+    .guide-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; color: #111827; background: #ffffff; }
+    .guide-table th, .guide-table td { border: 1.5px solid #1f2937; padding: 10px 12px; text-align: left; vertical-align: top; }
+    .guide-table th { text-align: center; font-weight: 700; background: #f8fafc; }
+    .guide-table th span { display: block; font-weight: 400; font-style: italic; color: #475569; font-size: 0.74rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: var(--muted-foreground); font-size: 0.84rem; text-decoration: none; transition: color 0.15s, border-color 0.15s; }
+    .toc-link:hover, .toc-link.active { color: var(--primary); border-left-color: var(--primary); font-weight: 600; }
+    .btn-pill { transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease; cursor: pointer; }
+    .btn-pill:active { transform: scale(0.97); }
+    input[type="range"] { accent-color: #d97706; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #ffffff;
+    --content: #f8fafc;
+    --card: #ffffff;
+    --sidebar: #f8fafc;
+    --border: #e2e8f0;
+    --card-border: #e2e8f0;
+    --foreground: #0f172a;
+    --muted-foreground: #475569;
+    --placeholder: #94a3b8;
+    --code-foreground: #0f172a;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --secondary: #eff6ff;
+    --secondary-foreground: #1d4ed8;
+    --accent: #dbeafe;
+    --link: #2563eb;
+    --success: #16a34a;
+    --warning: #d97706;
+    --error: #dc2626;
+    --chart-1: #2563eb;
+    --chart-2: #0d9488;
+    --chart-3: #d97706;
+    --chart-4: #16a34a;
+    --chart-5: #7c3aed;
+    --chart-6: #dc2626;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .pub-nav-bar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #475569;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../math-comp.html">&larr; Math &amp; Computation</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/math-comp/labs/day-31-ch09-min-entropy-and-extractors.py" target="_blank" rel="noopener">Hands-On Lab (GitHub)</a></div><div class="pub-nav-pills"><a href="day-30-ch08-structure-vs-pseudorandomness.html">&larr; Day 30</a> &middot; <span style="font-weight:600;color:#0f172a;">Day 31 / 75 &middot; §9.1</span></div></div></nav>
+
+
+  <!-- TOP DOCS HEADER BAR -->
+  <header class="sticky top-0 z-20 bg-[var(--card)] border-b border-[var(--border)] px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="w-6 h-6 shrink-0 rounded-md flex items-center justify-center text-xs font-bold text-white" style="background: #2563eb">&#10022;</span>
+        <span class="font-semibold text-sm tracking-tight truncate">Weak Random Sources, Min-Entropy &amp; Extractors</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs shrink-0">
+        <span class="px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium">Day 31 / 75</span>
+        <span class="hidden sm:inline text-[var(--muted-foreground)]">Ch. 9 &middot; &sect;9.1 &middot; pp. 97&ndash;100</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN 2-COLUMN READING LAYOUT -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER READING ARTICLE -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- HERO & PARADOX HOOK                                       -->
+      <!-- ========================================================= -->
+      <section id="paradox" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Arc 2: Randomness, Proofs &amp; Quantum Reality &rsaquo; Chapter 9 &middot; &sect;9.1</div>
+        <h1 class="text-3xl md:text-4xl font-bold tracking-tight leading-tight">
+          Weak Random Sources, Min-Entropy &amp; Extractors
+        </h1>
+        <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+          Every randomized algorithm assumes a magical faucet pouring out perfectly fair, independent coin flips. Real life never hands you that faucet&mdash;weather, network jitter, leaked crypto keys, and even noisy quantum detectors emit <strong style="color:#2563eb;">biased, correlated streams</strong>.
+          Worse yet, there is a brutal catch: even if a source packs <strong style="color:#d97706;">n &minus; 1 bits of pure randomness</strong> inside an <span class="font-mono text-[var(--foreground)]">n</span>-bit sample, <strong style="color:#dc2626;">no single deterministic function can reliably extract even ONE unbiased bit</strong> from it!
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          So how can you run any <span class="font-mono font-semibold text-[var(--foreground)]">BPP</span> algorithm using <strong class="text-[var(--foreground)]">only one messy sample</strong> from an unknown weak source and <strong style="color:#15803d;">zero perfect coins</strong>?
+          The trick is one of the sharpest plot twists in computer science: instead of one impossible purifier, build a tiny polynomial-sized <em>catalogue</em> of purifiers&mdash;a <strong style="color:#7c3aed;">seeded randomness extractor</strong>&mdash;and run every single seed in the catalogue to take a majority vote.
+        </p>
+
+        <!-- Core Idea & Semantic Color Legend -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm leading-relaxed flex gap-3">
+          <div class="shrink-0 w-1 rounded-full" style="background: #2563eb"></div>
+          <div>
+            <div class="font-semibold text-xs uppercase tracking-wider mb-1" style="color: #2563eb">Core Idea &middot; Semantic Color Legend</div>
+            <p class="text-[var(--muted-foreground)] m-0">
+              A weak source is modeled by its <strong class="text-[var(--foreground)]">min-entropy</strong> <span class="font-mono text-[var(--foreground)]">H<sub>&infin;</sub>(D) &ge; k</span> (every string occurs with probability &le; <span class="font-mono text-[var(--foreground)]">2<sup>&minus;k</sup></span>).
+              An <span class="font-mono text-[var(--foreground)]">(n, k)</span>-extractor <span class="font-mono text-[var(--foreground)]">F = (f<sub>1</sub>, &hellip;, f<sub>t</sub>)</span> guarantees that for <em>every</em> <span class="font-mono text-[var(--foreground)]">k</span>-source, all but an <span class="font-mono text-[var(--foreground)]">&epsilon;</span>-fraction of seeds purify the sample to within <span class="font-mono text-[var(--foreground)]">&epsilon;</span> of uniform <span class="font-mono text-[var(--foreground)]">U<sub>r</sub></span>.
+              <span class="block mt-1.5">
+                <span class="font-semibold" style="color:#2563eb;">Blue</span> = Weak Source Sample <span class="font-mono">z &sim; D</span> &middot;
+                <span class="font-semibold" style="color:#15803d;">Green</span> = Purified Output <span class="font-mono">U<sub>r</sub></span> &amp; Good Seeds &middot;
+                <span class="font-semibold" style="color:#7c3aed;">Violet</span> = Extractor Family <span class="font-mono">F</span> &amp; Algorithm <span class="font-mono">A</span> &middot;
+                <span class="font-semibold" style="color:#d97706;">Amber</span> = Min-Entropy <span class="font-mono">k</span> &amp; Seed <span class="font-mono">i &isin; [t]</span> &middot;
+                <span class="font-semibold" style="color:#dc2626;">Red</span> = Adversary / Bias Spike / Bad Seeds.
+              </span>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: DISCOVERY FIRST — VON NEUMANN & THE TRAP       -->
+      <!-- ========================================================= -->
+      <section id="discovery" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">1. Discovery First: From Biased Coins to the Single-Function Trap</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Start with Wigderson&rsquo;s warm-up puzzle: you receive independent tosses of a coin with an <em>unknown</em> bias <span class="font-mono text-[var(--foreground)]">p &isin; [0.1, 0.9]</span>.
+          Pair consecutive flips: discard <span class="font-mono text-[var(--foreground)]">00</span> and <span class="font-mono text-[var(--foreground)]">11</span>, output <strong style="color:#15803d;">0</strong> on <span class="font-mono text-[var(--foreground)]">01</span>, and output <strong style="color:#15803d;">1</strong> on <span class="font-mono text-[var(--foreground)]">10</span>.
+          Because both <span class="font-mono text-[var(--foreground)]">01</span> and <span class="font-mono text-[var(--foreground)]">10</span> occur with exact probability <span class="font-mono text-[var(--foreground)]">p(1&minus;p)</span>, the bias cancels out completely!
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Now switch tabs below to the <strong style="color:#dc2626;">Adversarial Single-Function Trap</strong>: try to design <em>any</em> deterministic rule <span class="font-mono text-[var(--foreground)]">f : {0,1}<sup>4</sup> &rarr; {0,1}</span> to extract just one fair bit when the adversary only promises <span class="font-mono text-[var(--foreground)]">k = n &minus; 1 = 3</span> bits of entropy (a uniform set <span class="font-mono text-[var(--foreground)]">S</span> of 8 strings out of 16).
+          Click cells to flip your rule&mdash;and watch the adversary crush <em>every</em> rule you invent.
+        </p>
+
+        <!-- INTERACTIVE STAGE 1: VON NEUMANN STREAM + SINGLE-FUNCTION TRAP -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div class="flex flex-wrap gap-2 text-xs">
+              <button id="tab-vn" class="btn-pill px-3 py-1.5 rounded-lg border-2 border-slate-900 bg-[#dbeafe] text-blue-950 font-bold">Mode A: Von Neumann Coin Purifier</button>
+              <button id="tab-trap" class="btn-pill px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold">Mode B: Single-Function Impossibility Trap</button>
+            </div>
+            <span id="stage1-badge" class="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-emerald-100 text-emerald-950 border border-emerald-600">Bias cancels!</span>
+          </div>
+
+          <!-- MODE A: VON NEUMANN -->
+          <div id="panel-vn" class="space-y-3">
+            <div class="flex flex-wrap items-center gap-3 text-xs">
+              <button id="vn-play" class="btn-pill px-3 py-1.5 rounded-lg bg-slate-900 text-white font-semibold">&#9654; Play Stream</button>
+              <button id="vn-step" class="btn-pill px-2.5 py-1.5 rounded-lg border border-slate-400 bg-white text-slate-900 font-semibold">+1 Pair</button>
+              <button id="vn-reset" class="btn-pill px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-slate-700 font-semibold">Reset</button>
+              <label class="flex items-center gap-2 ml-auto font-semibold text-slate-800">
+                <span>Coin Bias P(1) =</span>
+                <input id="vn-bias" type="range" min="15" max="85" value="78" class="w-28" />
+                <span id="vn-bias-val" class="font-mono text-amber-700 w-10">0.78</span>
+              </label>
+            </div>
+            <svg id="vn-svg" viewBox="0 0 740 235" class="w-full h-auto" role="img" aria-label="Interactive Von Neumann biased coin purifier"></svg>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <div class="rounded-lg bg-blue-50 border border-blue-200 p-2.5">
+                <div class="text-slate-600 font-semibold">Raw Coin Stream (Biased)</div>
+                <div id="vn-raw-stat" class="font-mono font-bold text-blue-950 mt-0.5">0 bits (0% ones)</div>
+              </div>
+              <div class="rounded-lg bg-slate-100 border border-slate-300 p-2.5">
+                <div class="text-slate-600 font-semibold">Discarded Pairs (00 / 11)</div>
+                <div id="vn-drop-stat" class="font-mono font-bold text-slate-800 mt-0.5">0 pairs skipped</div>
+              </div>
+              <div class="rounded-lg bg-emerald-50 border border-emerald-300 p-2.5">
+                <div class="text-slate-600 font-semibold">Purified Output (01&rarr;0, 10&rarr;1)</div>
+                <div id="vn-out-stat" class="font-mono font-bold text-emerald-950 mt-0.5">0 bits (50/50 target)</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- MODE B: SINGLE-FUNCTION IMPOSSIBILITY TRAP -->
+          <div id="panel-trap" class="hidden space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="text-slate-700">Click any of the 16 inputs <span class="font-mono font-bold">x &isin; {0,1}<sup>4</sup></span> to toggle your rule <span class="font-mono font-bold">f(x)</span> between <strong>0</strong> and <strong>1</strong>:</div>
+              <div class="flex gap-1.5">
+                <button id="trap-parity" class="btn-pill px-2.5 py-1 rounded-lg border border-slate-400 bg-white text-slate-900 font-semibold">Parity Rule</button>
+                <button id="trap-rand" class="btn-pill px-2.5 py-1 rounded-lg border border-slate-400 bg-white text-slate-900 font-semibold">Randomize f</button>
+              </div>
+            </div>
+            <div id="trap-grid" class="grid grid-cols-4 sm:grid-cols-8 gap-1.5"></div>
+            <div class="rounded-xl bg-red-50 border-2 border-red-400 p-3 text-xs space-y-1">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-bold text-red-900" id="trap-verdict">Adversary picks S = f&minus;1(0) (size 8 = 2^3)</span>
+                <span class="font-mono font-bold px-2 py-0.5 rounded bg-red-200 text-red-950" id="trap-l1">L1 error = 1.000 (MAX!)</span>
+              </div>
+              <p class="text-red-950 m-0" id="trap-explain">
+                By the Pigeonhole Principle, either f<sup>&minus;1</sup>(0) or f<sup>&minus;1</sup>(1) has at least 2<sup>n&minus;1</sup> = 8 strings. The adversary sets D uniform on that half (valid min-entropy k &ge; 3), forcing f(D) to output a constant bit 100% of the time!
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: MIN-ENTROPY VS SHANNON ENTROPY                 -->
+      <!-- ========================================================= -->
+      <section id="min-entropy" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">2. Formalizing Weak Sources: Why Min-Entropy Beats Shannon Entropy</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Von Neumann&rsquo;s trick collapses the moment each coin has a different unknown bias, or an adversary chooses future biases based on past flips.
+          To capture <em>all</em> messy physical and adversarial sources at once without structural assumptions, Zuckerman (1990) asked: what single number measures how much extractable randomness hides inside an arbitrary distribution <span class="font-mono text-[var(--foreground)]">D</span> on <span class="font-mono text-[var(--foreground)]">{0,1}<sup>n</sup></span>?
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Surprisingly, classical <strong class="text-[var(--foreground)]">Shannon entropy</strong> fails. Slide the <strong style="color:#dc2626;">probability spike</strong> below: putting probability <span class="font-mono text-[var(--foreground)]">0.50</span> on a single string <span class="font-mono text-[var(--foreground)]">0000</span> and spreading the other <span class="font-mono text-[var(--foreground)]">0.50</span> uniformly leaves Shannon entropy high, yet half the time the source freezes on <span class="font-mono text-[var(--foreground)]">0000</span>&mdash;making extraction impossible!
+          What actually governs extraction is the worst-case peak probability: <strong style="color:#d97706;">min-entropy</strong>.
+        </p>
+
+        <!-- DEFINITION CALLOUTS -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-1.5">
+            <div class="font-bold uppercase tracking-wider" style="color:#d97706;">Definition 9.1 &middot; Min-Entropy</div>
+            <div class="font-mono text-sm font-bold text-[var(--foreground)]">H<sub>&infin;</sub>(D) = min<sub>x</sub> (&minus;log<sub>2</sub> D<sub>x</sub>) = &minus;log<sub>2</sub>(max<sub>x</sub> D<sub>x</sub>)</div>
+            <p class="text-[var(--muted-foreground)] m-0">Simply the negative log of the distribution&rsquo;s <span class="font-mono">L<sub>&infin;</sub></span> norm (tallest bar). No single outcome is allowed to hog probability mass.</p>
+          </div>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-1.5">
+            <div class="font-bold uppercase tracking-wider" style="color:#2563eb;">Definition 9.2 &middot; k-Source (Flat View)</div>
+            <div class="font-mono text-sm font-bold text-[var(--foreground)]">H<sub>&infin;</sub>(D) &ge; k &nbsp;&hArr;&nbsp; &forall;x, D<sub>x</sub> &le; 2<sup>&minus;k</sup></div>
+            <p class="text-[var(--muted-foreground)] m-0">Without loss of generality, picture any <span class="font-mono">k</span>-source as the uniform distribution over an <em>unknown</em> subset <span class="font-mono">S &sub; {0,1}<sup>n</sup></span> of size <span class="font-mono">|S| &ge; 2<sup>k</sup></span>.</p>
+          </div>
+        </div>
+
+        <!-- INTERACTIVE STAGE 2: SHANNON VS MIN-ENTROPY SPIKE TRAP -->
+        <div class="visual-stage p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+            <div>
+              <div class="text-sm font-bold text-slate-900">The Spike Trap: Shannon Entropy H<sub>1</sub>(D) vs. Min-Entropy H<sub>&infin;</sub>(D) on n = 4 Bits</div>
+              <div class="text-xs text-slate-600">Drag the red spike on <span class="font-mono">0000</span> upward and watch min-entropy collapse while Shannon entropy stays deceptively large</div>
+            </div>
+            <label class="flex items-center gap-2 text-xs font-semibold text-slate-800">
+              <span>Spike p<sub>0</sub>:</span>
+              <input id="spike-slider" type="range" min="6" max="85" value="50" class="w-28" />
+              <span id="spike-val" class="font-mono text-red-700 w-10">0.50</span>
+            </label>
+          </div>
+          <svg id="entropy-svg" viewBox="0 0 740 190" class="w-full h-auto" role="img" aria-label="Comparison of Shannon entropy and min-entropy under a probability spike"></svg>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <div class="rounded-lg bg-slate-50 border border-slate-300 p-2.5">
+              <div class="text-slate-600 font-semibold">Shannon Entropy H<sub>1</sub>(D)</div>
+              <div id="ent-shannon" class="font-mono text-sm font-bold text-slate-900">2.95 bits</div>
+            </div>
+            <div class="rounded-lg bg-amber-50 border border-amber-400 p-2.5">
+              <div class="text-amber-900 font-semibold">Min-Entropy H<sub>&infin;</sub>(D)</div>
+              <div id="ent-min" class="font-mono text-sm font-bold text-amber-950">1.00 bits</div>
+            </div>
+            <div class="rounded-lg bg-blue-50 border border-blue-300 p-2.5">
+              <div class="text-blue-900 font-semibold">Equivalent Flat Subset Size 2<sup>k</sup></div>
+              <div id="ent-flat" class="font-mono text-sm font-bold text-blue-950">2.0 / 16 strings</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- COMPARISON TABLE: ZOO OF WEAK SOURCES -->
+        <div class="overflow-x-auto">
+          <table class="guide-table">
+            <thead>
+              <tr>
+                <th>Weak Random Source<span>From Ch. 9 Intro (pp. 97&ndash;98)</span></th>
+                <th>How Bits Are Generated<span>What the adversary controls</span></th>
+                <th>Min-Entropy k<span>Out of n bits</span></th>
+                <th>Single Deterministic f?<span>Without a seed</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1. Identical Biased Coin</strong></td>
+                <td>Independent tosses with one fixed unknown bias <span class="font-mono">p &isin; [0.1, 0.9]</span>.</td>
+                <td><span class="font-mono">&Omega;(n)</span> (&ge; 0.15n)</td>
+                <td><span style="color:#15803d;font-weight:700;">Yes</span> (Von Neumann pairing)</td>
+              </tr>
+              <tr>
+                <td><strong>2. Varying Biases</strong></td>
+                <td>Independent tosses, each bit with a <em>different</em> unknown bias in <span class="font-mono">[0.1, 0.9]</span>.</td>
+                <td><span class="font-mono">&Omega;(n)</span></td>
+                <td><span style="color:#dc2626;font-weight:700;">Breaks pairing</span> (needs extractor)</td>
+              </tr>
+              <tr>
+                <td><strong>3. Online Adversary</strong></td>
+                <td>Adversary inspects prior bits, then picks next bias in <span class="font-mono">[0.1, 0.9]</span> (Santha&ndash;Vazirani).</td>
+                <td><span class="font-mono">&Omega;(n)</span></td>
+                <td><span style="color:#dc2626;font-weight:700;">Impossible</span> for 1 bit!</td>
+              </tr>
+              <tr>
+                <td><strong>4. Leaked / Bit-Fixing Key</strong></td>
+                <td>Fair coins placed in unknown <span class="font-mono">n/10</span> slots; remaining <span class="font-mono">9n/10</span> bits computed deterministically.</td>
+                <td><span class="font-mono">n / 10</span></td>
+                <td><span style="color:#dc2626;font-weight:700;">Impossible</span> without structure</td>
+              </tr>
+              <tr>
+                <td><strong>5. General k-Source</strong></td>
+                <td>Arbitrary distribution with <span class="font-mono">D<sub>x</sub> &le; 2<sup>&minus;k</sup></span> (e.g., uniform on unknown <span class="font-mono">|S| &ge; 2<sup>k</sup></span>).</td>
+                <td>Any <span class="font-mono">k = k(n)</span></td>
+                <td><span style="color:#dc2626;font-weight:700;">Impossible</span> even at <span class="font-mono">k = n&minus;1</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: PROJECTED-COMPONENT ARCHITECTURE DIAGRAM       -->
+      <!-- ========================================================= -->
+      <section id="architecture" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">3. The Seeded Extractor Rescue &amp; Zero-Coin BPP Emulation</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          If one function <span class="font-mono text-[var(--foreground)]">f</span> always has an adversarial blind spot, Nisan and Zuckerman (1996) replaced it with a <em>family</em> of <span class="font-mono text-[var(--foreground)]">t</span> functions <strong style="color:#7c3aed;">F = (f<sub>1</sub>, &hellip;, f<sub>t</sub>)</strong>&mdash;equivalently, one two-input algorithm <span class="font-mono text-[var(--foreground)]">F(i, z) = f<sub>i</sub>(z)</span> guided by a tiny seed <strong style="color:#d97706;">i &isin; [t]</strong> of length <span class="font-mono text-[var(--foreground)]">log<sub>2</sub> t</span>.
+          No single adversary can simultaneously break more than an <span class="font-mono text-[var(--foreground)]">&epsilon;</span>-fraction of the functions!
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Best of all, you <strong class="text-[var(--foreground)]">never need true random bits to pick the seed</strong> when running a <span class="font-mono text-[var(--foreground)]">BPP</span> algorithm <span class="font-mono text-[var(--foreground)]">A</span>.
+          Because <span class="font-mono text-[var(--foreground)]">t = poly(n)</span> is small, draw just <em>one</em> messy sample <span class="font-mono text-[var(--foreground)]">z &sim; D</span>, loop over <strong>all <span class="font-mono text-[var(--foreground)]">t</span> seeds</strong> deterministically, evaluate <span class="font-mono text-[var(--foreground)]">A(x, f<sub>i</sub>(z))</span> for each one, and return the <strong style="color:#15803d;">majority vote</strong>.
+        </p>
+
+        <!-- PROJECTED-COMPONENT ARCHITECTURE DIAGRAM -->
+        <div class="visual-stage p-5 overflow-x-auto">
+          <svg viewBox="0 0 760 445" class="w-full min-w-[620px] h-auto" role="img" aria-label="Projected-component diagram of a seeded extractor emulating BPP with zero pure random coins">
+            <defs>
+              <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+              </marker>
+            </defs>
+
+            <!-- TOP OVERVIEW PIPELINE -->
+            <text x="16" y="22" font-size="12.5" font-weight="700" fill="#111827">Overview: Deterministic BPP Emulation from ONE Weak Sample (Zero Pure Coins Needed)</text>
+
+            <!-- Weak Source Box -->
+            <rect x="16" y="42" width="140" height="72" rx="10" fill="#dbeafe" stroke="#111827" stroke-width="1.8" />
+            <text x="86" y="65" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">Weak k-Source D</text>
+            <text x="86" y="83" text-anchor="middle" font-size="11" fill="#1e40af">Single n-bit sample z</text>
+            <text x="86" y="100" text-anchor="middle" font-size="10.5" font-style="italic" fill="#334155">H&infin;(D) &ge; k</text>
+
+            <line x1="156" y1="78" x2="196" y2="78" stroke="#111827" stroke-width="1.8" marker-end="url(#arr)" />
+
+            <!-- FOCAL COMPONENT: SEEDED EXTRACTOR -->
+            <rect x="200" y="36" width="176" height="84" rx="12" fill="#fef3b0" stroke="#d97706" stroke-width="2.6" stroke-dasharray="6 3" />
+            <text x="288" y="60" text-anchor="middle" font-size="13" font-weight="700" fill="#92400e">Seeded Extractor F</text>
+            <text x="288" y="79" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">F = (f1, f2, &hellip;, ft)</text>
+            <text x="288" y="98" text-anchor="middle" font-size="10.5" fill="#78350f">Loop all t = poly(n) seeds</text>
+            <text x="288" y="112" text-anchor="middle" font-size="10" font-weight="700" fill="#b45309">&#9660; ZOOMED BELOW</text>
+
+            <line x1="376" y1="78" x2="418" y2="78" stroke="#111827" stroke-width="1.8" marker-end="url(#arr)" />
+            <text x="397" y="68" text-anchor="middle" font-size="10" font-weight="700" fill="#15803d">y1..yt</text>
+
+            <!-- BPP Algorithm Box -->
+            <rect x="422" y="42" width="144" height="72" rx="10" fill="#e9c5f5" stroke="#111827" stroke-width="1.8" />
+            <text x="494" y="65" text-anchor="middle" font-size="12.5" font-weight="700" fill="#581c87">BPP Algorithm A</text>
+            <text x="494" y="83" text-anchor="middle" font-size="11" fill="#3b0764">Run A(x, yi) for each i</text>
+            <text x="494" y="100" text-anchor="middle" font-size="10.5" font-style="italic" fill="#4c1d95">base error &le; 1/5 on Ur</text>
+
+            <line x1="566" y1="78" x2="604" y2="78" stroke="#111827" stroke-width="1.8" marker-end="url(#arr)" />
+
+            <!-- Majority Vote Box -->
+            <rect x="608" y="42" width="136" height="72" rx="10" fill="#c5f0b4" stroke="#111827" stroke-width="1.8" />
+            <text x="676" y="65" text-anchor="middle" font-size="12.5" font-weight="700" fill="#14532d">Majority Vote</text>
+            <text x="676" y="83" text-anchor="middle" font-size="11" fill="#166534">Output winner bit</text>
+            <text x="676" y="100" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">Err &le; 2/5 + 4&epsilon; &lt; 1/2</text>
+
+            <!-- TRANSLUCENT PROJECTION CONE + DASHED GUIDE RAYS -->
+            <polygon points="200,120 376,120 744,168 16,168" fill="#dbeafe" opacity="0.38" />
+            <line x1="200" y1="120" x2="16" y2="168" stroke="#64748b" stroke-width="1.6" stroke-dasharray="5 4" />
+            <line x1="376" y1="120" x2="744" y2="168" stroke="#64748b" stroke-width="1.6" stroke-dasharray="5 4" />
+
+            <!-- ZOOMED DETAIL PANEL -->
+            <rect x="16" y="168" width="728" height="262" rx="14" fill="#f8fafc" stroke="#111827" stroke-width="2" />
+            <text x="32" y="192" font-size="13" font-weight="700" fill="#111827">Inside the Focal Block: Why "Most Seeds Are Good" Defeats Every Adversary</text>
+
+            <!-- Left inside zoom: Sample z fanning into seeds -->
+            <rect x="34" y="256" width="94" height="62" rx="8" fill="#dbeafe" stroke="#111827" stroke-width="1.6" />
+            <text x="81" y="281" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Sample z</text>
+            <text x="81" y="299" text-anchor="middle" font-size="10.5" fill="#1e40af">drawn ONCE</text>
+            <text x="81" y="312" text-anchor="middle" font-size="10" fill="#334155">from unknown D</text>
+
+            <!-- Fan-out rays to 5 seed boxes -->
+            <line x1="128" y1="274" x2="188" y2="225" stroke="#15803d" stroke-width="1.6" marker-end="url(#arr)" />
+            <line x1="128" y1="281" x2="188" y2="262" stroke="#15803d" stroke-width="1.6" marker-end="url(#arr)" />
+            <line x1="128" y1="288" x2="188" y2="299" stroke="#dc2626" stroke-width="1.6" stroke-dasharray="4 2" marker-end="url(#arr)" />
+            <line x1="128" y1="295" x2="188" y2="336" stroke="#15803d" stroke-width="1.6" marker-end="url(#arr)" />
+            <line x1="128" y1="302" x2="188" y2="373" stroke="#15803d" stroke-width="1.6" marker-end="url(#arr)" />
+
+            <!-- Seed Boxes -->
+            <rect x="192" y="210" width="166" height="29" rx="6" fill="#c5f0b4" stroke="#111827" stroke-width="1.5" />
+            <text x="275" y="229" text-anchor="middle" font-size="11" font-weight="700" fill="#14532d">Seed 1: |f1(D) &minus; Ur|1 &le; &epsilon;</text>
+
+            <rect x="192" y="247" width="166" height="29" rx="6" fill="#c5f0b4" stroke="#111827" stroke-width="1.5" />
+            <text x="275" y="266" text-anchor="middle" font-size="11" font-weight="700" fill="#14532d">Seed 2: |f2(D) &minus; Ur|1 &le; &epsilon;</text>
+
+            <rect x="192" y="284" width="166" height="29" rx="6" fill="#fca5a5" stroke="#111827" stroke-width="1.8" />
+            <text x="275" y="303" text-anchor="middle" font-size="11" font-weight="700" fill="#7f1d1d">Seed b: BAD for this D!</text>
+
+            <rect x="192" y="321" width="166" height="29" rx="6" fill="#c5f0b4" stroke="#111827" stroke-width="1.5" />
+            <text x="275" y="340" text-anchor="middle" font-size="11" font-weight="700" fill="#14532d">Seed 4: |f4(D) &minus; Ur|1 &le; &epsilon;</text>
+
+            <rect x="192" y="358" width="166" height="29" rx="6" fill="#c5f0b4" stroke="#111827" stroke-width="1.5" />
+            <text x="275" y="377" text-anchor="middle" font-size="11" font-weight="700" fill="#14532d">Seed t: |ft(D) &minus; Ur|1 &le; &epsilon;</text>
+
+            <!-- Dashed o---- Callouts on Right inside Zoom Panel -->
+            <circle cx="364" cy="225" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+            <line x1="368" y1="225" x2="412" y2="225" stroke="#111827" stroke-width="1.4" stroke-dasharray="3 3" />
+            <rect x="416" y="205" width="310" height="58" rx="8" fill="#ffffff" stroke="#15803d" stroke-width="1.5" />
+            <text x="428" y="224" font-size="11.5" font-weight="700" fill="#14532d">Good Seeds (&ge; 1 &minus; &epsilon; fraction of [t])</text>
+            <text x="428" y="241" font-size="11" fill="#334155">Output yi is &epsilon;-close to Ur, so algorithm A errs</text>
+            <text x="428" y="255" font-size="11" fill="#334155">with prob &le; 1/5 + &epsilon; on each good seed.</text>
+
+            <circle cx="364" cy="298" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+            <line x1="368" y1="298" x2="412" y2="298" stroke="#111827" stroke-width="1.4" stroke-dasharray="3 3" />
+            <rect x="416" y="274" width="310" height="52" rx="8" fill="#ffffff" stroke="#dc2626" stroke-width="1.5" />
+            <text x="428" y="293" font-size="11.5" font-weight="700" fill="#991b1b">Bad Seeds (at most &epsilon; fraction of [t])</text>
+            <text x="428" y="310" font-size="11" fill="#334155">Even if EVERY bad seed always errs, they add at</text>
+            <text x="428" y="322" font-size="11" fill="#334155">most &epsilon; to the average error across all t seeds.</text>
+
+            <!-- Markov Inequality Box -->
+            <rect x="416" y="338" width="310" height="76" rx="8" fill="#fef3b0" stroke="#111827" stroke-width="1.6" />
+            <text x="428" y="357" font-size="11.5" font-weight="700" fill="#92400e">Markov&rsquo;s Inequality Seals the Proof (p. 99)</text>
+            <text x="428" y="375" font-size="11" fill="#111827">E[fraction of erring seeds] &le; (1/5 + &epsilon;) + &epsilon; = 1/5 + 2&epsilon;</text>
+            <text x="428" y="393" font-size="11" font-weight="700" fill="#15803d">Pr[&ge; 1/2 seeds err] &le; 2(1/5 + 2&epsilon;) = 2/5 + 4&epsilon; &lt; 1/2 !</text>
+            <text x="428" y="407" font-size="10" font-style="italic" fill="#475569">Requires t &le; poly(r), n &le; poly(r), and entropy k &ge; n^&Omega;(1).</text>
+
+            <text x="34" y="410" font-size="10.5" font-style="italic" fill="#475569">Notice: the outputs y1..yt are correlated, yet Markov&rsquo;s bound needs NO independence between seeds!</text>
+          </svg>
+        </div>
+
+        <!-- FOUR PARAMETERS & EXISTENTIAL THEOREM TABLE -->
+        <div class="overflow-x-auto">
+          <table class="guide-table">
+            <thead>
+              <tr>
+                <th>Extractor Parameter<span>Expressed in sample size n</span></th>
+                <th>Role in Purification<span>What it controls</span></th>
+                <th>Optimal Goal<span>Theorem 9.5 (Sipser; RTS)</span></th>
+                <th>Hard Limit<span>Why you can&rsquo;t beat it</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Min-Entropy <span class="font-mono">k</span></strong></td>
+                <td>Guaranteed randomness hidden inside weak source <span class="font-mono">D</span>.</td>
+                <td>Work for <em>any</em> <span class="font-mono">k &le; n</span> (poly <span class="font-mono">k = n<sup>&Omega;(1)</sup></span> for BPP).</td>
+                <td>Smaller <span class="font-mono">k</span> means a nastier, more concentrated adversary.</td>
+              </tr>
+              <tr>
+                <td><strong>Output Length <span class="font-mono">r</span></strong></td>
+                <td>Number of nearly uniform bits distilled per seed.</td>
+                <td><span class="font-mono">r &ge; 0.99k</span> (extract nearly all entropy).</td>
+                <td>Always <span class="font-mono">r &le; k</span> (deterministic maps cannot create entropy).</td>
+              </tr>
+              <tr>
+                <td><strong>Error <span class="font-mono">&epsilon;</span></strong></td>
+                <td>Max <span class="font-mono">L<sub>1</sub></span> distance <span class="font-mono">|f<sub>i</sub>(D) &minus; U<sub>r</sub>|<sub>1</sub></span> &amp; bad-seed fraction.</td>
+                <td><span class="font-mono">&epsilon; &le; 1 / n</span> (or <span class="font-mono">1 / poly(n)</span>).</td>
+                <td>Must stay small enough that <span class="font-mono">2/5 + 4&epsilon; &lt; 1/2</span>.</td>
+              </tr>
+              <tr>
+                <td><strong>Seed Count <span class="font-mono">t</span></strong></td>
+                <td>Number of functions <span class="font-mono">f<sub>1</sub>..f<sub>t</sub></span> (seed length <span class="font-mono">d = log<sub>2</sub> t</span>).</td>
+                <td><span class="font-mono">t = n<sup>O(1)</sup></span> (logarithmic seed <span class="font-mono">O(log n)</span>).</td>
+                <td>Must be polynomial so we can enumerate <em>every</em> seed.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: LIVE INTERACTIVE SEEDED EXTRACTOR LAB          -->
+      <!-- ========================================================= -->
+      <section id="extractor-lab" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">4. Real-World Builder: Live Seeded Extractor &amp; Majority Vote Lab</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Test an actual seeded extractor (universal binary matrix hashing <span class="font-mono text-[var(--foreground)]">f<sub>i</sub>(z) = M<sub>i</sub> z mod 2</span>, used in cryptographic key-derivation pipelines like HKDF and privacy amplification) against hostile <span class="font-mono text-[var(--foreground)]">n = 8</span>-bit sources with <span class="font-mono text-[var(--foreground)]">k = 4</span> bits of min-entropy (<span class="font-mono text-[var(--foreground)]">|S| = 16</span> out of <span class="font-mono text-[var(--foreground)]">256</span> strings) extracting <span class="font-mono text-[var(--foreground)]">r = 2</span> pure bits.
+          Pick an adversarial source and click <strong class="text-[var(--foreground)]">Sweep All Seeds</strong> to compute the exact <span class="font-mono text-[var(--foreground)]">L<sub>1</sub></span> distance of every seed!
+        </p>
+
+        <!-- INTERACTIVE STAGE 3: SEEDED EXTRACTOR SWEEP -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div>
+              <div class="text-sm font-bold text-slate-900">Seeded Extractor Sweep (<span class="font-mono">n = 8, k = 4 &rarr; r = 2</span> bits)</div>
+              <div class="text-xs text-slate-600">Each tile is one seed <span class="font-mono">i &isin; [t]</span> colored by its exact statistical distance <span class="font-mono">|f<sub>i</sub>(D) &minus; U<sub>2</sub>|<sub>1</sub></span></div>
+            </div>
+            <span id="ext-badge" class="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-emerald-100 text-emerald-950 border border-emerald-600">Ready</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="font-semibold text-slate-700">Adversarial k-Source D:</span>
+            <button data-src="leaked" class="src-btn btn-pill px-2.5 py-1 rounded-lg border-2 border-slate-900 bg-[#dbeafe] text-blue-950 font-bold">Leaked Key (4 fixed bits)</button>
+            <button data-src="cluster" class="src-btn btn-pill px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold">Low-Weight Cluster</button>
+            <button data-src="linear" class="src-btn btn-pill px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold">Correlated Subspace</button>
+            <button data-src="random" class="src-btn btn-pill px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold">Random 16-Subset</button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3 text-xs">
+            <button id="ext-sweep" class="btn-pill px-3 py-1.5 rounded-lg bg-slate-900 text-white font-semibold">&#9654; Sweep All Seeds</button>
+            <button id="ext-sample" class="btn-pill px-2.5 py-1.5 rounded-lg border border-slate-400 bg-white text-slate-900 font-semibold">Draw 1 Sample z &amp; Vote</button>
+            <label class="flex items-center gap-2 ml-auto font-semibold text-slate-800">
+              <span>Error threshold &epsilon;:</span>
+              <input id="ext-eps" type="range" min="10" max="50" value="25" class="w-24" />
+              <span id="ext-eps-val" class="font-mono text-amber-700 w-9">0.25</span>
+            </label>
+          </div>
+
+          <!-- Seed Matrix Grid (32 seeds) -->
+          <div id="seed-grid" class="grid grid-cols-4 sm:grid-cols-8 gap-1.5"></div>
+
+          <!-- Selected Seed Distribution SVG -->
+          <svg id="ext-dist-svg" viewBox="0 0 740 128" class="w-full h-auto" role="img" aria-label="Output distribution of selected seed compared to uniform distribution"></svg>
+
+          <!-- Telemetry Row -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div class="rounded-lg bg-emerald-50 border border-emerald-300 p-2.5">
+              <div class="text-slate-600 font-semibold">Good Seeds (&le; &epsilon;)</div>
+              <div id="ext-good" class="font-mono font-bold text-emerald-950 text-sm">&mdash;</div>
+            </div>
+            <div class="rounded-lg bg-red-50 border border-red-300 p-2.5">
+              <div class="text-slate-600 font-semibold">Bad Seeds (&gt; &epsilon;)</div>
+              <div id="ext-bad" class="font-mono font-bold text-red-900 text-sm">&mdash;</div>
+            </div>
+            <div class="rounded-lg bg-amber-50 border border-amber-300 p-2.5">
+              <div class="text-slate-600 font-semibold">Avg L<sub>1</sub> Distance</div>
+              <div id="ext-avgl1" class="font-mono font-bold text-amber-950 text-sm">&mdash;</div>
+            </div>
+            <div class="rounded-lg bg-violet-50 border border-violet-300 p-2.5">
+              <div class="text-slate-600 font-semibold">1-Sample Majority Vote</div>
+              <div id="ext-vote" class="font-mono font-bold text-violet-950 text-sm">Click Draw z</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 5: ORIGIN STORY                                   -->
+      <!-- ========================================================= -->
+      <section id="origin-story" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">5. Origin Story: From Von Neumann&rsquo;s IAS Machine to Seeded Extractors</h2>
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-5 text-sm leading-relaxed space-y-3">
+          <p class="m-0 text-[var(--muted-foreground)]">
+            In the late 1940s at Princeton, <strong class="text-[var(--foreground)]">John von Neumann</strong> was building the <strong class="text-[var(--foreground)]">IAS machine</strong>&mdash;one of the world&rsquo;s first stored-program electronic computers&mdash;to run massive Monte Carlo physics simulations.
+            Physical random generators of the era were notoriously lopsided, so von Neumann asked a deceptively simple question: <em>how do you turn a crooked coin into a fair one without knowing how crooked it is?</em>
+            His two-bit pairing trick solved the identical-coin case effortlessly, yet for nearly forty years nobody knew how to handle real-world sources whose bias drifted or depended on past bits.
+          </p>
+          <p class="m-0 text-[var(--muted-foreground)]">
+            In the 1980s, a wave of breakthroughs by Manuel Blum, Miklos Santha, Umesh &amp; Vijay Vazirani, Benny Chor, Oded Goldreich, and Michael Sipser exposed both the promise and the brick walls of weak sources&mdash;culminating in <strong class="text-[var(--foreground)]">David Zuckerman&rsquo;s 1990 dissertation</strong>, which unified every weak source under a single metric: <strong style="color:#d97706;">min-entropy</strong>.
+            Six years later, <strong class="text-[var(--foreground)]">Noam Nisan and David Zuckerman (1996)</strong> bypassed the single-function impossibility theorem by introducing the short random seed&mdash;igniting a theory that today secures cryptographic keys after partial leakage, powers privacy amplification in quantum key distribution, and bridges error-correcting codes, expanders, and finite-field geometry.
+          </p>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 6: HANDS-ON PYTHON LAB                            -->
+      <!-- ========================================================= -->
+      <section id="hands-on-lab" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">6. Hands-On Python Lab: Purify Weak Sources &amp; Verify Markov&rsquo;s Bound</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Run the companion standard-library Python lab to test all four phenomena from &sect;9.1 on your own machine: Von Neumann debiasing (and where it breaks), the Shannon vs. min-entropy spike trap, an automated adversary that breaks any deterministic single-bit extractor, and a seeded Toeplitz matrix extractor emulating <span class="font-mono text-[var(--foreground)]">BPP</span> with zero pure coins.
+        </p>
+
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[var(--border)] text-xs">
+            <span class="font-mono font-bold text-[var(--foreground)]">day-31-ch09-min-entropy-and-extractors.py</span>
+            <div class="flex items-center gap-2">
+              <button id="copy-lab-btn" class="btn-pill px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-semibold">Copy Snippet</button>
+              <a href="https://github.com/khoa-nd/blog/blob/main/books/math-comp/labs/day-31-ch09-min-entropy-and-extractors.py" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md font-semibold text-white no-underline" style="background:#2563eb;">View Full Script on GitHub &rarr;</a>
+            </div>
+          </div>
+          <pre id="lab-code" class="m-0 p-4 text-xs font-mono overflow-x-auto leading-relaxed text-[var(--foreground)]"><code>def toeplitz_extract(sample_int: int, seed_int: int, n: int, r: int) -&gt; int:
+    """Seeded universal hash extractor F(seed, z) -&gt; r bits (Toeplitz matrix)."""
+    out = 0
+    for row in range(r):
+        row_mask = (seed_int &gt;&gt; row) &amp; ((1 &lt;&lt; n) - 1)
+        parity = (sample_int &amp; row_mask).bit_count() &amp; 1
+        out = (out &lt;&lt; 1) | parity
+    return out
+
+def l1_distance_to_uniform(source_support: list[int], seed: int, n: int, r: int) -&gt; float:
+    """Exact L1 statistical distance |f_seed(D) - U_r|_1 for a flat k-source."""
+    counts = [0] * (1 &lt;&lt; r)
+    for z in source_support:
+        counts[toeplitz_extract(z, seed, n, r)] += 1
+    m, u = len(source_support), 1.0 / (1 &lt;&lt; r)
+    return sum(abs(c / m - u) for c in counts)</code></pre>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 7: EXPLAIN-IT-SIMPLY CHECK & WHAT'S NEXT          -->
+      <!-- ========================================================= -->
+      <section id="takeaway" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">7. Explain-It-Simply Check</h2>
+        <div class="rounded-xl border-2 border-[var(--primary)] bg-[var(--card)] p-5 space-y-2.5 text-sm leading-relaxed">
+          <div class="text-xs font-bold uppercase tracking-wider text-[var(--primary)]">Three Sentences Without Symbols</div>
+          <p class="m-0 text-[var(--foreground)]">
+            <strong>1.</strong> Real-world noise is biased and correlated, so the right measure of usable randomness is not average surprise, but min-entropy&mdash;a strict cap ensuring no single outcome hogs too much probability.
+          </p>
+          <p class="m-0 text-[var(--foreground)]">
+            <strong>2.</strong> Because a clever adversary can always trap any single fixed purification rule on one half of its inputs, we replace one rule with a small catalogue of rules indexed by a tiny seed, guaranteeing that almost every seed purifies every weak source.
+          </p>
+          <p class="m-0 text-[var(--foreground)]">
+            <strong>3.</strong> Best of all, to run a randomized algorithm with zero pure coins, we grab just one messy sample, feed it through every seed in the catalogue, and take the majority answer&mdash;letting the overwhelming crowd of good seeds drown out the bad ones.
+          </p>
+        </div>
+
+        <!-- BOTTOM 3-CARD WHAT'S NEXT GRID -->
+        <div class="pt-4">
+          <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-3">What&rsquo;s Next in Arc 2</div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <a href="day-30-ch08-structure-vs-pseudorandomness.html" class="block rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 no-underline hover:border-[var(--primary)] transition-colors">
+              <div class="text-xs font-semibold text-[var(--muted-foreground)]">&larr; Day 30 &middot; &sect;8.8</div>
+              <div class="text-sm font-bold text-[var(--foreground)] mt-1">Structure vs. Pseudo-Randomness</div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-1 mb-0">Revisit how every mathematical object splits into simple structure plus static that fools every test.</p>
+            </a>
+            <div class="rounded-xl border-2 border-amber-400 bg-[var(--card)] p-4">
+              <div class="text-xs font-semibold text-amber-700">Up Next: Day 32 &middot; &sect;9.2&ndash;9.3</div>
+              <div class="text-sm font-bold text-[var(--foreground)] mt-1">Explicit &amp; Deterministic Extractors</div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-1 mb-0">See how Trevisan turns hard functions into extractors, plus expander-walk and Kakeya-curve designs.</p>
+            </div>
+            <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+              <div class="text-xs font-semibold text-[var(--muted-foreground)]">Coming Soon: Day 33 &middot; &sect;10.1</div>
+              <div class="text-sm font-bold text-[var(--foreground)] mt-1">Interactive Proof Systems (IP = PSPACE)</div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-1 mb-0">Enter Chapter 10: how adding randomness and back-and-forth interrogation supercharges mathematical proof.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- STICKY RIGHT "ON THIS PAGE" SCROLL-SPY TOC -->
+    <aside class="hidden lg:block lg:col-span-3 sticky top-20 space-y-4">
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+        <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-2">On This Page</div>
+        <nav id="toc-nav" class="space-y-0.5">
+          <a href="#paradox" class="toc-link active">The Dirty-Coin Paradox</a>
+          <a href="#discovery" class="toc-link">1. Von Neumann &amp; The Trap</a>
+          <a href="#min-entropy" class="toc-link">2. Min-Entropy vs. Shannon</a>
+          <a href="#architecture" class="toc-link">3. Seeded Extractor &amp; BPP</a>
+          <a href="#extractor-lab" class="toc-link">4. Live Seed Sweep Lab</a>
+          <a href="#origin-story" class="toc-link">5. Origin Story</a>
+          <a href="#hands-on-lab" class="toc-link">6. Hands-On Python Lab</a>
+          <a href="#takeaway" class="toc-link">7. Explain-It-Simply Check</a>
+        </nav>
+      </div>
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-xs space-y-1.5 text-[var(--muted-foreground)]">
+        <div class="font-bold text-[var(--foreground)]">Source Reference</div>
+        <div>Avi Wigderson, <em>Mathematics and Computation</em> (2019)</div>
+        <div class="font-mono text-[var(--foreground)]">Ch. 9 &middot; &sect;9.1 &middot; pp. 97&ndash;100</div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const NS = 'http://www.w3.org/2000/svg';
+    const svgEl = (tag, attrs = {}, text = null) => {
+      const el = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      if (text !== null) el.textContent = text;
+      return el;
+    };
+
+    // STAGE 1A: VON NEUMANN BIASED-COIN PURIFIER
+    let vnBias = 0.78, vnPairs = [], vnOut = [], vnRawOnes = 0, vnDropped = 0, vnTimer = null;
+    function vnStep() {
+      const b1 = Math.random() < vnBias ? 1 : 0, b2 = Math.random() < vnBias ? 1 : 0;
+      vnRawOnes += b1 + b2;
+      const res = (b1 === 0 && b2 === 1) ? 0 : (b1 === 1 && b2 === 0) ? 1 : null;
+      if (res === null) vnDropped++; else vnOut.push(res);
+      vnPairs.push({ b1, b2, res });
+      if (vnPairs.length > 14) vnPairs.shift();
+      renderVN();
+    }
+    const vnStop = () => { if (vnTimer) { clearInterval(vnTimer); vnTimer = null; document.getElementById('vn-play').innerHTML = '&#9654; Play Stream'; } };
+    const vnReset = () => { vnStop(); vnPairs = []; vnOut = []; vnRawOnes = 0; vnDropped = 0; for (let i = 0; i < 6; i++) vnStep(); };
+    function renderVN() {
+      const svg = document.getElementById('vn-svg'); svg.innerHTML = '';
+      svg.appendChild(svgEl('rect', { x: 8, y: 8, width: 724, height: 112, rx: 10, fill: '#f8fafc', stroke: '#cbd5e1', 'stroke-width': 1.2 }));
+      svg.appendChild(svgEl('text', { x: 20, y: 27, 'font-size': 12, 'font-weight': 700, fill: '#1e3a8a' }, 'Recent Biased Coin Pairs (Top)  ->  Von Neumann Rule (00,11 drop | 01->0 | 10->1)'));
+      vnPairs.forEach((p, idx) => {
+        const x = 22 + idx * 50, kept = p.res !== null;
+        svg.appendChild(svgEl('rect', { x, y: 38, width: 42, height: 28, rx: 6, fill: kept ? '#dbeafe' : '#e2e8f0', stroke: kept ? '#111827' : '#94a3b8', 'stroke-width': kept ? 1.5 : 1 }));
+        svg.appendChild(svgEl('text', { x: x + 21, y: 56, 'text-anchor': 'middle', 'font-size': 12.5, 'font-weight': 700, fill: kept ? '#111827' : '#64748b' }, `${p.b1}${p.b2}`));
+        svg.appendChild(svgEl('text', { x: x + 21, y: 79, 'text-anchor': 'middle', 'font-size': 11, fill: kept ? '#15803d' : '#94a3b8' }, kept ? '↓' : '×'));
+        svg.appendChild(svgEl('rect', { x: x + 6, y: 85, width: 30, height: 24, rx: 6, fill: kept ? '#c5f0b4' : '#f1f5f9', stroke: kept ? '#15803d' : '#cbd5e1', 'stroke-width': kept ? 1.5 : 1 }));
+        svg.appendChild(svgEl('text', { x: x + 21, y: 101, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: kept ? '#14532d' : '#94a3b8' }, kept ? String(p.res) : '—'));
+      });
+      const totalPairs = vnDropped + vnOut.length, totalRaw = totalPairs * 2;
+      const rawP1 = totalRaw ? vnRawOnes / totalRaw : vnBias;
+      const outP1 = vnOut.length ? vnOut.reduce((a, b) => a + b, 0) / vnOut.length : 0.5;
+      const drawBar = (y, label, p1, fill1, stroke1) => {
+        svg.appendChild(svgEl('text', { x: 14, y: y - 5, 'font-size': 11.5, 'font-weight': 700, fill: '#111827' }, label));
+        svg.appendChild(svgEl('rect', { x: 14, y, width: 712, height: 24, rx: 6, fill: '#e2e8f0', stroke: '#111827', 'stroke-width': 1.2 }));
+        svg.appendChild(svgEl('rect', { x: 14, y, width: Math.max(4, p1 * 712), height: 24, rx: 6, fill: fill1, stroke: stroke1, 'stroke-width': 1.2 }));
+        svg.appendChild(svgEl('line', { x1: 370, y1: y - 3, x2: 370, y2: y + 27, stroke: '#111827', 'stroke-width': 1.6, 'stroke-dasharray': '4 2' }));
+        svg.appendChild(svgEl('text', { x: 24, y: y + 16, 'font-size': 11, 'font-weight': 700, fill: '#111827' }, `1s: ${(p1 * 100).toFixed(1)}%`));
+        svg.appendChild(svgEl('text', { x: 716, y: y + 16, 'text-anchor': 'end', 'font-size': 11, 'font-weight': 700, fill: '#111827' }, `0s: ${((1 - p1) * 100).toFixed(1)}%`));
+      };
+      drawBar(146, `Raw Biased Stream (theoretical 1s = ${(vnBias * 100).toFixed(0)}%)`, rawP1, '#fca5a5', '#dc2626');
+      drawBar(196, `Purified Output Stream (exact theory = 50.0% / 50.0% · yield = ${(2 * vnBias * (1 - vnBias) * 100).toFixed(1)}%/pair)`, outP1, '#c5f0b4', '#15803d');
+      document.getElementById('vn-raw-stat').textContent = `${totalRaw} bits (${(rawP1 * 100).toFixed(1)}% ones)`;
+      document.getElementById('vn-drop-stat').textContent = `${vnDropped} / ${totalPairs} pairs skipped`;
+      document.getElementById('vn-out-stat').textContent = `${vnOut.length} bits (${(outP1 * 100).toFixed(1)}% ones)`;
+    }
+
+    // STAGE 1B: SINGLE-FUNCTION IMPOSSIBILITY TRAP (n = 4, k = 3)
+    let trapRule = Array.from({ length: 16 }, (_, x) => (x.toString(2).split('1').length - 1) & 1);
+    function renderTrap() {
+      const ones = trapRule.reduce((a, b) => a + b, 0), zeros = 16 - ones;
+      const advBit = zeros >= ones ? 0 : 1, advCount = advBit === 0 ? zeros : ones;
+      const grid = document.getElementById('trap-grid'); grid.innerHTML = '';
+      for (let x = 0; x < 16; x++) {
+        const bit = trapRule[x], inS = bit === advBit, btn = document.createElement('button');
+        btn.className = `btn-pill rounded-lg p-1.5 text-center font-mono text-xs ${inS ? 'bg-[#fca5a5] text-red-950 border-2 border-red-800 font-bold' : 'bg-slate-50 text-slate-600 border border-slate-300'}`;
+        btn.innerHTML = `<div class="text-[10px] opacity-80">${x.toString(2).padStart(4, '0')}</div><div class="text-sm font-bold">f=${bit}</div>`;
+        btn.addEventListener('click', () => { trapRule[x] ^= 1; renderTrap(); });
+        grid.appendChild(btn);
+      }
+      document.getElementById('trap-verdict').textContent = `Adversary picks S = f⁻¹(${advBit}) · |S| = ${advCount} (H∞ = ${Math.log2(advCount).toFixed(2)} ≥ 3)`;
+      document.getElementById('trap-explain').textContent = `Red tiles form the adversary's valid (n−1)-source S of size ${advCount} ≥ 8. On every sample z ∈ S, your function outputs ${advBit} with probability 100% — zero extracted randomness!`;
+    }
+    function switchStage1(mode) {
+      const isVn = mode === 'vn';
+      document.getElementById('panel-vn').classList.toggle('hidden', !isVn);
+      document.getElementById('panel-trap').classList.toggle('hidden', isVn);
+      document.getElementById('tab-vn').className = `btn-pill px-3 py-1.5 rounded-lg ${isVn ? 'border-2 border-slate-900 bg-[#dbeafe] text-blue-950 font-bold' : 'border border-slate-300 bg-white text-slate-800 font-semibold'}`;
+      document.getElementById('tab-trap').className = `btn-pill px-3 py-1.5 rounded-lg ${!isVn ? 'border-2 border-slate-900 bg-[#fca5a5] text-red-950 font-bold' : 'border border-slate-300 bg-white text-slate-800 font-semibold'}`;
+      const badge = document.getElementById('stage1-badge');
+      badge.textContent = isVn ? 'Bias cancels!' : 'Adversary always wins!';
+      badge.className = isVn ? 'px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-emerald-100 text-emerald-950 border border-emerald-600' : 'px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-red-100 text-red-950 border border-red-600';
+      if (!isVn) vnStop();
+    }
+    document.getElementById('tab-vn').addEventListener('click', () => switchStage1('vn'));
+    document.getElementById('tab-trap').addEventListener('click', () => switchStage1('trap'));
+    document.getElementById('vn-step').addEventListener('click', vnStep);
+    document.getElementById('vn-reset').addEventListener('click', vnReset);
+    document.getElementById('vn-play').addEventListener('click', () => {
+      if (vnTimer) { vnStop(); return; }
+      document.getElementById('vn-play').textContent = 'Pause';
+      vnTimer = setInterval(vnStep, 260);
+    });
+    document.getElementById('vn-bias').addEventListener('input', e => { vnBias = parseInt(e.target.value, 10) / 100; document.getElementById('vn-bias-val').textContent = vnBias.toFixed(2); vnReset(); });
+    document.getElementById('trap-parity').addEventListener('click', () => { trapRule = Array.from({ length: 16 }, (_, x) => (x.toString(2).split('1').length - 1) & 1); renderTrap(); });
+    document.getElementById('trap-rand').addEventListener('click', () => { trapRule = Array.from({ length: 16 }, () => Math.random() < 0.5 ? 0 : 1); renderTrap(); });
+
+    // STAGE 2: SHANNON VS MIN-ENTROPY SPIKE TRAP
+    function renderEntropy(p0) {
+      const probs = [p0, ...Array(15).fill((1 - p0) / 15)], maxP = Math.max(...probs), hInf = -Math.log2(maxP);
+      const hShan = probs.reduce((acc, p) => acc + (p > 0 ? -p * Math.log2(p) : 0), 0);
+      const svg = document.getElementById('entropy-svg'); svg.innerHTML = '';
+      svg.appendChild(svgEl('rect', { x: 8, y: 6, width: 724, height: 178, rx: 10, fill: '#f8fafc', stroke: '#cbd5e1', 'stroke-width': 1.2 }));
+      const baseY = 152, maxH = 114, capY = baseY - maxP * maxH;
+      svg.appendChild(svgEl('line', { x1: 24, y1: capY, x2: 716, y2: capY, stroke: '#d97706', 'stroke-width': 1.5, 'stroke-dasharray': '5 3' }));
+      svg.appendChild(svgEl('text', { x: 712, y: Math.max(24, capY - 5), 'text-anchor': 'end', 'font-size': 11, 'font-weight': 700, fill: '#b45309' }, `L∞ Peak = ${maxP.toFixed(2)}  →  H∞(D) = ${hInf.toFixed(2)} bits`));
+      probs.forEach((p, i) => {
+        const bx = 28 + i * 43, bh = Math.max(3, p * maxH), isSpike = i === 0 && p0 > 0.08;
+        svg.appendChild(svgEl('rect', { x: bx, y: baseY - bh, width: 32, height: bh, rx: 4, fill: isSpike ? '#fca5a5' : '#93c5fd', stroke: isSpike ? '#dc2626' : '#2563eb', 'stroke-width': 1.4 }));
+        svg.appendChild(svgEl('text', { x: bx + 16, y: 168, 'text-anchor': 'middle', 'font-size': 9.5, 'font-family': 'monospace', fill: '#334155' }, i.toString(2).padStart(4, '0')));
+        if (i === 0 || i === 8) svg.appendChild(svgEl('text', { x: bx + 16, y: baseY - bh - 4, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700, fill: isSpike ? '#991b1b' : '#1e3a8a' }, p.toFixed(2)));
+      });
+      document.getElementById('ent-shannon').textContent = `${hShan.toFixed(2)} / 4.00 bits`;
+      document.getElementById('ent-min').textContent = `${hInf.toFixed(2)} / 4.00 bits`;
+      document.getElementById('ent-flat').textContent = `${Math.pow(2, hInf).toFixed(1)} / 16 strings`;
+    }
+    document.getElementById('spike-slider').addEventListener('input', e => { const p0 = parseInt(e.target.value, 10) / 100; document.getElementById('spike-val').textContent = p0.toFixed(2); renderEntropy(p0); });
+
+    // STAGE 3: SEEDED TOEPLITZ EXTRACTOR SWEEP (n = 8, k = 4 -> r = 2)
+    const SEEDS = Array.from({ length: 32 }, (_, i) => ((i * 157 + 73) & 511) || 19);
+    const popcount = x => { let c = 0; while (x) { c += x & 1; x >>= 1; } return c; };
+    const extractToeplitz = (z, seed) => ((popcount(z & (seed & 255)) & 1) << 1) | (popcount(z & ((seed >> 1) & 255)) & 1);
+    function buildSource(kind) {
+      if (kind === 'leaked') return Array.from({ length: 16 }, (_, i) => (0b1010 << 4) | i);
+      if (kind === 'cluster') { const s = []; for (let z = 0; z < 256 && s.length < 16; z++) if (popcount(z) <= 2) s.push(z); return s; }
+      if (kind === 'linear') {
+        const basis = [0b10110010, 0b01101100, 0b11000111, 0b00111001], s = [];
+        for (let m = 0; m < 16; m++) { let v = 0; for (let b = 0; b < 4; b++) if ((m >> b) & 1) v ^= basis[b]; s.push(v); }
+        return s;
+      }
+      const pool = Array.from({ length: 256 }, (_, i) => i);
+      for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+      return pool.slice(0, 16);
+    }
+    let activeSupport = buildSource('leaked'), extEps = 0.25, selectedSeedIdx = 0, sweepTimer = null;
+    function evalSeed(idx) {
+      const counts = [0, 0, 0, 0];
+      for (const z of activeSupport) counts[extractToeplitz(z, SEEDS[idx])]++;
+      const probs = counts.map(c => c / activeSupport.length);
+      return { probs, l1: probs.reduce((a, p) => a + Math.abs(p - 0.25), 0) };
+    }
+    function renderSeedDist(idx) {
+      const { probs, l1 } = evalSeed(idx), good = l1 <= extEps;
+      const svg = document.getElementById('ext-dist-svg'); svg.innerHTML = '';
+      svg.appendChild(svgEl('rect', { x: 8, y: 6, width: 724, height: 116, rx: 10, fill: '#f8fafc', stroke: '#cbd5e1', 'stroke-width': 1.2 }));
+      svg.appendChild(svgEl('text', { x: 20, y: 25, 'font-size': 12, 'font-weight': 700, fill: good ? '#14532d' : '#991b1b' }, `Inspecting Seed #${idx + 1} (f_${idx + 1}(D) vs. Uniform U_2) — Exact L1 error = ${l1.toFixed(3)} [${good ? 'GOOD SEED' : 'BAD SEED'}]`));
+      const baseY = 104, maxH = 66, uniY = baseY - 0.5 * maxH;
+      svg.appendChild(svgEl('line', { x1: 30, y1: uniY, x2: 710, y2: uniY, stroke: '#15803d', 'stroke-width': 1.5, 'stroke-dasharray': '5 3' }));
+      svg.appendChild(svgEl('text', { x: 706, y: uniY - 4, 'text-anchor': 'end', 'font-size': 10.5, 'font-weight': 700, fill: '#15803d' }, 'Target U2 = 0.25'));
+      ['00', '01', '10', '11'].forEach((lbl, j) => {
+        const bx = 75 + j * 160, bh = Math.min(maxH, probs[j] * 2 * maxH);
+        svg.appendChild(svgEl('rect', { x: bx, y: baseY - bh, width: 96, height: Math.max(3, bh), rx: 6, fill: good ? '#c5f0b4' : '#fca5a5', stroke: '#111827', 'stroke-width': 1.5 }));
+        svg.appendChild(svgEl('text', { x: bx + 48, y: 117, 'text-anchor': 'middle', 'font-size': 11, 'font-family': 'monospace', 'font-weight': 700, fill: '#111827' }, `out = ${lbl}`));
+        svg.appendChild(svgEl('text', { x: bx + 48, y: baseY - bh - 4, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: '#111827' }, probs[j].toFixed(3)));
+      });
+    }
+    function renderExtractor(revealedCount = SEEDS.length) {
+      const grid = document.getElementById('seed-grid'); grid.innerHTML = '';
+      let good = 0, bad = 0, sumL1 = 0;
+      SEEDS.forEach((_, idx) => {
+        const shown = idx < revealedCount, { l1 } = evalSeed(idx), isGood = l1 <= extEps;
+        if (shown) { if (isGood) good++; else bad++; sumL1 += l1; }
+        const btn = document.createElement('button');
+        btn.className = `btn-pill rounded-lg p-1.5 text-center font-mono text-xs ${idx === selectedSeedIdx ? 'ring-2 ring-amber-500 ring-offset-1' : ''} ${!shown ? 'bg-slate-100 text-slate-400 border border-slate-200' : (isGood ? 'bg-[#c5f0b4] text-emerald-950 border border-emerald-700 font-bold' : 'bg-[#fca5a5] text-red-950 border border-red-700 font-bold')}`;
+        btn.innerHTML = `<div class="text-[10px]">s${idx + 1}</div><div>${shown ? l1.toFixed(2) : '...'}</div>`;
+        btn.addEventListener('click', () => { selectedSeedIdx = idx; renderExtractor(revealedCount); });
+        grid.appendChild(btn);
+      });
+      document.getElementById('ext-good').textContent = `${good} / ${revealedCount}`;
+      document.getElementById('ext-bad').textContent = `${bad} / ${revealedCount} (${revealedCount ? ((bad / revealedCount) * 100).toFixed(0) : 0}%)`;
+      document.getElementById('ext-avgl1').textContent = revealedCount ? (sumL1 / revealedCount).toFixed(3) : '—';
+      const badge = document.getElementById('ext-badge'), ok = revealedCount > 0 && bad / revealedCount <= extEps;
+      badge.textContent = revealedCount < SEEDS.length ? `Sweeping ${revealedCount}/${SEEDS.length}…` : (ok ? 'Extractor Succeeds!' : 'Tight ε — Watch Bad Fraction');
+      badge.className = ok ? 'px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-emerald-100 text-emerald-950 border border-emerald-600' : 'px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-amber-100 text-amber-950 border border-amber-500';
+      renderSeedDist(selectedSeedIdx);
+    }
+    document.querySelectorAll('.src-btn').forEach(btn => btn.addEventListener('click', () => {
+      if (sweepTimer) { clearInterval(sweepTimer); sweepTimer = null; }
+      activeSupport = buildSource(btn.dataset.src);
+      document.querySelectorAll('.src-btn').forEach(b => { b.className = `src-btn btn-pill px-2.5 py-1 rounded-lg ${b === btn ? 'border-2 border-slate-900 bg-[#dbeafe] text-blue-950 font-bold' : 'border border-slate-300 bg-white text-slate-800 font-semibold'}`; });
+      document.getElementById('ext-vote').textContent = 'Click Draw z';
+      renderExtractor(SEEDS.length);
+    }));
+    document.getElementById('ext-eps').addEventListener('input', e => { extEps = parseInt(e.target.value, 10) / 100; document.getElementById('ext-eps-val').textContent = extEps.toFixed(2); renderExtractor(SEEDS.length); });
+    document.getElementById('ext-sweep').addEventListener('click', () => {
+      if (sweepTimer) { clearInterval(sweepTimer); sweepTimer = null; }
+      let step = 1; renderExtractor(step);
+      sweepTimer = setInterval(() => { step++; renderExtractor(step); if (step >= SEEDS.length) { clearInterval(sweepTimer); sweepTimer = null; } }, 45);
+    });
+    document.getElementById('ext-sample').addEventListener('click', () => {
+      const z = activeSupport[Math.floor(Math.random() * activeSupport.length)];
+      const rightVotes = SEEDS.filter(s => extractToeplitz(z, s) !== 0).length;
+      document.getElementById('ext-vote').textContent = `z=${z.toString(2).padStart(8, '0').slice(0, 4)}.. → ${rightVotes}/32 ${rightVotes > SEEDS.length / 2 ? 'PASS' : 'ERR'}`;
+    });
+    document.getElementById('copy-lab-btn').addEventListener('click', () => {
+      navigator.clipboard.writeText(document.getElementById('lab-code').innerText).then(() => {
+        const b = document.getElementById('copy-lab-btn'); b.textContent = 'Copied!'; setTimeout(() => { b.textContent = 'Copy Snippet'; }, 1500);
+      });
+    });
+    const tocLinks = Array.from(document.querySelectorAll('#toc-nav a'));
+    const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    const observer = new IntersectionObserver(entries => entries.forEach(entry => {
+      if (entry.isIntersecting) tocLinks.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + entry.target.id));
+    }), { rootMargin: '-20% 0px -65% 0px' });
+    sections.forEach(s => observer.observe(s));
+    vnReset(); renderTrap(); renderEntropy(0.50); renderExtractor(SEEDS.length);
+  </script>
+</body>
+</html>
