@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 32 &mdash; Explicit &amp; Deterministic Randomness Extractors</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 125%; }
+    .visual-stage { background: #ffffff; color: #111827; border: 1px solid var(--border); border-radius: 16px; }
+    .guide-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; color: #111827; background: #ffffff; }
+    .guide-table th, .guide-table td { border: 1.5px solid #1f2937; padding: 10px 12px; text-align: left; vertical-align: top; }
+    .guide-table th { text-align: center; font-weight: 700; background: #f8fafc; }
+    .guide-table th span { display: block; font-weight: 400; font-style: italic; color: #475569; font-size: 0.74rem; margin-top: 2px; }
+    .toc-link { display: block; padding: 5px 0 5px 12px; border-left: 2px solid transparent; color: var(--muted-foreground); font-size: 0.84rem; text-decoration: none; transition: color 0.15s, border-color 0.15s; }
+    .toc-link:hover, .toc-link.active { color: var(--primary); border-left-color: var(--primary); font-weight: 600; }
+    .btn-pill { transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease; cursor: pointer; }
+    .btn-pill:active { transform: scale(0.97); }
+    input[type="range"] { accent-color: #d97706; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #ffffff;
+    --content: #f8fafc;
+    --card: #ffffff;
+    --sidebar: #f8fafc;
+    --border: #e2e8f0;
+    --card-border: #e2e8f0;
+    --foreground: #0f172a;
+    --muted-foreground: #475569;
+    --placeholder: #94a3b8;
+    --code-foreground: #0f172a;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --secondary: #eff6ff;
+    --secondary-foreground: #1d4ed8;
+    --accent: #dbeafe;
+    --link: #2563eb;
+    --success: #16a34a;
+    --warning: #d97706;
+    --error: #dc2626;
+    --chart-1: #2563eb;
+    --chart-2: #0d9488;
+    --chart-3: #d97706;
+    --chart-4: #16a34a;
+    --chart-5: #7c3aed;
+    --chart-6: #dc2626;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .pub-nav-bar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #475569;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../math-comp.html">&larr; Math &amp; Computation</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/math-comp/labs/day-32-ch09-explicit-extractors.py" target="_blank" rel="noopener">Hands-On Lab (GitHub)</a></div><div class="pub-nav-pills"><a href="day-31-ch09-min-entropy-and-extractors.html">&larr; Day 31</a> &middot; <span style="font-weight:600;color:#0f172a;">Day 32 / 75 &middot; §9.2–9.3</span></div></div></nav>
+
+
+  <!-- TOP DOCS HEADER BAR -->
+  <header class="sticky top-0 z-20 bg-[var(--card)] border-b border-[var(--border)] px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="w-6 h-6 shrink-0 rounded-md flex items-center justify-center text-xs font-bold text-white" style="background: #2563eb">&#10022;</span>
+        <span class="font-semibold text-sm tracking-tight truncate">Explicit &amp; Deterministic Randomness Extractors</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs shrink-0">
+        <span class="px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium">Day 32 / 75</span>
+        <span class="hidden sm:inline text-[var(--muted-foreground)]">Ch. 9 &middot; &sect;9.2&ndash;9.3 &middot; pp. 100&ndash;102</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN 2-COLUMN READING LAYOUT -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+
+    <!-- CENTER READING ARTICLE -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- HERO & PARADOX HOOK                                       -->
+      <!-- ========================================================= -->
+      <section id="paradox" class="space-y-4 scroll-mt-20">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Arc 2: Randomness, Proofs &amp; Quantum Reality &rsaquo; Chapter 9 &middot; &sect;9.2&ndash;9.3</div>
+        <h1 class="text-3xl md:text-4xl font-bold tracking-tight leading-tight">
+          Explicit &amp; Deterministic Randomness Extractors
+        </h1>
+        <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+          Yesterday&rsquo;s Theorem 9.5 left us with a teasing paradox: pick a family of functions <span class="font-mono text-[var(--foreground)]">F = (f<sub>1</sub>, &hellip;, f<sub>t</sub>)</span> completely at random, and with probability approaching <strong style="color:#15803d;">100%</strong> it is a near-optimal extractor!
+          Yet it took mathematicians <strong style="color:#dc2626;">nearly twenty years</strong> (1990&ndash;2009) to explicitly write down a single polynomial-time extractor that matches those parameters.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Why is finding hay in a haystack so hard when almost every straw is hay? Because a random lookup table takes exponential memory&mdash;you cannot run it in software.
+          Even stranger: the conceptual bolt of lightning that unlocked optimal seed length came from <strong style="color:#7c3aed;">flipping a Pseudorandom Generator upside down</strong>&mdash;turning a machine that <em>stretches</em> few random bits into many fake ones into a machine that <em>distills</em> many messy bits into few pure ones!
+        </p>
+
+        <!-- Core Idea & Semantic Color Legend -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm leading-relaxed flex gap-3">
+          <div class="shrink-0 w-1 rounded-full" style="background: #2563eb"></div>
+          <div>
+            <div class="font-semibold text-xs uppercase tracking-wider mb-1" style="color: #2563eb">Core Idea &middot; Semantic Color Legend</div>
+            <p class="text-[var(--muted-foreground)] m-0">
+              To make extractors usable, we need <strong class="text-[var(--foreground)]">explicit, polynomial-time</strong> constructions achieving <strong class="text-[var(--foreground)]">Theorem 9.6</strong> (<span class="font-mono text-[var(--foreground)]">r &ge; 0.99k</span>, <span class="font-mono text-[var(--foreground)]">&epsilon; &le; 1/n</span>, <span class="font-mono text-[var(--foreground)]">t = n<sup>O(1)</sup></span>). Four mathematical worlds converged to build them&mdash;and when a weak source has extra <strong class="text-[var(--foreground)]">structure</strong>, we can even drop the seed altogether (<strong class="text-[var(--foreground)]">&sect;9.3</strong>).
+              <span class="block mt-1.5">
+                <span class="font-semibold" style="color:#2563eb;">Blue</span> = Weak Source <span class="font-mono">x &sim; D</span> &middot;
+                <span class="font-semibold" style="color:#15803d;">Green</span> = Purified Output <span class="font-mono">U<sub>r</sub></span> &amp; Optimal Bounds &middot;
+                <span class="font-semibold" style="color:#7c3aed;">Violet</span> = Explicit Bridge (PRG / Code / Curve / Expander) &middot;
+                <span class="font-semibold" style="color:#d97706;">Amber</span> = Short Seed <span class="font-mono">y</span> &amp; Walk Steps &middot;
+                <span class="font-semibold" style="color:#dc2626;">Red</span> = Error / Bias / Correlation Failure.
+              </span>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 1: DISCOVERY FIRST — TREVISAN'S PERSPECTIVE FLIP  -->
+      <!-- ========================================================= -->
+      <section id="trevisan-flip" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">1. Discovery First: Flipping a PRG Upside Down</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          On the surface, a <strong style="color:#7c3aed;">Pseudorandom Generator (Ch. 7)</strong> and a <strong style="color:#15803d;">Randomness Extractor (Ch. 9)</strong> look like opposites.
+          A PRG starts with a <em>few</em> uniform bits and stretches them into <em>many</em> low-entropy bits that merely fool bounded circuits. An extractor starts with <em>many</em> messy bits and squeezes out a <em>few</em> information-theoretically uniform bits.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          In 1999, <strong class="text-[var(--foreground)]">Luca Trevisan</strong> realized they are the <em>exact same Nisan&ndash;Wigderson machine</em> viewed sideways!
+          Instead of fixing a hard function <span class="font-mono text-[var(--foreground)]">g</span> ahead of time, treat your <strong style="color:#2563eb;">weak source sample x</strong> as the <em>truth table</em> of a function <span class="font-mono text-[var(--foreground)]">g<sub>x</sub></span>. Click <strong class="text-[var(--foreground)]">Flip Perspective</strong> or step through the combinatorial design below to watch the duality lock into place.
+        </p>
+
+        <!-- INTERACTIVE STAGE 1: PRG <-> EXTRACTOR PERSPECTIVE FLIP -->
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div class="flex flex-wrap gap-2 text-xs">
+              <button id="mode-ext" class="btn-pill px-3 py-1.5 rounded-lg border-2 border-slate-900 bg-[#c5f0b4] text-emerald-950 font-bold">Trevisan Extractor View (&sect;9.2)</button>
+              <button id="mode-prg" class="btn-pill px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold">Nisan&ndash;Wigderson PRG View (Ch. 7)</button>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <button id="trev-play" class="btn-pill px-3 py-1.5 rounded-lg bg-slate-900 text-white font-semibold">&#9654; Play Slice</button>
+              <button id="trev-step" class="btn-pill px-2.5 py-1.5 rounded-lg border border-slate-400 bg-white text-slate-900 font-semibold">Next Bit</button>
+              <button id="trev-newseed" class="btn-pill px-2.5 py-1.5 rounded-lg border border-amber-500 bg-[#fef3b0] text-amber-950 font-semibold">New Seed y</button>
+            </div>
+          </div>
+
+          <svg id="trevisan-svg" viewBox="0 0 740 285" class="w-full h-auto" role="img" aria-label="Interactive Nisan-Wigderson PRG versus Trevisan Extractor truth-table perspective flip"></svg>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div class="rounded-lg bg-blue-50 border border-blue-200 p-2.5">
+              <div class="font-bold text-blue-950">What is the Truth Table?</div>
+              <div id="trev-card1" class="text-slate-700 mt-0.5 leading-snug">Random weak-source sample <span class="font-mono font-bold">x &sim; D</span> (encoded via ECC into 16 bits).</div>
+            </div>
+            <div class="rounded-lg bg-amber-50 border border-amber-300 p-2.5">
+              <div class="font-bold text-amber-950">Role of Short Seed <span class="font-mono">y</span></div>
+              <div id="trev-card2" class="text-slate-700 mt-0.5 leading-snug">Slices 3 weakly overlapping subsets <span class="font-mono font-bold">S<sub>1</sub>, S<sub>2</sub>, S<sub>3</sub></span> to index <span class="font-mono font-bold">g<sub>x</sub></span>.</div>
+            </div>
+            <div class="rounded-lg bg-purple-50 border border-purple-200 p-2.5">
+              <div class="font-bold text-purple-950">Why It Works (Contrapositive)</div>
+              <div id="trev-card3" class="text-slate-700 mt-0.5 leading-snug">Any distinguisher compresses <span class="font-mono font-bold">x</span> to &lt;<span class="font-mono font-bold">k</span> bits of advice &mdash; impossible for a <span class="font-mono font-bold">k</span>-source!</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 2: FOUR WORLDS CONVERGING TO THEOREM 9.6          -->
+      <!-- ========================================================= -->
+      <section id="milestones" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">2. The 20-Year Road to Optimal Explicit Extractors</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Trevisan&rsquo;s breakthrough solved <span class="font-mono font-semibold text-[var(--foreground)]">BPP</span> emulation from polynomial-entropy sources (<span class="font-mono text-[var(--foreground)]">k = n<sup>&Omega;(1)</sup></span>) with optimal seed count <span class="font-mono text-[var(--foreground)]">t = poly(n)</span>.
+          Closing the final gap to <em>every</em> min-entropy <span class="font-mono text-[var(--foreground)]">k(n)</span> and extracting <strong style="color:#15803d;">99% of the entropy</strong> (<span class="font-mono text-[var(--foreground)]">r &ge; 0.99k</span>) required pulling in two more areas of mathematics: <strong style="color:#7c3aed;">list-decodable codes</strong> and <strong style="color:#7c3aed;">finite-field Kakeya geometry</strong>.
+        </p>
+
+        <div class="visual-stage p-5 space-y-4 overflow-x-auto">
+          <div class="rounded-xl border-2 border-emerald-700 bg-[#c5f0b4]/50 p-3.5 text-xs text-slate-900 leading-relaxed">
+            <strong class="text-emerald-950">Theorem 9.6 (Optimal Explicit Extractors &mdash; Happy Ending):</strong>
+            For every min-entropy <span class="font-mono font-bold">k = k(n)</span>, there is a polynomial-time computable family <span class="font-mono font-bold">F = {F<sub>n</sub>}</span> of <span class="font-mono font-bold">(n, k)</span>-extractors achieving output length <span class="font-mono font-bold">r &ge; 0.99k</span>, statistical error <span class="font-mono font-bold">&epsilon; &le; 1/n</span>, and polynomial seed count <span class="font-mono font-bold">t = n<sup>O(1)</sup></span>.
+          </div>
+
+          <table class="guide-table min-w-[600px]">
+            <thead>
+              <tr>
+                <th>Milestone<span>(chronological)</span></th>
+                <th>Min-Entropy <span class="font-mono">k</span><span>(source requirement)</span></th>
+                <th>Output <span class="font-mono">r</span> &amp; Seeds <span class="font-mono">t</span><span>(with &epsilon; = 1/n)</span></th>
+                <th>Mathematical Lens<span>(how x is interpreted)</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Proto-Extractor</strong><br /><span class="text-xs text-slate-500">AKS87, CW89, IZ89</span></td>
+                <td><span class="font-mono">k &ge; (1&minus;&alpha;)n</span><br /><span class="text-xs text-slate-500">very high entropy</span></td>
+                <td><span class="font-mono">r &ge; &alpha;k</span>, const <span class="font-mono">&epsilon;</span><br /><span class="text-xs text-slate-500">t = r/&epsilon;<sup>2</sup></span></td>
+                <td><strong>Expander graphs:</strong> <span class="font-mono">x</span> traces a <span class="font-mono">t</span>-step walk on a 16-regular expander <span class="font-mono">G<sub>r</sub></span>.</td>
+              </tr>
+              <tr>
+                <td><strong>Zuckerman [Zuc90]</strong><br /><span class="text-xs text-slate-500">first explicit extractor</span></td>
+                <td><span class="font-mono">k &ge; &Omega;(n)</span><br /><span class="text-xs text-slate-500">linear entropy</span></td>
+                <td><span class="font-mono">r &ge; k/10</span><br /><span class="text-xs text-slate-500">poly seeds</span></td>
+                <td><strong>Sampling + hashing:</strong> block-sources, randomness-efficient sampling &amp; universal hashing.</td>
+              </tr>
+              <tr>
+                <td><strong>Ta-Shma [TS96]</strong><br /><span class="text-xs text-slate-500">mergers leap</span></td>
+                <td><span class="font-mono">k &ge; poly(log n)</span><br /><span class="text-xs text-slate-500">tiny entropy!</span></td>
+                <td><span class="font-mono">r &approx; k</span><br /><span class="text-xs text-red-700">t = exp(poly log n)</span></td>
+                <td><strong>Mergers &amp; condensers:</strong> distilling somewhere-random rows into a single uniform block.</td>
+              </tr>
+              <tr>
+                <td><strong>Trevisan [Tre99]</strong><br /><span class="text-xs text-slate-500">PRG-to-extractor</span></td>
+                <td><span class="font-mono">k = n<sup>&Omega;(1)</sup></span><br /><span class="text-xs text-slate-500">polynomial entropy</span></td>
+                <td><span class="font-mono">r &gt; k<sup>0.99</sup></span><br /><span class="text-xs text-emerald-700 font-semibold">t = poly(n)</span></td>
+                <td><strong>Complexity theory (NW PRG):</strong> <span class="font-mono">x</span> is a truth table of <span class="font-mono">g</span>; <span class="font-mono">f<sub>i</sub></span> reads design subsets.</td>
+              </tr>
+              <tr style="background:#f0fdf4;">
+                <td><strong>GUV [GUV09]</strong><br /><span class="text-xs text-emerald-700 font-semibold">first all-optimal!</span></td>
+                <td><strong>Any <span class="font-mono">k(n)</span></strong><br /><span class="text-xs text-slate-500">&ge; 10 log n</span></td>
+                <td><strong><span class="font-mono">r &ge; 0.99k</span></strong><br /><strong class="text-emerald-700"><span class="font-mono">t = n<sup>O(1)</sup></span></strong></td>
+                <td><strong>Coding theory:</strong> <span class="font-mono">x</span> is a message in an optimal <em>list-decodable code</em> [PV05, GR08b]; <span class="font-mono">f<sub>i</sub>(x)</span> outputs codeword symbol <span class="font-mono">i</span>.</td>
+              </tr>
+              <tr style="background:#f0fdf4;">
+                <td><strong>Dvir&ndash;Wigderson [DW11]</strong><br /><span class="text-xs text-emerald-700 font-semibold">geometric optimal</span></td>
+                <td><strong>Any <span class="font-mono">k(n)</span></strong><br /><span class="text-xs text-slate-500">&ge; 10 log n</span></td>
+                <td><strong><span class="font-mono">r &ge; 0.99k</span></strong><br /><strong class="text-emerald-700"><span class="font-mono">t = n<sup>O(1)</sup></span></strong></td>
+                <td><strong>Finite-field geometry:</strong> <span class="font-mono">x</span> defines a low-degree curve over <span class="font-mono">&#x1D53D;<sub>q</sub></span>; <span class="font-mono">f<sub>i</sub>(x)</span> evaluates points (powered by Dvir&rsquo;s Kakeya proof!).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 3: PROJECTED-COMPONENT DIAGRAM (EXPANDER EXTRACTOR) -->
+      <!-- ========================================================= -->
+      <section id="expander-extractor" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">3. Anatomy of an Explicit Extractor: Random Walks on Expanders</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          To make the machinery concrete, Wigderson spells out one complete explicit extractor from start to finish: the <strong style="color:#7c3aed;">Expander-Walk Proto-Extractor</strong>.
+          Take an explicit 16-regular expander <span class="font-mono text-[var(--foreground)]">G<sub>r</sub></span> on <span class="font-mono text-[var(--foreground)]">2<sup>r</sup></span> vertices (Theorem 8.9). Set <span class="font-mono text-[var(--foreground)]">t = r/&epsilon;<sup>2</sup></span> and input length <span class="font-mono text-[var(--foreground)]">n = r + 4(t&minus;1)</span>.
+        </p>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Now interpret any <span class="font-mono text-[var(--foreground)]">n</span>-bit input <strong style="color:#2563eb;">x</strong> as a walk: the first <span class="font-mono text-[var(--foreground)]">r</span> bits name the starting vertex <span class="font-mono text-[var(--foreground)]">y<sub>1</sub></span>, and each 4-bit chunk picks one of 16 neighbors! Define <span class="font-mono text-[var(--foreground)]">f<sub>i</sub>(x) = y<sub>i</sub></span>, the <span class="font-mono text-[var(--foreground)]">i</span>-th vertex on the path.
+        </p>
+
+        <!-- PROJECTED-COMPONENT ARCHITECTURE DIAGRAM -->
+        <div class="visual-stage p-5 overflow-x-auto">
+          <svg viewBox="0 0 740 420" class="w-full min-w-[600px] h-auto" role="img" aria-label="Projected-component diagram of the Expander-Walk Proto-Extractor and Gillman-Healy tail bound">
+            <defs>
+              <marker id="arr-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111827" />
+              </marker>
+            </defs>
+
+            <text x="370" y="22" text-anchor="middle" font-size="14" font-weight="700" fill="#111827">Explicit Expander-Walk Proto-Extractor (Theorems 9.7 &amp; 9.8)</text>
+
+            <!-- TOP-LEVEL PIPELINE -->
+            <!-- Block 1: Weak Source Bitstring x -->
+            <rect x="20" y="42" width="175" height="92" rx="10" fill="#dbeafe" stroke="#111827" stroke-width="1.8" />
+            <text x="107" y="64" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Weak Source x &isin; {0,1}&#8319;</text>
+            <rect x="32" y="76" width="54" height="26" rx="5" fill="#ffffff" stroke="#2563eb" stroke-width="1.4" />
+            <text x="59" y="93" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1e3a8a">r bits</text>
+            <rect x="92" y="76" width="28" height="26" rx="5" fill="#fef3b0" stroke="#d97706" stroke-width="1.4" />
+            <text x="106" y="93" text-anchor="middle" font-size="10" font-weight="700" fill="#92400e">4b</text>
+            <rect x="124" y="76" width="28" height="26" rx="5" fill="#fef3b0" stroke="#d97706" stroke-width="1.4" />
+            <text x="138" y="93" text-anchor="middle" font-size="10" font-weight="700" fill="#92400e">4b</text>
+            <text x="169" y="93" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">&hellip;</text>
+            <text x="107" y="122" text-anchor="middle" font-size="10.5" fill="#334155">n = r + 4(t&minus;1), k = (1&minus;&alpha;)n</text>
+
+            <line x1="195" y1="88" x2="245" y2="88" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-dark)" />
+
+            <!-- FOCAL COMPONENT: 16-REGULAR EXPANDER G_r (Highlighted Amber + Bold Dashed Border) -->
+            <rect x="249" y="38" width="232" height="100" rx="12" fill="#fef3b0" stroke="#111827" stroke-width="2.2" stroke-dasharray="6 3" />
+            <text x="365" y="61" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">FOCAL ENGINE: Expander G&#7523;</text>
+            <text x="365" y="79" text-anchor="middle" font-size="11" fill="#78350f">16-regular on 2&#7523; vertices (Thm 8.9)</text>
+            <rect x="268" y="90" width="194" height="36" rx="7" fill="#ffffff" stroke="#d97706" stroke-width="1.4" />
+            <text x="365" y="106" text-anchor="middle" font-size="10.5" font-weight="700" fill="#111827">Start y&#8321; &rarr; Step 4b &rarr; y&#8322; &rarr; &hellip; &rarr; y&#8348;</text>
+            <text x="365" y="120" text-anchor="middle" font-size="10" fill="#475569">Only 4 fresh bits per extra sample!</text>
+
+            <line x1="481" y1="88" x2="531" y2="88" stroke="#111827" stroke-width="1.8" marker-end="url(#arr-dark)" />
+
+            <!-- Block 3: Seed Selector & Output -->
+            <rect x="535" y="42" width="185" height="92" rx="10" fill="#c5f0b4" stroke="#111827" stroke-width="1.8" />
+            <text x="627" y="64" text-anchor="middle" font-size="12" font-weight="700" fill="#14532d">Extractor Output f&#7522;(x)</text>
+            <text x="627" y="83" text-anchor="middle" font-size="11" fill="#166534">Pick seed i &isin; {1, &hellip;, t}</text>
+            <rect x="556" y="92" width="142" height="28" rx="6" fill="#ffffff" stroke="#15803d" stroke-width="1.4" />
+            <text x="627" y="110" text-anchor="middle" font-size="11.5" font-weight="700" fill="#14532d">y&#7522; &isin; {0,1}&#7523; (&epsilon;-uniform)</text>
+
+            <!-- TRANSLUCENT PROJECTION CONE + DASHED GUIDE RAYS INTO ZOOMED DETAIL PANEL -->
+            <polygon points="249,138 481,138 712,188 28,188" fill="#dbeafe" opacity="0.35" />
+            <line x1="249" y1="138" x2="28" y2="188" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4" />
+            <line x1="481" y1="138" x2="712" y2="188" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4" />
+
+            <!-- ZOOMED-IN DETAIL PANEL -->
+            <rect x="28" y="188" width="684" height="218" rx="14" fill="#f8fafc" stroke="#111827" stroke-width="2" />
+            <text x="48" y="212" font-size="12.5" font-weight="700" fill="#111827">Inside the Expander Walk: Why Correlated Vertices Act Independent</text>
+
+            <!-- Left half of zoom panel: Mini Expander Graph Walk -->
+            <rect x="46" y="224" width="308" height="166" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3" />
+            <!-- Subtle expander background edges -->
+            <g stroke="#cbd5e1" stroke-width="1.1">
+              <line x1="90" y1="262" x2="175" y2="250" /><line x1="90" y1="262" x2="128" y2="342" />
+              <line x1="175" y1="250" x2="275" y2="262" /><line x1="175" y1="250" x2="215" y2="352" />
+              <line x1="275" y1="262" x2="310" y2="338" /><line x1="128" y1="342" x2="215" y2="352" />
+              <line x1="90" y1="262" x2="275" y2="262" /><line x1="128" y1="342" x2="275" y2="262" />
+              <line x1="90" y1="262" x2="310" y2="338" /><line x1="175" y1="250" x2="128" y2="342" />
+            </g>
+            <!-- Highlighted walk edges -->
+            <path d="M 90 262 L 215 352 L 275 262 L 128 342 L 310 338" fill="none" stroke="#7c3aed" stroke-width="2.6" stroke-linejoin="round" />
+            <!-- Bad region shaded circle -->
+            <ellipse cx="105" cy="272" rx="44" ry="30" fill="#fca5a5" opacity="0.38" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="3 2" />
+            <text x="105" y="239" text-anchor="middle" font-size="10" font-weight="700" fill="#991b1b">Bad set (size 1/3)</text>
+            <!-- Walk nodes -->
+            <circle cx="90" cy="262" r="13" fill="#fca5a5" stroke="#111827" stroke-width="1.6" />
+            <text x="90" y="266" text-anchor="middle" font-size="10.5" font-weight="700" fill="#111827">y&#8321;</text>
+            <circle cx="215" cy="352" r="13" fill="#c5f0b4" stroke="#111827" stroke-width="1.6" />
+            <text x="215" y="356" text-anchor="middle" font-size="10.5" font-weight="700" fill="#111827">y&#8322;</text>
+            <circle cx="275" cy="262" r="13" fill="#c5f0b4" stroke="#111827" stroke-width="1.6" />
+            <text x="275" y="266" text-anchor="middle" font-size="10.5" font-weight="700" fill="#111827">y&#8323;</text>
+            <circle cx="128" cy="342" r="13" fill="#c5f0b4" stroke="#111827" stroke-width="1.6" />
+            <text x="128" y="346" text-anchor="middle" font-size="10.5" font-weight="700" fill="#111827">y&#8324;</text>
+            <circle cx="310" cy="338" r="13" fill="#fef3b0" stroke="#111827" stroke-width="1.6" />
+            <text x="310" y="342" text-anchor="middle" font-size="10.5" font-weight="700" fill="#111827">y&#8348;</text>
+            <text x="200" y="381" text-anchor="middle" font-size="10.5" fill="#475569">Spectral gap (&lambda; = 1/2) blasts the walk out of any bad set!</text>
+
+            <!-- Right half of zoom panel: Theorem 9.8 + Payoff Callouts -->
+            <rect x="370" y="224" width="324" height="78" rx="10" fill="#e9c5f5" stroke="#111827" stroke-width="1.6" />
+            <text x="532" y="244" text-anchor="middle" font-size="11.5" font-weight="700" fill="#4c1d95">Theorem 9.8 &mdash; Expander Chernoff [Gil98, Hea08]</text>
+            <text x="532" y="268" text-anchor="middle" font-size="12.5" font-weight="700" font-family="monospace" fill="#111827">Pr[ |&Sigma; g(y&#7522;)| &gt; t&epsilon; ] &lt; 2^(-&epsilon;&sup2;t / 8)</text>
+            <text x="532" y="290" text-anchor="middle" font-size="10.5" fill="#3b0764">Matches independent Chernoff using only r + O(t) bits!</text>
+
+            <!-- Dashed o---- callout explaining BPP amplification & Sampler Equivalence -->
+            <circle cx="386" cy="330" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+            <line x1="390" y1="330" x2="416" y2="330" stroke="#111827" stroke-width="1.4" stroke-dasharray="3 3" />
+            <text x="422" y="326" font-size="11.5" font-weight="700" fill="#15803d">BPP Error Amplification Payoff:</text>
+            <text x="422" y="342" font-size="10.5" fill="#334155">Shrink error 1/3 &rarr; exp(&minus;r) with O(r) bits, not r&sup2;!</text>
+
+            <circle cx="386" cy="368" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.6" />
+            <line x1="390" y1="368" x2="416" y2="368" stroke="#111827" stroke-width="1.4" stroke-dasharray="3 3" />
+            <text x="422" y="364" font-size="11.5" font-weight="700" fill="#2563eb">Zuckerman Equivalence [Zuc97]:</text>
+            <text x="422" y="380" font-size="10.5" fill="#334155">Extractors &harr; Oblivious Samplers (same object!).</text>
+          </svg>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 4: INTERACTIVE LAB — EXPANDER WALK & TWO-SOURCE   -->
+      <!-- ========================================================= -->
+      <section id="interactive-lab" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">4. Interactive Lab: Expander Walks &amp; Seedless Two-Source Extraction</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Test both halves of today&rsquo;s chapter live in the browser.
+          In <strong style="color:#7c3aed;">Tab A</strong>, race a correlated walk on an explicit <strong>Gabber&ndash;Galil expander</strong> (<span class="font-mono text-[var(--foreground)]">&Zopf;<sub>8</sub>&times;&Zopf;<sub>8</sub></span>) against a sluggish <strong>1D cycle walk</strong> when a contiguous <span class="font-mono text-[var(--foreground)]">1/3</span> of witnesses are bad (red).
+          In <strong style="color:#15803d;">Tab B</strong>, remove the random seed completely (&sect;9.3) and watch <span class="font-mono text-[var(--foreground)]">&langle;X, Y&rangle; mod 2</span> purify two 100%-biased independent sources&mdash;and collapse the instant independence breaks.
+        </p>
+
+        <div class="visual-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div class="flex flex-wrap gap-2 text-xs">
+              <button id="lab-tab-exp" class="btn-pill px-3 py-1.5 rounded-lg border-2 border-slate-900 bg-[#e9c5f5] text-purple-950 font-bold">Tab A: Expander Walk vs. Cycle Sampler</button>
+              <button id="lab-tab-two" class="btn-pill px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold">Tab B: Seedless Two-Source (&sect;9.3)</button>
+            </div>
+            <span id="lab-status" class="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-purple-100 text-purple-950 border border-purple-400">2.3&times; fewer random bits</span>
+          </div>
+
+          <!-- TAB A: EXPANDER WALK SIMULATOR -->
+          <div id="lab-panel-exp" class="space-y-3">
+            <div class="flex flex-wrap items-center gap-2.5 text-xs">
+              <button id="walk-play" class="btn-pill px-3 py-1.5 rounded-lg bg-slate-900 text-white font-semibold">&#9654; Play Walk</button>
+              <button id="walk-step" class="btn-pill px-2.5 py-1.5 rounded-lg border border-slate-400 bg-white text-slate-900 font-semibold">+1 Step</button>
+              <button id="walk-batch" class="btn-pill px-2.5 py-1.5 rounded-lg border border-emerald-600 bg-[#c5f0b4] text-emerald-950 font-semibold">Run 500 Trials</button>
+              <button id="walk-reset" class="btn-pill px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-slate-700 font-semibold">Reset</button>
+              <label class="flex items-center gap-2 ml-auto font-semibold text-slate-800">
+                <span>Walk length t =</span>
+                <input id="walk-t" type="range" min="5" max="25" step="2" value="15" class="w-24" />
+                <span id="walk-t-val" class="font-mono text-amber-700 w-6">15</span>
+              </label>
+            </div>
+
+            <svg id="walk-svg" viewBox="0 0 740 245" class="w-full h-auto" role="img" aria-label="Side-by-side Gabber-Galil expander walk versus 1D cycle walk on 64 vertices"></svg>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div class="rounded-lg bg-purple-50 border border-purple-200 p-2.5">
+                <div class="font-bold text-purple-950">Expander Walk (G<sub>6</sub>)</div>
+                <div id="stat-exp" class="font-mono text-slate-800 mt-0.5">Bits: 62 &middot; Bad hits: 0 / 0</div>
+              </div>
+              <div class="rounded-lg bg-red-50 border border-red-200 p-2.5">
+                <div class="font-bold text-red-950">1D Cycle Walk (Trapped)</div>
+                <div id="stat-cyc" class="font-mono text-slate-800 mt-0.5">Bits: 20 &middot; Bad hits: 0 / 0</div>
+              </div>
+              <div class="rounded-lg bg-emerald-50 border border-emerald-200 p-2.5">
+                <div class="font-bold text-emerald-950">500-Trial Majority Error</div>
+                <div id="stat-batch" class="font-mono text-slate-800 mt-0.5">Click &ldquo;Run 500 Trials&rdquo; to benchmark</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB B: SEEDLESS TWO-SOURCE EXTRACTOR -->
+          <div id="lab-panel-two" class="hidden space-y-3">
+            <div class="flex flex-wrap items-center gap-2.5 text-xs">
+              <button id="two-indep" class="btn-pill px-3 py-1.5 rounded-lg border-2 border-slate-900 bg-[#c5f0b4] text-emerald-950 font-bold">Independent X, Y (Zero Seed!)</button>
+              <button id="two-dep" class="btn-pill px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold">Correlated Y = X (Structure Fails)</button>
+              <button id="two-resample" class="btn-pill px-2.5 py-1.5 rounded-lg border border-slate-400 bg-white text-slate-900 font-semibold">Resample 2,000 Pairs</button>
+              <label class="flex items-center gap-2 ml-auto font-semibold text-slate-800">
+                <span>Min-entropy k<sub>1</sub>=k<sub>2</sub> =</span>
+                <input id="two-k" type="range" min="6" max="10" value="8" class="w-24" />
+                <span id="two-k-val" class="font-mono text-amber-700 w-8">8/12</span>
+              </label>
+            </div>
+
+            <svg id="two-svg" viewBox="0 0 740 195" class="w-full h-auto" role="img" aria-label="Seedless two-source Chor-Goldreich inner product extractor simulation"></svg>
+
+            <div id="two-explain" class="rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700 leading-relaxed">
+              Both sources <span class="font-mono font-bold">X</span> and <span class="font-mono font-bold">Y</span> have <em>even Hamming weight</em> plus a fixed MSB/LSB (100% biased raw bits!). Yet when <span class="font-mono font-bold">X &perp; Y</span> and <span class="font-mono font-bold">k<sub>1</sub> + k<sub>2</sub> &gt; n</span>, <span class="font-mono font-bold">&langle;X, Y&rangle; mod 2</span> cancels the bias with <strong>zero random seed</strong>.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 5: STRUCTURED WEAK SOURCES & SEEDLESS EXTRACTORS  -->
+      <!-- ========================================================= -->
+      <section id="deterministic" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">5. Dropping the Seed: Structured Weak Sources (&sect;9.3)</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Seeded extractors needed a few catalytic coin flips because they promise to purify <em>every</em> adversarial <span class="font-mono text-[var(--foreground)]">k</span>-source with zero assumptions.
+          Section 9.3 flips the question: if nature or cryptography guarantees extra <strong style="color:#7c3aed;">structure</strong> in how entropy is scattered across the bits, can a <strong style="color:#15803d;">completely deterministic (seedless) extractor</strong> purify it?
+        </p>
+
+        <div class="visual-stage p-5 space-y-4 overflow-x-auto">
+          <table class="guide-table min-w-[580px]">
+            <thead>
+              <tr>
+                <th>Structured Source Class<span>(&sect;9.3 taxonomy)</span></th>
+                <th>How Entropy Is Generated<span>(structural assumption)</span></th>
+                <th>Key Results &amp; Breakthroughs<span>(Wigderson &sect;9.3)</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong style="color:#7c3aed;">1. Algebraic Sources</strong></td>
+                <td>Output of natural algebraic maps: linear subspaces (<em>affine sources</em>), low-degree <em>polynomial sources</em>, or <em>algebraic varieties</em>.</td>
+                <td>Affine extractors [GR08a, Yeh11, Li16], polynomial sources [DGW09], and varieties [Rem16] via additive combinatorics &amp; algebraic geometry.</td>
+              </tr>
+              <tr>
+                <td><strong style="color:#2563eb;">2. Computational Sources</strong></td>
+                <td>Samples generated by circuits or machines with <em>bounded time, space, or communication</em> resources.</td>
+                <td>Trevisan&ndash;Vadhan [TV00] &amp; Kamp&ndash;Rao&ndash;Vadhan&ndash;Zuckerman [KRVZ11]: bounded-resource sources cannot hide correlations that defeat smart deterministic hashers.</td>
+              </tr>
+              <tr style="background:#f0fdf4;">
+                <td><strong style="color:#15803d;">3. Independent Sources</strong></td>
+                <td>Two or more <em>independent</em> unstructured weak sources <span class="font-mono">X<sub>1</sub>, X<sub>2</sub>, &hellip;</span> (e.g., two separate physical sensors or servers).</td>
+                <td>Chor&ndash;Goldreich [CG88] (<span class="font-mono">k &gt; n/2</span>), Barak&ndash;Impagliazzo&ndash;Wigderson [BIW06], and the landmark <strong>Chattopadhyay&ndash;Zuckerman [CZ16]</strong> two-source extractor for <span class="font-mono">k = poly(log n)</span>&mdash;cracking the explicit <strong>Ramsey graph</strong> problem (&sect;8.2)!</td>
+              </tr>
+              <tr>
+                <td><strong style="color:#d97706;">Unifying Umbrella:<br />Sumset Sources</strong></td>
+                <td>Distributions expressible as the sum <span class="font-mono">X + Y</span> of independent sources (<span class="font-mono">Z = X + Y</span> in an Abelian group).</td>
+                <td><strong>Chattopadhyay&ndash;Li [CL16]</strong>: a single framework capturing affine, oblivious bit-fixing, and independent sources simultaneously.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 6: ORIGIN STORY                                   -->
+      <!-- ========================================================= -->
+      <section id="origin-story" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">6. Origin Story: The Proto-Extractor &amp; the Upside-Down Generator</h2>
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3 text-sm leading-relaxed text-[var(--muted-foreground)]">
+          <p class="m-0">
+            In 1987, <strong class="text-[var(--foreground)]">Mikl&oacute;s Ajtai, J&aacute;nos Koml&oacute;s, and Endre Szemer&eacute;di</strong> weren&rsquo;t looking for randomness extractors at all&mdash;the concept didn&rsquo;t even exist yet. They simply wanted to derandomize tiny-memory algorithms by replacing independent coin flips with a random walk on an expander graph. Only years later did theorists realize their expander walk was a <strong class="text-[var(--foreground)]">proto-extractor</strong> in disguise!
+          </p>
+          <p class="m-0">
+            Through the 1990s, building explicit extractors became an arms race of intricate combinatorial plumbing&mdash;condensers, mergers, block-sources&mdash;until <strong class="text-[var(--foreground)]">Luca Trevisan (1999)</strong> stunned the field with a three-page conceptual judo flip. He looked at the Nisan&ndash;Wigderson pseudorandom generator, which everyone thought lived on the opposite planet (stretching seeds computationally, not purifying sources information-theoretically), and noticed that if you simply feed the weak source in as the <em>truth table</em>, the entire generator turns into an optimal-seed extractor! That bridge unlocked a decade of cross-pollination: coding theorists (<strong class="text-[var(--foreground)]">Guruswami&ndash;Umans&ndash;Vadhan 2009</strong>) turned list-decodable codes into the first all-optimal extractor, <strong class="text-[var(--foreground)]">Dvir&ndash;Wigderson (2011)</strong> re-derived it from finite-field Kakeya curves, and <strong class="text-[var(--foreground)]">Chattopadhyay&ndash;Zuckerman (2016)</strong> used two-source extractors to shatter a decades-old barrier in Ramsey theory.
+          </p>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 7: HANDS-ON PYTHON LAB                            -->
+      <!-- ========================================================= -->
+      <section id="hands-on-lab" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">7. Real-World Application &amp; Hands-On Python Lab</h2>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          Explicit extractors power modern <strong class="text-[var(--foreground)]">hardware key-derivation functions</strong> (purifying noisy SRAM/PUF silicon fingerprints into AES keys), <strong class="text-[var(--foreground)]">oblivious statistical samplers</strong>, and <strong class="text-[var(--foreground)]">low-randomness BPP error amplification</strong>.
+          Run the standalone zero-dependency Python lab below to benchmark all three mechanisms from &sect;9.2&ndash;9.3 on your own machine:
+        </p>
+
+        <div class="visual-stage p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200 text-xs">
+            <span class="font-mono font-bold text-slate-900">labs/day-32-ch09-explicit-extractors.py</span>
+            <div class="flex items-center gap-2">
+              <button id="copy-lab" class="btn-pill px-2.5 py-1 rounded-md border border-slate-300 bg-slate-50 text-slate-800 font-semibold">Copy Snippet</button>
+              <a href="https://github.com/khoa-nd/blog/blob/main/books/math-comp/labs/day-32-ch09-explicit-extractors.py" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-md bg-slate-900 text-white font-semibold no-underline">View Full Lab on GitHub &rarr;</a>
+            </div>
+          </div>
+<pre id="lab-code" class="m-0 p-3.5 rounded-xl bg-slate-950 text-slate-100 text-xs overflow-x-auto leading-relaxed font-mono"><code># 1) Explicit 16-Regular Expander Walk vs Independent Sampling (r=10, t=25, 5000 trials)
+#    Independent Samples : 250 random bits -&gt;  4.10% majority error
+#    Expander Walk (G_r) : 106 random bits -&gt;  4.20% majority error (2.36x fewer bits!)
+#    1D Cycle Walk (bad) :  34 random bits -&gt; 33.32% majority error (trapped in bad set!)
+#
+# 2) Trevisan GF(16) Truth-Table Extractor (n=16, k=8 -&gt; r=3 uniform bits)
+#    Raw top 3 bits TV distance : 0.8750 (leaked prefix 0xA5)
+#    Best seed y=000100 TV dist : 0.0000 (exact uniform U_3!)
+#
+# 3) Seedless Two-Source Extractor: &lt;X, Y&gt; mod 2 (n=12, k1=k2=8, even-parity sources)
+#    Independent &lt;X, Y&gt; mod 2   : empirical bias 0.0024 (theory &lt;= 0.1250)
+#    Dependent   &lt;X, X&gt; mod 2   : empirical bias 0.5000 (100% zeros -- total collapse!)</code></pre>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- SECTION 8: EXPLAIN-IT-SIMPLY CHECK + WHAT'S NEXT          -->
+      <!-- ========================================================= -->
+      <section id="takeaway" class="space-y-4 scroll-mt-20">
+        <h2 class="text-2xl font-bold tracking-tight">8. Explain-It-Simply Check</h2>
+        <div class="rounded-2xl border-2 border-slate-900 bg-[#fef3b0] text-slate-950 p-5 space-y-2 text-sm leading-relaxed">
+          <div class="text-xs font-bold uppercase tracking-wider text-amber-900">The 3-Sentence Coffee-Table Check</div>
+          <p class="m-0">
+            <strong>1.</strong> Proving a random extractor exists is easy, but to run one in software we need an <em>explicit</em> recipe&mdash;and mathematicians cracked it by reinterpreting a messy bitstring as a truth table (Trevisan), a list-decodable codeword (GUV), a finite-field curve (Dvir&ndash;Wigderson), or a walk on an expander graph.
+          </p>
+          <p class="m-0">
+            <strong>2.</strong> On a 16-regular expander, a correlated path spending only 4 fresh bits per step averages functions almost as accurately as completely independent samples, collapsing the random-bit cost of amplifying a randomized algorithm from <span class="font-mono font-bold">r<sup>2</sup></span> down to <span class="font-mono font-bold">O(r)</span>.
+          </p>
+          <p class="m-0">
+            <strong>3.</strong> And if you know your weak randomness comes with extra structure&mdash;like algebraic equations, bounded compute, or two <em>independent</em> noisy sources&mdash;you can throw away the seed completely and purify it deterministically.
+          </p>
+        </div>
+
+        <!-- BOTTOM 3-CARD WHAT'S NEXT GRID -->
+        <div class="pt-4 border-t border-[var(--border)] space-y-3">
+          <h3 class="text-lg font-bold tracking-tight">What&rsquo;s Next in Your Reading Path</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-1.5">
+              <div class="text-xs font-semibold" style="color: #64748b">Previous &middot; Day 31</div>
+              <div class="font-bold text-sm">Weak Random Sources &amp; Min-Entropy (&sect;9.1)</div>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed m-0">
+                Why min-entropy <span class="font-mono">H<sub>&infin;</sub></span> beats Shannon entropy, why one deterministic rule fails, and how seeded extractors emulate BPP.
+              </p>
+            </div>
+            <div class="rounded-xl border-2 border-[var(--primary)] bg-[var(--card)] p-4 space-y-1.5">
+              <div class="text-xs font-semibold" style="color: #2563eb">Next &middot; Day 33</div>
+              <div class="font-bold text-sm">Interactive Proof Systems: IP = PSPACE (&sect;10.1)</div>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed m-0">
+                Enter Chapter 10: watch a polynomial-time verifier interrogate an all-powerful prover using coin flips to prove Graph Non-Isomorphism.
+              </p>
+            </div>
+            <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-1.5">
+              <div class="text-xs font-semibold" style="color: #7c3aed">Coming Up &middot; Day 34</div>
+              <div class="font-bold text-sm">Zero-Knowledge Proofs (&sect;10.2)</div>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed m-0">
+                Convince a skeptic that a graph is 3-colorable inside locked envelopes without leaking a single clue about the coloring itself.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- STICKY RIGHT "ON THIS PAGE" SCROLL-SPY TOC -->
+    <aside class="hidden lg:block lg:col-span-3 sticky top-20 space-y-4">
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+        <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-2">On This Page</div>
+        <nav id="toc-nav" class="space-y-0.5">
+          <a href="#paradox" class="toc-link active">The Haystack Paradox</a>
+          <a href="#trevisan-flip" class="toc-link">1. Trevisan&rsquo;s PRG Flip</a>
+          <a href="#milestones" class="toc-link">2. Road to Theorem 9.6</a>
+          <a href="#expander-extractor" class="toc-link">3. Expander Proto-Extractor</a>
+          <a href="#interactive-lab" class="toc-link">4. Interactive Dual Lab</a>
+          <a href="#deterministic" class="toc-link">5. Seedless Extractors (&sect;9.3)</a>
+          <a href="#origin-story" class="toc-link">6. Origin Story</a>
+          <a href="#hands-on-lab" class="toc-link">7. Hands-On Python Lab</a>
+          <a href="#takeaway" class="toc-link">8. Explain-It-Simply Check</a>
+        </nav>
+      </div>
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-xs space-y-1.5 text-[var(--muted-foreground)]">
+        <div class="font-bold text-[var(--foreground)]">Source Reference</div>
+        <div>Avi Wigderson, <em>Mathematics and Computation</em> (2019)</div>
+        <div class="font-mono text-[var(--foreground)]">Ch. 9 &middot; &sect;9.2&ndash;9.3 &middot; pp. 100&ndash;102</div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const NS = 'http://www.w3.org/2000/svg';
+    const svgEl = (tag, attrs = {}, text = null) => {
+      const el = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      if (text !== null) el.textContent = text;
+      return el;
+    };
+
+    // STAGE 1: TREVISAN PRG <-> EXTRACTOR PERSPECTIVE FLIP
+    let trevMode = 'ext', trevStep = 1, trevSeed = 0b101101, trevTimer = null;
+    const DESIGN = [[0, 1, 2, 3], [2, 3, 4, 5], [0, 1, 4, 5]];
+    const TRUTH_TABLE = [1, 0, 1, 1, 0, 1, 0, 0, 0, 1, 1, 0, 1, 0, 0, 1];
+    const sliceIndex = (seed, subset) => subset.reduce((idx, p) => (idx << 1) | ((seed >> p) & 1), 0);
+
+    function renderTrevisan() {
+      const svg = document.getElementById('trevisan-svg'), isExt = trevMode === 'ext';
+      svg.innerHTML = '';
+      svg.appendChild(svgEl('rect', { x: 8, y: 6, width: 724, height: 272, rx: 12, fill: '#f8fafc', stroke: '#cbd5e1', 'stroke-width': 1.2 }));
+      svg.appendChild(svgEl('text', { x: 370, y: 28, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 700, fill: isExt ? '#14532d' : '#4c1d95' },
+        isExt ? 'EXTRACTOR MODE: Weak Source x = Truth Table g_x  +  Short Seed y  ->  Pure Uniform Bits'
+              : 'PRG MODE (Nisan-Wigderson): Fixed Hard Function g  +  Short Seed y  ->  Many Pseudorandom Bits'));
+
+      // Left: 16-cell Truth Table
+      const tx = 28, ty = 48;
+      svg.appendChild(svgEl('rect', { x: tx, y: ty, width: 204, height: 186, rx: 10, fill: isExt ? '#dbeafe' : '#e9c5f5', stroke: '#111827', 'stroke-width': 1.8 }));
+      svg.appendChild(svgEl('text', { x: tx + 102, y: ty + 20, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 700, fill: '#111827' },
+        isExt ? 'Weak Source x (ECC Table g_x)' : 'Fixed Hard Truth Table g'));
+      const activeIdxs = DESIGN.slice(0, trevStep).map(s => sliceIndex(trevSeed, s));
+      const latestIdx = trevStep > 0 ? activeIdxs[trevStep - 1] : -1;
+      for (let i = 0; i < 16; i++) {
+        const cx = tx + 18 + (i % 4) * 43, cy = ty + 32 + Math.floor(i / 4) * 34;
+        const isLatest = i === latestIdx, isHit = activeIdxs.includes(i);
+        svg.appendChild(svgEl('rect', { x: cx, y: cy, width: 36, height: 28, rx: 5, fill: isLatest ? '#fef3b0' : (isHit ? '#c5f0b4' : '#ffffff'), stroke: isLatest ? '#d97706' : (isHit ? '#15803d' : '#64748b'), 'stroke-width': isLatest ? 2.2 : 1.3 }));
+        svg.appendChild(svgEl('text', { x: cx + 18, y: cy + 12, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'monospace', fill: '#475569' }, i.toString(2).padStart(4, '0')));
+        svg.appendChild(svgEl('text', { x: cx + 18, y: cy + 24, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 700, fill: '#111827' }, String(TRUTH_TABLE[i])));
+      }
+      svg.appendChild(svgEl('text', { x: tx + 102, y: ty + 178, 'text-anchor': 'middle', 'font-size': 10.5, 'font-style': 'italic', fill: '#334155' },
+        isExt ? 'Source varies (2^k choices)' : 'Single fixed hard function'));
+
+      // Middle: 6-bit Seed y + Design S1..S3
+      const sx = 260, sy = 48, curSub = trevStep > 0 ? DESIGN[trevStep - 1] : [];
+      svg.appendChild(svgEl('rect', { x: sx, y: sy, width: 224, height: 186, rx: 10, fill: '#fef3b0', stroke: '#111827', 'stroke-width': 1.8 }));
+      svg.appendChild(svgEl('text', { x: sx + 112, y: sy + 20, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 700, fill: '#111827' }, 'Short Seed y (6 uniform bits)'));
+      for (let b = 0; b < 6; b++) {
+        const bx = sx + 16 + b * 32, inSub = curSub.includes(b);
+        svg.appendChild(svgEl('rect', { x: bx, y: sy + 32, width: 27, height: 30, rx: 5, fill: inSub ? '#111827' : '#ffffff', stroke: '#111827', 'stroke-width': 1.4 }));
+        svg.appendChild(svgEl('text', { x: bx + 13.5, y: sy + 51, 'text-anchor': 'middle', 'font-size': 12.5, 'font-weight': 700, 'font-family': 'monospace', fill: inSub ? '#fef3b0' : '#111827' }, String((trevSeed >> b) & 1)));
+        svg.appendChild(svgEl('text', { x: bx + 13.5, y: sy + 75, 'text-anchor': 'middle', 'font-size': 10, fill: '#78350f' }, `b${b}`));
+      }
+      DESIGN.forEach((sub, idx) => {
+        const ry = sy + 88 + idx * 30, active = idx === trevStep - 1, qIdx = sliceIndex(trevSeed, sub);
+        svg.appendChild(svgEl('rect', { x: sx + 14, y: ry, width: 196, height: 24, rx: 5, fill: active ? '#c5f0b4' : (idx < trevStep ? '#ffffff' : '#fef9c3'), stroke: active ? '#15803d' : '#94a3b8', 'stroke-width': active ? 1.8 : 1.1 }));
+        svg.appendChild(svgEl('text', { x: sx + 22, y: ry + 16, 'font-size': 10.5, 'font-family': 'monospace', 'font-weight': 700, fill: '#111827' }, `S${idx + 1}={${sub.join(',')}} -> ${qIdx.toString(2).padStart(4, '0')}`));
+      });
+
+      // Right: Output Register + Contrapositive Bar
+      const ox = 512, oy = 48;
+      svg.appendChild(svgEl('rect', { x: ox, y: oy, width: 204, height: 186, rx: 10, fill: isExt ? '#c5f0b4' : '#dbeafe', stroke: '#111827', 'stroke-width': 1.8 }));
+      svg.appendChild(svgEl('text', { x: ox + 102, y: oy + 20, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 700, fill: '#111827' },
+        isExt ? 'Purified Output Ext(x, y)' : 'Stretched Output G(y)'));
+      for (let idx = 0; idx < 3; idx++) {
+        const by = oy + 36 + idx * 42, shown = idx < trevStep, bit = TRUTH_TABLE[sliceIndex(trevSeed, DESIGN[idx])];
+        svg.appendChild(svgEl('rect', { x: ox + 18, y: by, width: 168, height: 32, rx: 7, fill: shown ? '#ffffff' : '#f1f5f9', stroke: shown ? '#111827' : '#94a3b8', 'stroke-width': shown ? 1.6 : 1.1 }));
+        svg.appendChild(svgEl('text', { x: ox + 102, y: by + 20, 'text-anchor': 'middle', 'font-size': 11.5, 'font-family': 'monospace', 'font-weight': 700, fill: shown ? '#111827' : '#94a3b8' },
+          shown ? `g(y|S${idx + 1}) = ${bit}` : `g(y|S${idx + 1}) = ?`));
+      }
+      svg.appendChild(svgEl('text', { x: ox + 102, y: oy + 176, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 700, fill: isExt ? '#14532d' : '#1e3a8a' },
+        isExt ? 'Information-theoretic U_r!' : 'Fools poly-size circuits!'));
+      svg.appendChild(svgEl('rect', { x: 28, y: 244, width: 688, height: 26, rx: 6, fill: '#ffffff', stroke: '#111827', 'stroke-width': 1.3 }));
+      svg.appendChild(svgEl('text', { x: 372, y: 261, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: '#dc2626' },
+        isExt ? 'Proof: Any statistical distinguisher -> NW compresses x below k bits -> <= 2^(k-1) bad x -> contradiction!'
+              : 'Proof: Any small-circuit distinguisher -> NW computes hard function g cheaply -> contradiction!'));
+      document.getElementById('trev-card1').innerHTML = isExt ? 'Weak-source sample <span class="font-mono font-bold">x &sim; D</span> (ECC-encoded into table <span class="font-mono font-bold">g<sub>x</sub></span>).' : 'A single <strong>fixed</strong> hard Boolean function <span class="font-mono font-bold">g</span> with high circuit complexity.';
+      document.getElementById('trev-card2').innerHTML = isExt ? 'Tiny seed <span class="font-mono font-bold">y</span> (<span class="font-mono font-bold">O(log n)</span> bits) picks overlapping subsets <span class="font-mono font-bold">S<sub>i</sub></span>.' : 'Same short seed <span class="font-mono font-bold">y</span> stretched into exponentially many subsets <span class="font-mono font-bold">S<sub>1</sub>&hellip;S<sub>m</sub></span>.';
+      document.getElementById('trev-card3').innerHTML = isExt ? 'Distinguisher &rArr; short advice reconstructing <span class="font-mono font-bold">x</span> &rArr; impossible for a <span class="font-mono font-bold">k</span>-source!' : 'Distinguisher &rArr; small circuit computing <span class="font-mono font-bold">g</span> &rArr; contradicts hardness of <span class="font-mono font-bold">g</span>!';
+    }
+
+    const setTrevMode = m => {
+      trevMode = m; const isExt = m === 'ext';
+      document.getElementById('mode-ext').className = `btn-pill px-3 py-1.5 rounded-lg ${isExt ? 'border-2 border-slate-900 bg-[#c5f0b4] text-emerald-950 font-bold' : 'border border-slate-300 bg-white text-slate-800 font-semibold'}`;
+      document.getElementById('mode-prg').className = `btn-pill px-3 py-1.5 rounded-lg ${!isExt ? 'border-2 border-slate-900 bg-[#e9c5f5] text-purple-950 font-bold' : 'border border-slate-300 bg-white text-slate-800 font-semibold'}`;
+      renderTrevisan();
+    };
+    const stopTrev = () => { if (trevTimer) { clearInterval(trevTimer); trevTimer = null; document.getElementById('trev-play').innerHTML = '&#9654; Play Slice'; } };
+    document.getElementById('mode-ext').addEventListener('click', () => setTrevMode('ext'));
+    document.getElementById('mode-prg').addEventListener('click', () => setTrevMode('prg'));
+    document.getElementById('trev-step').addEventListener('click', () => { trevStep = (trevStep % 3) + 1; renderTrevisan(); });
+    document.getElementById('trev-newseed').addEventListener('click', () => { trevSeed = Math.floor(Math.random() * 64); trevStep = 1; renderTrevisan(); });
+    document.getElementById('trev-play').addEventListener('click', () => {
+      if (trevTimer) { stopTrev(); return; }
+      document.getElementById('trev-play').textContent = 'Pause';
+      trevTimer = setInterval(() => { trevStep++; if (trevStep > 3) { trevSeed = (trevSeed + 19) & 63; trevStep = 1; } renderTrevisan(); }, 900);
+    });
+
+    // STAGE 2A: EXPANDER WALK VS 1D CYCLE WALK ON 8x8 TORUS (64 VERTICES, r=6)
+    const M = 8, N_VERTS = 64, BAD_LIMIT = 21;
+    const EXP_ADJ = Array.from({ length: N_VERTS }, (_, id) => {
+      const u = Math.floor(id / M), v = id % M, out = [];
+      for (const [a, b] of [[(u + 2 * v) % M, v], [(u - 2 * v + 16) % M, v], [(u + 2 * v + 1) % M, v], [(u - 2 * v + 15) % M, v]]) {
+        out.push(a * M + ((b + 2 * a) % M), a * M + ((b - 2 * a + 16) % M), a * M + ((b + 2 * a + 1) % M), a * M + ((b - 2 * a + 15) % M));
+      }
+      return out;
+    });
+    let walkMaxT = 15, expPath = [], cycPath = [], walkTimer = null;
+    function resetWalk() {
+      if (walkTimer) { clearInterval(walkTimer); walkTimer = null; document.getElementById('walk-play').innerHTML = '&#9654; Play Walk'; }
+      const start = Math.floor(Math.random() * BAD_LIMIT);
+      expPath = [start]; cycPath = [start]; renderWalk();
+    }
+    function stepWalk() {
+      if (expPath.length >= walkMaxT) { resetWalk(); return; }
+      expPath.push(EXP_ADJ[expPath[expPath.length - 1]][Math.floor(Math.random() * 16)]);
+      cycPath.push((cycPath[cycPath.length - 1] + (Math.random() < 0.5 ? 1 : -1) + N_VERTS) % N_VERTS);
+      renderWalk();
+    }
+    function renderWalk() {
+      const svg = document.getElementById('walk-svg'); svg.innerHTML = '';
+      const drawGrid = (ox, title, path, accent) => {
+        svg.appendChild(svgEl('rect', { x: ox, y: 6, width: 348, height: 232, rx: 10, fill: '#f8fafc', stroke: '#cbd5e1', 'stroke-width': 1.2 }));
+        svg.appendChild(svgEl('text', { x: ox + 174, y: 26, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#111827' }, title));
+        const gx = ox + 36, gy = 38, cell = 22, visited = new Set(path), head = path[path.length - 1];
+        for (let i = 0; i < N_VERTS; i++) {
+          const x = gx + (i % M) * (cell + 6), y = gy + Math.floor(i / M) * (cell + 2), isBad = i < BAD_LIMIT, isHead = i === head;
+          svg.appendChild(svgEl('rect', { x, y, width: cell, height: cell - 2, rx: 4, fill: isHead ? '#fef3b0' : (visited.has(i) ? accent : (isBad ? '#fecaca' : '#ffffff')), stroke: isHead ? '#111827' : (isBad ? '#dc2626' : '#cbd5e1'), 'stroke-width': isHead ? 2.2 : 1.1 }));
+        }
+        if (path.length > 1) {
+          const pts = path.map(i => `${gx + (i % M) * (cell + 6) + cell / 2},${gy + Math.floor(i / M) * (cell + 2) + (cell - 2) / 2}`).join(' ');
+          svg.appendChild(svgEl('polyline', { points: pts, fill: 'none', stroke: '#111827', 'stroke-width': 1.7, opacity: 0.78 }));
+        }
+      };
+      drawGrid(10, '16-Regular Expander Walk (Escapes Instantly!)', expPath, '#c4b5fd');
+      drawGrid(382, '1D Cycle Walk (Trapped in Red Bad Zone)', cycPath, '#fca5a5');
+      const expBits = 6 + 4 * (walkMaxT - 1), indepBits = 6 * walkMaxT;
+      document.getElementById('stat-exp').textContent = `Bits: ${expBits} (vs ${indepBits} indep) · Bad hits: ${expPath.filter(v => v < BAD_LIMIT).length}/${expPath.length}`;
+      document.getElementById('stat-cyc').textContent = `Bits: ${6 + (walkMaxT - 1)} · Bad hits: ${cycPath.filter(v => v < BAD_LIMIT).length}/${cycPath.length}`;
+      document.getElementById('lab-status').textContent = `${(indepBits / expBits).toFixed(2)}× fewer random bits`;
+    }
+    function runWalkBatch() {
+      let errE = 0, errC = 0, errI = 0;
+      for (let tr = 0; tr < 500; tr++) {
+        let v = Math.floor(Math.random() * N_VERTS), c = v, he = v < BAD_LIMIT ? 1 : 0, hc = he, hi = 0;
+        for (let k = 0; k < walkMaxT; k++) if (Math.floor(Math.random() * N_VERTS) < BAD_LIMIT) hi++;
+        for (let k = 1; k < walkMaxT; k++) {
+          v = EXP_ADJ[v][Math.floor(Math.random() * 16)]; if (v < BAD_LIMIT) he++;
+          c = (c + (Math.random() < 0.5 ? 1 : -1) + N_VERTS) % N_VERTS; if (c < BAD_LIMIT) hc++;
+        }
+        if (he > walkMaxT / 2) errE++; if (hc > walkMaxT / 2) errC++; if (hi > walkMaxT / 2) errI++;
+      }
+      document.getElementById('stat-batch').textContent = `Exp: ${(errE / 5).toFixed(1)}% · Indep: ${(errI / 5).toFixed(1)}% · Cycle: ${(errC / 5).toFixed(1)}%`;
+    }
+    document.getElementById('walk-step').addEventListener('click', stepWalk);
+    document.getElementById('walk-reset').addEventListener('click', resetWalk);
+    document.getElementById('walk-batch').addEventListener('click', runWalkBatch);
+    document.getElementById('walk-play').addEventListener('click', () => {
+      if (walkTimer) { clearInterval(walkTimer); walkTimer = null; document.getElementById('walk-play').innerHTML = '&#9654; Play Walk'; return; }
+      document.getElementById('walk-play').textContent = 'Pause'; walkTimer = setInterval(stepWalk, 360);
+    });
+    document.getElementById('walk-t').addEventListener('input', e => { walkMaxT = parseInt(e.target.value, 10); document.getElementById('walk-t-val').textContent = String(walkMaxT); resetWalk(); });
+
+    // STAGE 2B: SEEDLESS TWO-SOURCE EXTRACTOR (<X, Y> mod 2)
+    const popcnt = x => { let c = 0; while (x) { c += x & 1; x >>= 1; } return c; };
+    let twoIndependent = true, twoK = 8;
+    function renderTwoSource() {
+      const n = 12, size = 1 << twoK, poolX = [], poolY = [];
+      for (let z = 0; z < (1 << n); z++) if ((popcnt(z) & 1) === 0) { if ((z >> (n - 1)) === 1) poolX.push(z); if ((z & 1) === 1) poolY.push(z); }
+      const pick = arr => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, Math.min(size, a.length)); };
+      const srcX = pick(poolX), srcY = pick(poolY);
+      let ones = 0, samples = 2000;
+      for (let s = 0; s < samples; s++) {
+        const x = srcX[Math.floor(Math.random() * srcX.length)], y = twoIndependent ? srcY[Math.floor(Math.random() * srcY.length)] : x;
+        ones += popcnt(x & y) & 1;
+      }
+      const p1 = ones / samples, bias = Math.abs(p1 - 0.5), bound = Math.min(0.5, 0.5 * Math.pow(2, (n - 2 * twoK) / 2)), good = bias < 0.08;
+      const svg = document.getElementById('two-svg'); svg.innerHTML = '';
+      svg.appendChild(svgEl('rect', { x: 8, y: 6, width: 724, height: 182, rx: 10, fill: '#f8fafc', stroke: '#cbd5e1', 'stroke-width': 1.2 }));
+      svg.appendChild(svgEl('rect', { x: 24, y: 24, width: 170, height: 52, rx: 8, fill: '#dbeafe', stroke: '#111827', 'stroke-width': 1.5 }));
+      svg.appendChild(svgEl('text', { x: 109, y: 46, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 700, fill: '#1e3a8a' }, `Source X (k=${twoK}, even wt)`));
+      svg.appendChild(svgEl('text', { x: 109, y: 64, 'text-anchor': 'middle', 'font-size': 10.5, fill: '#dc2626' }, 'MSB = 1 (100% biased)'));
+      svg.appendChild(svgEl('rect', { x: 24, y: 92, width: 170, height: 52, rx: 8, fill: twoIndependent ? '#dbeafe' : '#fca5a5', stroke: '#111827', 'stroke-width': 1.5 }));
+      svg.appendChild(svgEl('text', { x: 109, y: 114, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 700, fill: '#111827' }, twoIndependent ? `Source Y (k=${twoK}, indep)` : 'Correlated Copy (Y = X)'));
+      svg.appendChild(svgEl('text', { x: 109, y: 132, 'text-anchor': 'middle', 'font-size': 10.5, fill: '#991b1b' }, twoIndependent ? 'LSB = 1 (100% biased)' : 'Independence broken!'));
+      svg.appendChild(svgEl('line', { x1: 194, y1: 50, x2: 244, y2: 76, stroke: '#111827', 'stroke-width': 1.6 }));
+      svg.appendChild(svgEl('line', { x1: 194, y1: 118, x2: 244, y2: 92, stroke: '#111827', 'stroke-width': 1.6 }));
+      svg.appendChild(svgEl('rect', { x: 244, y: 52, width: 158, height: 64, rx: 10, fill: '#fef3b0', stroke: '#111827', 'stroke-width': 1.8 }));
+      svg.appendChild(svgEl('text', { x: 323, y: 78, 'text-anchor': 'middle', 'font-size': 12.5, 'font-weight': 700, 'font-family': 'monospace', fill: '#111827' }, '<X, Y> mod 2'));
+      svg.appendChild(svgEl('text', { x: 323, y: 98, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 700, fill: '#92400e' }, '0 random seed bits!'));
+      svg.appendChild(svgEl('line', { x1: 402, y1: 84, x2: 438, y2: 84, stroke: '#111827', 'stroke-width': 1.6 }));
+      svg.appendChild(svgEl('rect', { x: 438, y: 24, width: 278, height: 120, rx: 10, fill: '#ffffff', stroke: '#111827', 'stroke-width': 1.5 }));
+      svg.appendChild(svgEl('text', { x: 577, y: 46, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: good ? '#15803d' : '#dc2626' },
+        good ? `Purified Bit! Bias = ${bias.toFixed(4)}` : `Extraction Collapsed! Bias = ${bias.toFixed(4)}`));
+      svg.appendChild(svgEl('rect', { x: 458, y: 62, width: 238, height: 30, rx: 6, fill: '#e2e8f0', stroke: '#111827', 'stroke-width': 1.2 }));
+      svg.appendChild(svgEl('rect', { x: 458, y: 62, width: Math.max(2, p1 * 238), height: 30, rx: 6, fill: good ? '#c5f0b4' : '#fca5a5', stroke: good ? '#15803d' : '#dc2626', 'stroke-width': 1.3 }));
+      svg.appendChild(svgEl('line', { x1: 577, y1: 58, x2: 577, y2: 96, stroke: '#111827', 'stroke-width': 1.6, 'stroke-dasharray': '4 2' }));
+      svg.appendChild(svgEl('text', { x: 466, y: 81, 'font-size': 11, 'font-weight': 700, fill: '#111827' }, `1s: ${(p1 * 100).toFixed(1)}%`));
+      svg.appendChild(svgEl('text', { x: 688, y: 81, 'text-anchor': 'end', 'font-size': 11, 'font-weight': 700, fill: '#111827' }, `0s: ${((1 - p1) * 100).toFixed(1)}%`));
+      svg.appendChild(svgEl('text', { x: 577, y: 118, 'text-anchor': 'middle', 'font-size': 10.5, 'font-family': 'monospace', fill: '#334155' },
+        twoIndependent ? `Chor-Goldreich bound <= ${bound.toFixed(4)}` : '<X, X> mod 2 = parity(X) = 0 ALWAYS!'));
+      svg.appendChild(svgEl('text', { x: 370, y: 172, 'text-anchor': 'middle', 'font-size': 11, fill: '#475569' },
+        twoIndependent ? `k1 + k2 = ${2 * twoK} ${2 * twoK > n ? '> n = 12 (strong extraction!)' : '<= n = 12 (at threshold)'}` : 'No deterministic function works without the structural assumption!'));
+    }
+
+    function switchLabTab(tab) {
+      const isExp = tab === 'exp';
+      document.getElementById('lab-panel-exp').classList.toggle('hidden', !isExp);
+      document.getElementById('lab-panel-two').classList.toggle('hidden', isExp);
+      document.getElementById('lab-tab-exp').className = `btn-pill px-3 py-1.5 rounded-lg ${isExp ? 'border-2 border-slate-900 bg-[#e9c5f5] text-purple-950 font-bold' : 'border border-slate-300 bg-white text-slate-800 font-semibold'}`;
+      document.getElementById('lab-tab-two').className = `btn-pill px-3 py-1.5 rounded-lg ${!isExp ? 'border-2 border-slate-900 bg-[#c5f0b4] text-emerald-950 font-bold' : 'border border-slate-300 bg-white text-slate-800 font-semibold'}`;
+      if (!isExp) { if (walkTimer) { clearInterval(walkTimer); walkTimer = null; document.getElementById('walk-play').innerHTML = '&#9654; Play Walk'; } document.getElementById('lab-status').textContent = '0 seed bits needed'; renderTwoSource(); }
+      else renderWalk();
+    }
+    document.getElementById('lab-tab-exp').addEventListener('click', () => switchLabTab('exp'));
+    document.getElementById('lab-tab-two').addEventListener('click', () => switchLabTab('two'));
+    document.getElementById('two-indep').addEventListener('click', () => { twoIndependent = true; document.getElementById('two-indep').className = 'btn-pill px-3 py-1.5 rounded-lg border-2 border-slate-900 bg-[#c5f0b4] text-emerald-950 font-bold'; document.getElementById('two-dep').className = 'btn-pill px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold'; renderTwoSource(); });
+    document.getElementById('two-dep').addEventListener('click', () => { twoIndependent = false; document.getElementById('two-dep').className = 'btn-pill px-3 py-1.5 rounded-lg border-2 border-slate-900 bg-[#fca5a5] text-red-950 font-bold'; document.getElementById('two-indep').className = 'btn-pill px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold'; renderTwoSource(); });
+    document.getElementById('two-resample').addEventListener('click', renderTwoSource);
+    document.getElementById('two-k').addEventListener('input', e => { twoK = parseInt(e.target.value, 10); document.getElementById('two-k-val').textContent = `${twoK}/12`; renderTwoSource(); });
+    document.getElementById('copy-lab').addEventListener('click', () => { navigator.clipboard?.writeText(document.getElementById('lab-code').textContent); const b = document.getElementById('copy-lab'); b.textContent = 'Copied!'; setTimeout(() => { b.textContent = 'Copy Snippet'; }, 1500); });
+
+    const tocLinks = Array.from(document.querySelectorAll('#toc-nav a'));
+    const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(e => { if (e.isIntersecting) tocLinks.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + e.target.id)); });
+    }, { rootMargin: '-20% 0px -65% 0px' });
+    sections.forEach(s => observer.observe(s));
+
+    renderTrevisan(); resetWalk(); renderTwoSource();
+  </script>
+</body>
+</html>
