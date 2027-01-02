@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 23 &middot; Curves in Combat: Curve25519, EdDSA &amp; The Sony PS3 Nonce Apocalypse</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; font-size: 120%; }
+    .cryptex-root {
+      background:
+        radial-gradient(ellipse at 82% 8%, rgba(251, 191, 36, 0.08), transparent 44%),
+        radial-gradient(ellipse at 14% 46%, rgba(52, 211, 153, 0.07), transparent 44%),
+        radial-gradient(ellipse at 78% 84%, rgba(248, 113, 113, 0.07), transparent 42%),
+        #06090f;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .cryptex-stage {
+      background: #0b1220;
+      color: #e2e8f0;
+      border: 1.5px solid #1e293b;
+      border-radius: 16px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+    }
+    .cryptex-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      color: #e2e8f0;
+      background: #090e1a;
+    }
+    .cryptex-table th, .cryptex-table td {
+      border: 1.5px solid #283548;
+      padding: 9px 11px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .cryptex-table th {
+      text-align: center;
+      font-weight: 700;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    .cryptex-table th span {
+      display: block;
+      font-weight: 400;
+      font-style: italic;
+      color: #94a3b8;
+      font-size: 0.72rem;
+      margin-top: 2px;
+    }
+    .toc-link {
+      display: block;
+      padding: 5px 0 5px 12px;
+      border-left: 2px solid transparent;
+      color: #94a3b8;
+      font-size: 0.82rem;
+      text-decoration: none;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .toc-link:hover, .toc-link.active {
+      color: #34d399;
+      border-left-color: #34d399;
+      font-weight: 600;
+    }
+    .cryptex-btn {
+      transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .cryptex-btn:hover { transform: translateY(-1px); }
+    details summary { cursor: pointer; list-style: none; }
+    details summary::-webkit-details-marker { display: none; }
+  </style>
+<!-- published-web-theme -->
+<style>
+  :root {
+    --background: #06090f;
+    --content: #090e1a;
+    --card: #0c1322;
+    --sidebar: #090e1a;
+    --border: #1e293b;
+    --card-border: #1e293b;
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --placeholder: #64748b;
+    --code-foreground: #34d399;
+    --primary: #10b981;
+    --primary-foreground: #022c22;
+    --secondary: #052e1c;
+    --secondary-foreground: #6ee7b7;
+    --accent: #2b1905;
+    --link: #34d399;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #f87171;
+    --chart-1: #34d399;
+    --chart-2: #fbbf24;
+    --chart-3: #c084fc;
+    --chart-4: #60a5fa;
+    --chart-5: #f87171;
+    --chart-6: #2dd4bf;
+  }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #06090f;
+    color: #e2e8f0;
+  }
+  .pub-nav-bar {
+    background: #090e1a;
+    border-bottom: 1px solid #1e293b;
+    padding: 0.55rem 1.25rem;
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .pub-nav-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .pub-nav-bar a {
+    color: #34d399;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pub-nav-bar a:hover {
+    color: #fbbf24;
+    text-decoration: underline;
+  }
+  .pub-nav-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .pub-pill {
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: #052e1c;
+    border: 1px solid #10b981;
+    color: #6ee7b7 !important;
+    font-size: 0.74rem;
+  }
+</style>
+
+</head>
+<body class="cryptex-root antialiased m-0 p-0">
+<!-- published-web-nav -->
+<nav class="pub-nav-bar" aria-label="Series navigation"><div class="pub-nav-inner"><div class="pub-nav-pills"><a href="../cryptography-all-in-one.html">&larr; Codex Index</a> <a class="pub-pill" href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-23-a3-curve25519-eddsa-ecdsa-nonce-reuse-invalid-curve.py" target="_blank" rel="noopener">Hacker Lab (.py)</a></div><div class="pub-nav-pills"><a href="day-22-a3-elliptic-curves-group-law-ecdlp.html">&larr; Day 22</a> &middot; <span style="font-weight:700;color:#fbbf24;">DAY 23 / 56 &middot; SC Ch.12 · KL §13.5 · PC §16.1.2</span></div></div></nav>
+
+
+  <!-- TOP OBSIDIAN TELEMETRY BAR -->
+  <header class="sticky top-0 z-20 bg-[#06090f]/95 backdrop-blur border-b border-slate-800 px-4 md:px-8 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-mono font-bold text-slate-950 bg-amber-400">&#9670;</span>
+        <span class="font-bold text-sm tracking-tight text-slate-100">Cryptography - All-in-one &middot; Day 23 / 56</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-full bg-purple-950/90 text-purple-300 border border-purple-700/70">Arc III &middot; Asymmetric Foundations</span>
+        <span class="px-2.5 py-1 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">~60m Study</span>
+        <span class="hidden md:inline text-slate-400">SC Ch.12 &middot; KL &sect;13.5 &middot; PC &sect;16.1.2</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN 2-COLUMN GRIMOIRE LAYOUT -->
+  <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+
+    <!-- CENTER GRIMOIRE COLUMN -->
+    <main class="lg:col-span-9 max-w-[820px] space-y-10 min-w-0">
+
+      <!-- 1. HERO & MYTH/THREAT HOOK (10 MIN) -->
+      <section id="sec-hook" class="space-y-5 scroll-mt-24">
+        <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <span class="px-2.5 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-700/60">10m &middot; Myth &amp; Threat Hook</span>
+          <span class="text-slate-400">Arc III &middot; Number-Theory Alchemy &amp; Trapdoors</span>
+        </div>
+
+        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-100 leading-tight">
+          Curves in Combat: Curve25519, EdDSA &amp; The Sony PS3 Nonce Apocalypse
+        </h1>
+
+        <p class="text-slate-300 leading-relaxed text-[0.95rem]">
+          In December 2010 at the 27th Chaos Communication Congress in Berlin, the <span class="text-rose-300 font-semibold">fail0verflow</span> team shattered the PlayStation 3's hardware root of trust without breaking a single elliptic-curve discrete logarithm. Sony's ECDSA firmware signer used a <strong class="text-amber-300">constant nonce <em>k</em></strong> across different binaries. Two signed binaries yielded two equations in two unknowns &mdash; and high-school subtraction handed hackers Sony's master private key <em>d</em> in milliseconds. Five years later, Jager, Schwenk, and Somorovsky broke production TLS-ECDH servers via an equally lethal blind spot: short Weierstrass addition formulas <em>never reference the curve parameter b</em>, letting attackers steer unvalidated ECDH peers onto weak impostor curves and harvest their static private key modulo small primes.
+        </p>
+
+        <!-- ARCANE THREAT ADMONITION BOX -->
+        <div class="rounded-xl bg-[#0c1322] border border-slate-800 border-l-4 border-l-amber-400 p-4 md:p-5 space-y-2">
+          <div class="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-300 font-bold">
+            <span>&#9889; Irreducible Combat Principle</span>
+          </div>
+          <p class="text-sm text-slate-200 leading-relaxed">
+            A 256-bit ECDLP fortress (<code class="text-emerald-300 font-mono">~2^128</code> work) collapses to <code class="text-rose-300 font-mono">O(1)</code> algebra the instant an implementation <strong class="text-rose-300">reuses an ECDSA nonce <em>k</em></strong> or <strong class="text-rose-300">multiplies an unvalidated incoming point</strong>. Modern cryptography defeats both classes at the mathematical layer: <strong class="text-emerald-300">EdDSA</strong> derives nonces deterministically from the secret key and message, while <strong class="text-emerald-300">Curve25519 / X25519</strong> replaces fragile Weierstrass checks with a constant-time, twist-secure x-only Montgomery ladder.
+          </p>
+        </div>
+
+        <!-- KEY NOTATION STRIP -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
+          <div class="rounded-lg bg-[#090e1a] border border-slate-800 px-3.5 py-2.5">
+            <div class="text-rose-400 font-semibold mb-1">PS3 Nonce-Reuse Key Extraction</div>
+            <div class="text-slate-200">d = (z&#8321;s&#8322; &minus; z&#8322;s&#8321;) &middot; (r(s&#8321; &minus; s&#8322;))&#8315;&#185; mod n</div>
+          </div>
+          <div class="rounded-lg bg-[#090e1a] border border-slate-800 px-3.5 py-2.5">
+            <div class="text-emerald-400 font-semibold mb-1">Curve25519 Montgomery Form</div>
+            <div class="text-slate-200">y&sup2; = x&sup3; + 486662x&sup2; + x &nbsp;(mod 2&#178;&#8309;&#8309; &minus; 19)</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. ARCANE ARCHITECTURE & CIRCUIT ZOOM (25 MIN) -->
+      <section id="sec-arch" class="space-y-6 scroll-mt-24">
+        <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <span class="px-2.5 py-0.5 rounded bg-sky-950/80 text-sky-300 border border-sky-700/60">25m &middot; Arcane Architecture &amp; Cross-Source Matrix</span>
+          <span class="text-slate-400">SC Ch.12 &middot; KL &sect;13.5 &middot; PC &sect;16.1.2</span>
+        </div>
+
+        <h2 class="text-xl font-bold text-slate-100">1. System Architecture &amp; Scalar-Engine Circuit Zoom</h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Every elliptic-curve protocol funneling keys or signatures converges on one critical inner core: the <span class="text-amber-300 font-semibold">Scalar Multiplier &amp; Nonce Engine</span>. The schematic below zooms inside that core to contrast why legacy Weierstrass/ECDSA deployments bleed secret keys against why Bernstein's <code class="text-emerald-300 font-mono">Curve25519</code> &amp; <code class="text-emerald-300 font-mono">Ed25519</code> seal both attack surfaces by construction.
+        </p>
+
+        <!-- FOCAL-MODULE CIRCUIT ZOOM SVG -->
+        <div class="cryptex-stage p-4 md:p-5 overflow-x-auto">
+          <div class="text-xs font-mono text-slate-400 mb-3 flex items-center justify-between">
+            <span>FIG 23.1 &middot; ECC COMBAT PIPELINE &rarr; SCALAR &amp; NONCE ENGINE ZOOM</span>
+            <span class="text-amber-300">Gold = Focal Attack / Hardening Core</span>
+          </div>
+          <svg viewBox="0 0 760 410" class="w-full min-w-[640px] h-auto" role="img" aria-label="Elliptic curve combat pipeline zooming from the scalar multiplier and nonce engine into legacy Weierstrass ECDSA vulnerabilities versus hardened Curve25519 and Ed25519 defenses">
+            <defs>
+              <marker id="arr-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa" />
+              </marker>
+              <marker id="arr-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+              </marker>
+            </defs>
+
+            <!-- TOP-LEVEL PROTOCOL FLOW -->
+            <rect x="18" y="18" width="168" height="72" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.75" />
+            <text x="102" y="44" text-anchor="middle" fill="#f1f5f9" font-size="13" font-weight="700" font-family="ui-monospace, monospace">Protocol Input</text>
+            <text x="102" y="64" text-anchor="middle" fill="#93c5fd" font-size="12" font-family="ui-monospace, monospace">Msg m or Peer Pt P</text>
+            <text x="102" y="80" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace">+ Secret Scalar d</text>
+
+            <line x1="186" y1="54" x2="246" y2="54" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-sky)" />
+
+            <!-- FOCAL HIGHLIGHTED MODULE (ARCANE GOLD) -->
+            <rect x="252" y="14" width="256" height="80" rx="10" fill="#2b1905" stroke="#fbbf24" stroke-width="2" stroke-dasharray="6,4" />
+            <text x="380" y="41" text-anchor="middle" fill="#fbbf24" font-size="13" font-weight="700" font-family="ui-monospace, monospace">Scalar &amp; Nonce Engine</text>
+            <text x="380" y="61" text-anchor="middle" fill="#fef3c7" font-size="12" font-family="ui-monospace, monospace">Sign: k&middot;G &rarr; (r, s) | DH: d&middot;P</text>
+            <text x="380" y="79" text-anchor="middle" fill="#fcd34d" font-size="12" font-family="ui-monospace, monospace">Curve Law + RNG / Clamping</text>
+
+            <line x1="508" y1="54" x2="568" y2="54" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)" />
+
+            <rect x="574" y="18" width="168" height="72" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="1.75" />
+            <text x="658" y="44" text-anchor="middle" fill="#f1f5f9" font-size="13" font-weight="700" font-family="ui-monospace, monospace">Wire Artifact</text>
+            <text x="658" y="64" text-anchor="middle" fill="#6ee7b7" font-size="12" font-family="ui-monospace, monospace">Sig (r,s) or Key KDF(S)</text>
+            <text x="658" y="80" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace">Publicly Observable</text>
+
+            <!-- DIVERGING AZURE PROJECTION CONE -->
+            <polygon points="256,94 504,94 742,158 18,158" fill="#3b82f6" opacity="0.16" />
+            <line x1="256" y1="94" x2="18" y2="158" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5,4" />
+            <line x1="504" y1="94" x2="742" y2="158" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="5,4" />
+            <text x="380" y="136" text-anchor="middle" fill="#93c5fd" font-size="12" font-weight="700" font-family="ui-monospace, monospace">INTERNAL CIRCUIT CONTRAST &mdash; LEGACY VS. HARDENED</text>
+
+            <!-- ZOOMED-IN SUB-CIRCUIT PANEL -->
+            <rect x="18" y="158" width="724" height="238" rx="12" fill="#090e1a" stroke="#60a5fa" stroke-width="1.5" />
+
+            <!-- LEFT LANE: LEGACY VULNERABLE WEIERSTRASS / ECDSA (CRIMSON) -->
+            <rect x="32" y="172" width="338" height="210" rx="10" fill="#2f090c" fill-opacity="0.45" stroke="#f87171" stroke-width="1.75" />
+            <text x="201" y="196" text-anchor="middle" fill="#f87171" font-size="13" font-weight="700" font-family="ui-monospace, monospace">FRAGILE: Naive Weierstrass / ECDSA</text>
+
+            <rect x="46" y="210" width="310" height="72" rx="8" fill="#18080b" stroke="#f87171" stroke-width="1.2" />
+            <text x="58" y="231" fill="#fca5a5" font-size="12" font-weight="700" font-family="ui-monospace, monospace">1. Random Nonce Trap (ECDSA)</text>
+            <text x="58" y="250" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace">s = k&#8315;&#185;(z + r&middot;d) mod n</text>
+            <text x="58" y="269" fill="#fca5a5" font-size="12" font-family="ui-monospace, monospace">Same k &rArr; same r &rArr; d leaked!</text>
+
+            <rect x="46" y="294" width="310" height="76" rx="8" fill="#18080b" stroke="#f87171" stroke-width="1.2" />
+            <text x="58" y="315" fill="#fca5a5" font-size="12" font-weight="700" font-family="ui-monospace, monospace">2. Missing b-Check (Invalid Curve)</text>
+            <text x="58" y="334" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace">&lambda; = (3x&sup2;+a)/2y  [b never used!]</text>
+            <text x="58" y="353" fill="#fca5a5" font-size="12" font-family="ui-monospace, monospace">Bad P on E(a,b') &rArr; CRT leaks d</text>
+
+            <!-- RIGHT LANE: HARDENED CURVE25519 / ED25519 (EMERALD) -->
+            <rect x="390" y="172" width="338" height="210" rx="10" fill="#052e1c" fill-opacity="0.45" stroke="#34d399" stroke-width="1.75" />
+            <text x="559" y="196" text-anchor="middle" fill="#34d399" font-size="13" font-weight="700" font-family="ui-monospace, monospace">HARDENED: Curve25519 / Ed25519</text>
+
+            <rect x="404" y="210" width="310" height="72" rx="8" fill="#041c13" stroke="#34d399" stroke-width="1.2" />
+            <text x="416" y="231" fill="#6ee7b7" font-size="12" font-weight="700" font-family="ui-monospace, monospace">1. Deterministic Schnorr (Ed25519)</text>
+            <text x="416" y="250" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace">r = H(prefix || m); S = r + h&middot;a</text>
+            <text x="416" y="269" fill="#6ee7b7" font-size="12" font-family="ui-monospace, monospace">No PRNG needed + Complete Edwards</text>
+
+            <rect x="404" y="294" width="310" height="76" rx="8" fill="#041c13" stroke="#34d399" stroke-width="1.2" />
+            <text x="416" y="315" fill="#6ee7b7" font-size="12" font-weight="700" font-family="ui-monospace, monospace">2. X25519 Montgomery Ladder</text>
+            <text x="416" y="334" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace">x-only CSWAP loop + k &amp;= ~7 clamp</text>
+            <text x="416" y="353" fill="#6ee7b7" font-size="12" font-family="ui-monospace, monospace">Twist order ~2&#178;&#8309;&sup3; &rArr; Twist-Safe!</text>
+          </svg>
+        </div>
+
+        <!-- DEEP MATH BLUEPRINTS -->
+        <h2 class="text-xl font-bold text-slate-100">2. Anatomy of Signatures: Schnorr/EdDSA vs. ECDSA</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="rounded-xl bg-[#0c1322] border border-slate-800 p-4 space-y-2.5">
+            <div class="text-xs font-mono font-bold text-rose-300 uppercase tracking-wider">ECDSA &middot; KL &sect;13.5.3 &amp; SC Ch.12</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Given curve order <code class="text-slate-100 font-mono">n</code>, generator <code class="text-slate-100 font-mono">G</code>, private key <code class="text-slate-100 font-mono">d</code>, public key <code class="text-slate-100 font-mono">P = dG</code>, and hash <code class="text-slate-100 font-mono">z = H(m)</code>:
+            </p>
+            <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-3 font-mono text-xs space-y-1 text-slate-200">
+              <div><span class="text-amber-300">Sign:</span> pick k &isin; &#8484;<sub>n</sub>*, R = kG, r = R<sub>x</sub> mod n</div>
+              <div class="pl-5">s = k&#8315;&#185;(z + r&middot;d) mod n</div>
+              <div><span class="text-sky-300">Vrfy:</span> w = s&#8315;&#185; mod n; u = zw, v = rw</div>
+              <div class="pl-5">Q = uG + vP; accept iff Q<sub>x</sub> &equiv; r (mod n)</div>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              <strong class="text-rose-300">Why KL &sect;13.5.3 warns:</strong> Unlike Fiat&ndash;Shamir, <code class="font-mono">F((x,y)) = x mod n</code> is <em>not</em> a random oracle, so ECDSA lacks a full ROM security proof. Even worse, reusing or biasing <code class="font-mono">k</code> exposes <code class="font-mono">d</code> directly (and even a few leaked bits of <code class="font-mono">k</code> across dozens of signatures fall to lattice Hidden Number Problem attacks).
+            </p>
+          </div>
+
+          <div class="rounded-xl bg-[#0c1322] border border-slate-800 p-4 space-y-2.5">
+            <div class="text-xs font-mono font-bold text-emerald-300 uppercase tracking-wider">Schnorr &amp; EdDSA (Ed25519) &middot; KL &sect;13.5.2</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Built via the <strong class="text-purple-300">Fiat&ndash;Shamir transform</strong> on the 3-round Schnorr identification protocol (provably EUF-CMA secure in the ROM via rewinding extraction, KL Theorem 13.11):
+            </p>
+            <div class="rounded-lg bg-[#090e1a] border border-slate-800 p-3 font-mono text-xs space-y-1 text-slate-200">
+              <div><span class="text-emerald-300">Nonce:</span> r = H(prefix || m) mod &#8467; <span class="text-slate-400">(deterministic!)</span></div>
+              <div><span class="text-amber-300">Sign:</span> R = rB; h = H(R || A || m)</div>
+              <div class="pl-5">S = (r + h&middot;a) mod &#8467; &nbsp;&rarr; sig (R, S)</div>
+              <div><span class="text-sky-300">Vrfy:</span> check S&middot;B == R + h&middot;A <span class="text-slate-400">(no inversion!)</span></div>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              <strong class="text-emerald-300">Combat wins:</strong> Zero runtime RNG required (no PS3 failure possible), linear algebra enables batch verification &amp; multi-signatures, and twisted Edwards coordinates use a <strong class="text-slate-200">complete addition formula</strong> with zero branching between doubling and addition.
+            </p>
+          </div>
+        </div>
+
+        <!-- INVALID CURVE + CURVE25519 + PC CHECKS -->
+        <h2 class="text-xl font-bold text-slate-100">3. Why Curve25519 &amp; Receiver Validation Seal the Breach</h2>
+        <div class="rounded-xl bg-[#0c1322] border border-slate-800 p-5 space-y-3 text-sm text-slate-300 leading-relaxed">
+          <p>
+            <strong class="text-rose-300">The Invalid Curve Blind Spot (SC Ch.12):</strong> On short Weierstrass curves <code class="font-mono text-slate-100">y&sup2; = x&sup3; + ax + b</code>, the addition slope <code class="font-mono text-slate-100">&lambda; = (y&#8322;&minus;y&#8321;)/(x&#8322;&minus;x&#8321;)</code> and doubling slope <code class="font-mono text-slate-100">&lambda; = (3x&sup2;+a)/(2y)</code> <strong class="text-amber-300">never use <em>b</em></strong>. If Bob runs static ECDH without checking <code class="font-mono text-emerald-300">y&sup2; &equiv; x&sup3; + ax + b (mod p)</code>, Alice sends a point <code class="font-mono text-rose-300">P<sub>i</sub></code> lying on a weak curve <code class="font-mono text-rose-300">E<sub>a,b'</sub></code> with tiny prime order <code class="font-mono">m<sub>i</sub></code>. Bob's reply <code class="font-mono">d<sub>B</sub>P<sub>i</sub></code> lives inside that tiny subgroup, letting Alice brute-force <code class="font-mono">d<sub>B</sub> mod m<sub>i</sub></code> in <code class="font-mono">m<sub>i</sub></code> steps and assemble full <code class="font-mono">d<sub>B</sub></code> via the Chinese Remainder Theorem!
+          </p>
+          <p>
+            <strong class="text-emerald-300">How Curve25519 &amp; PC &sect;16.1.2 Close Every Door:</strong> Ferguson &amp; Schneier (PC &sect;16.1.2) insist that receivers validate DH elements (non-identity, exact subgroup order <em>q</em>) and propose <strong class="text-purple-300">wooping</strong> (shadowing large-integer arithmetic modulo a secret 64-bit random prime <em>t</em> to catch hardware/library faults before leaking keys). Bernstein's <strong class="text-emerald-300">Curve25519</strong> goes further: (1) its constant <code class="font-mono text-amber-300">A = 486662</code> is rigidly minimal (unlike NIST P-256's unexplained SHA-1 seed <code class="font-mono text-slate-400">c49d3608...</code>), (2) the x-only <strong class="text-sky-300">Montgomery ladder</strong> uses branchless constant-time swaps (defeating timing/power side channels), (3) every 32-byte input maps either onto Curve25519 (order <code class="font-mono">8&ell;</code>) or its <strong class="text-emerald-300">quadratic twist</strong> (order <code class="font-mono">4&ell;'</code>, also ~253-bit prime!), and (4) clamping clears the lowest 3 bits of the scalar so small cofactor-8 torsion points collapse cleanly to zero.
+          </p>
+        </div>
+
+        <!-- CROSS-SOURCE SYNTHESIS MATRIX -->
+        <div class="space-y-2">
+          <h2 class="text-xl font-bold text-slate-100">4. Cross-Source Combat Matrix</h2>
+          <div class="overflow-x-auto rounded-xl border border-slate-800">
+            <table class="cryptex-table">
+              <thead>
+                <tr>
+                  <th>Dimension<span>Security Property</span></th>
+                  <th>NIST P-256 + ECDSA<span>SC Ch.12 &middot; KL &sect;13.5.3</span></th>
+                  <th>Curve25519 / Ed25519<span>SC Ch.12 &middot; KL &sect;13.5.2</span></th>
+                  <th>Implementation &amp; Fault Guard<span>PC &sect;16.1.1&ndash;16.1.2</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="font-semibold text-amber-300">Curve &amp; Origin</td>
+                  <td><code class="font-mono">y&sup2;=x&sup3;&minus;3x+b</code>; <code class="font-mono">b</code> derived from unexplained NSA SHA-1 seed.</td>
+                  <td><code class="font-mono">y&sup2;=x&sup3;+486662x&sup2;+x</code> mod <code class="font-mono">2^255&minus;19</code>; minimal rigid constant.</td>
+                  <td>Avoid custom bignum engines; validate library edge cases rigorously.</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold text-rose-300">Nonce &amp; Proof</td>
+                  <td>Random <code class="font-mono">k</code>; single reuse leaks <code class="font-mono">d</code> (PS3 2010). No full ROM proof for <code class="font-mono">F(R)</code>.</td>
+                  <td>Deterministic <code class="font-mono">r=H(prefix||m)</code>; Schnorr Fiat&ndash;Shamir ROM proof.</td>
+                  <td>Use RFC 6979 if stuck on ECDSA; never trust untested hardware RNGs alone.</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold text-sky-300">Point Validation</td>
+                  <td>Mandatory! Must check <code class="font-mono">y&sup2;&equiv;x&sup3;+ax+b</code> or suffer TLS-ECDH invalid-curve CRT attack.</td>
+                  <td>X25519 x-only ladder is twist-secure; scalar clamping kills cofactor-8 torsion.</td>
+                  <td>Receiver must reject identity (<code class="font-mono">1</code> / <code class="font-mono">&Oslash;</code>) and verify prime subgroup order <code class="font-mono">q</code>.</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold text-purple-300">Side-Channels &amp; Faults</td>
+                  <td>Separate doubling vs. addition formulas risk timing/power leakage.</td>
+                  <td>Unified/complete Edwards law + branchless CSWAP Montgomery ladder.</td>
+                  <td><strong>Wooping:</strong> shadow ops mod secret 64-bit prime <code class="font-mono">t</code> to catch Bellcore-style faults.</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold text-emerald-300">Speed &amp; Footprint</td>
+                  <td>~150&times; faster signing than RSA-4096; 64-byte sigs vs 512-byte RSA-4096 (SC Listing 12-2).</td>
+                  <td>Even faster in pure software via <code class="font-mono">2^255&minus;19</code> carryless reduction; 32B keys / 64B sigs.</td>
+                  <td>Use ECIES (ephemeral ECDH + KDF + AEAD) when encrypting arbitrary payloads.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. CRYPTEX PLAYGROUND (10 MIN) -->
+      <section id="sec-cryptex" class="space-y-5 scroll-mt-24">
+        <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <span class="px-2.5 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/60">10m &middot; Cryptex Playground</span>
+          <span class="text-slate-400">Live Modular Arithmetic Exploit &amp; Defense Simulators</span>
+        </div>
+
+        <h2 class="text-xl font-bold text-slate-100">Cryptex Debugger: Break ECDSA &amp; Naive ECDH Live</h2>
+
+        <!-- TAB SWITCHER -->
+        <div class="flex flex-wrap gap-2">
+          <button id="tab-ps3" type="button" class="cryptex-btn px-4 py-2 rounded-lg text-xs font-mono font-bold bg-rose-950/90 text-rose-200 border border-rose-500">
+            &#9876; Attack 1: PS3 Nonce-Reuse Extractor
+          </button>
+          <button id="tab-inv" type="button" class="cryptex-btn px-4 py-2 rounded-lg text-xs font-mono font-bold bg-[#0c1322] text-slate-300 border border-slate-700">
+            &#9760; Attack 2: Invalid-Curve CRT Harvester
+          </button>
+        </div>
+
+        <!-- PANEL 1: PS3 NONCE-REUSE EXTRACTOR -->
+        <div id="panel-ps3" class="cryptex-stage p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <div class="text-sm font-bold text-slate-100">Sony PS3 ECDSA Nonce-Reuse Key Extractor</div>
+              <div class="text-xs font-mono text-slate-400">Curve: y&sup2; &equiv; x&sup3; + 2x + 14 (mod 97) &middot; Prime order n = 101 &middot; G = (3, 12)</div>
+            </div>
+            <button id="ps3-mode-btn" type="button" class="cryptex-btn px-3 py-1.5 rounded-lg text-xs font-mono font-bold bg-rose-950 text-rose-300 border border-rose-500/80">
+              Mode: VULNERABLE (Reused k)
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+            <label class="bg-[#090e1a] border border-slate-800 rounded-lg p-3 space-y-1.5">
+              <div class="flex justify-between"><span class="text-amber-300">Secret Key d</span><span id="ps3-d-val" class="text-slate-100 font-bold">42</span></div>
+              <input id="ps3-d" type="range" min="2" max="99" value="42" class="w-full accent-amber-400" />
+            </label>
+            <label class="bg-[#090e1a] border border-slate-800 rounded-lg p-3 space-y-1.5">
+              <div class="flex justify-between"><span class="text-sky-300">Msg 1 Hash z&#8321;</span><span id="ps3-z1-val" class="text-slate-100 font-bold">31</span></div>
+              <input id="ps3-z1" type="range" min="1" max="99" value="31" class="w-full accent-sky-400" />
+            </label>
+            <label class="bg-[#090e1a] border border-slate-800 rounded-lg p-3 space-y-1.5">
+              <div class="flex justify-between"><span class="text-purple-300">Msg 2 Hash z&#8322;</span><span id="ps3-z2-val" class="text-slate-100 font-bold">77</span></div>
+              <input id="ps3-z2" type="range" min="1" max="99" value="77" class="w-full accent-purple-400" />
+            </label>
+          </div>
+
+          <!-- LIVE SVG CIRCUIT FOR PS3 EXTRACTOR -->
+          <div class="overflow-x-auto">
+            <svg id="ps3-svg" viewBox="0 0 720 220" class="w-full min-w-[580px] h-auto" role="img" aria-label="Live ECDSA nonce reuse key recovery telemetry">
+              <rect x="10" y="14" width="215" height="84" rx="10" fill="#0c2342" stroke="#60a5fa" stroke-width="1.5" />
+              <text x="24" y="38" fill="#93c5fd" font-size="12" font-weight="700" font-family="ui-monospace, monospace">SIGNATURE 1 (m&#8321;)</text>
+              <text id="svg-s1-k" x="24" y="59" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">k&#8321; = 17, R&#8321; = (r, y)</text>
+              <text id="svg-s1-rs" x="24" y="81" fill="#f1f5f9" font-size="13" font-weight="700" font-family="ui-monospace, monospace">(r&#8321;, s&#8321;) = (--, --)</text>
+
+              <rect x="10" y="118" width="215" height="84" rx="10" fill="#240b3b" stroke="#c084fc" stroke-width="1.5" />
+              <text x="24" y="142" fill="#d8b4fe" font-size="12" font-weight="700" font-family="ui-monospace, monospace">SIGNATURE 2 (m&#8322;)</text>
+              <text id="svg-s2-k" x="24" y="163" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">k&#8322; = 17, R&#8322; = (r, y)</text>
+              <text id="svg-s2-rs" x="24" y="185" fill="#f1f5f9" font-size="13" font-weight="700" font-family="ui-monospace, monospace">(r&#8322;, s&#8322;) = (--, --)</text>
+
+              <line x1="225" y1="56" x2="275" y2="108" stroke="#fbbf24" stroke-width="1.75" stroke-dasharray="4,3" />
+              <line x1="225" y1="160" x2="275" y2="108" stroke="#fbbf24" stroke-width="1.75" stroke-dasharray="4,3" />
+
+              <rect id="svg-ps3-box" x="275" y="26" width="435" height="168" rx="12" fill="#2f090c" stroke="#f87171" stroke-width="2" />
+              <text id="svg-ps3-head" x="295" y="54" fill="#fca5a5" font-size="13" font-weight="700" font-family="ui-monospace, monospace">ALERT: r&#8321; == r&#8322; COLLISION DETECTED!</text>
+              <text id="svg-ps3-step1" x="295" y="84" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace">1. k = (z&#8321; &minus; z&#8322;)&middot;(s&#8321; &minus; s&#8322;)&#8315;&#185; mod 101 = --</text>
+              <text id="svg-ps3-step2" x="295" y="112" fill="#e2e8f0" font-size="12" font-family="ui-monospace, monospace">2. d = (k&middot;s&#8321; &minus; z&#8321;)&middot;r&#8315;&#185; mod 101 = --</text>
+              <text id="svg-ps3-step3" x="295" y="142" fill="#fbbf24" font-size="13" font-weight="700" font-family="ui-monospace, monospace">EXTRACTED PRIVATE KEY d = -- (EXACT MATCH!)</text>
+              <text id="svg-ps3-note" x="295" y="172" fill="#94a3b8" font-size="12" font-family="ui-monospace, monospace">Verify: d&middot;G == Public Key Q</text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- PANEL 2: INVALID-CURVE CRT HARVESTER -->
+        <div id="panel-inv" class="cryptex-stage p-5 space-y-4 hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <div class="text-sm font-bold text-slate-100">Invalid-Curve ECDH Attack &amp; X25519 Shield</div>
+              <div class="text-xs font-mono text-slate-400">Target Curve: y&sup2; &equiv; x&sup3; + 2x + 3 (mod 101) &middot; Bob's Static Secret d<sub>B</sub> &isin; [1, 104]</div>
+            </div>
+            <button id="inv-def-btn" type="button" class="cryptex-btn px-3 py-1.5 rounded-lg text-xs font-mono font-bold bg-rose-950 text-rose-300 border border-rose-500/80">
+              Defense: OFF (Naive Weierstrass)
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono items-center">
+            <label class="bg-[#090e1a] border border-slate-800 rounded-lg p-3 space-y-1.5">
+              <div class="flex justify-between"><span class="text-amber-300">Bob's Static Secret d<sub>B</sub></span><span id="inv-db-val" class="text-slate-100 font-bold">79</span></div>
+              <input id="inv-db" type="range" min="1" max="104" value="79" class="w-full accent-amber-400" />
+            </label>
+            <div class="flex flex-wrap gap-2">
+              <button data-ord="3" type="button" class="inv-probe cryptex-btn px-3 py-2 rounded-lg bg-[#090e1a] border border-sky-700/70 text-sky-300 font-semibold">Probe b'=2 (ord 3)</button>
+              <button data-ord="5" type="button" class="inv-probe cryptex-btn px-3 py-2 rounded-lg bg-[#090e1a] border border-purple-700/70 text-purple-300 font-semibold">Probe b'=4 (ord 5)</button>
+              <button data-ord="7" type="button" class="inv-probe cryptex-btn px-3 py-2 rounded-lg bg-[#090e1a] border border-amber-700/70 text-amber-300 font-semibold">Probe b'=12 (ord 7)</button>
+              <button id="inv-reset" type="button" class="cryptex-btn px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-300">Reset</button>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-[#090e1a] border border-slate-800 p-4 font-mono text-xs space-y-2.5">
+            <div id="inv-status" class="text-rose-300 font-bold">Click all 3 impostor probes above to leak d<sub>B</sub> mod 3, mod 5, and mod 7!</div>
+            <div id="inv-log" class="space-y-1 text-slate-300"></div>
+            <div id="inv-crt" class="pt-2 border-t border-slate-800 text-amber-300 font-bold">CRT Harvest Progress: 0 / 3 residues collected (mod 1 of 105)</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. RED/BLUE PYTHON HACKER LAB (15 MIN) -->
+      <section id="sec-lab" class="space-y-4 scroll-mt-24">
+        <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <span class="px-2.5 py-0.5 rounded bg-purple-950/80 text-purple-300 border border-purple-700/60">15m &middot; Red/Blue Python Hacker Lab</span>
+          <span class="text-slate-400">Pure Python 3 Stdlib &middot; Zero Dependencies</span>
+        </div>
+
+        <h2 class="text-xl font-bold text-slate-100">Hands-On Lab: secp256k1 Nonce Crack, CRT Harvest &amp; RFC 7748 X25519</h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Run the full script to (1) extract a real 256-bit <code class="font-mono text-rose-300">secp256k1</code> private key from two firmware signatures sharing <code class="font-mono">k = 4</code>, (2) harvest a static ECDH secret via 4 invalid-curve CRT probes and watch curve validation block it, and (3) execute a pure-Python constant-time <code class="font-mono text-emerald-300">X25519</code> Montgomery ladder verified bit-for-bit against the official <strong class="text-slate-100">RFC 7748 &sect;6.1 test vector</strong>.
+        </p>
+
+        <div class="rounded-xl bg-[#090e1a] border border-slate-700/80 overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-[#0f172a] border-b border-slate-800 text-xs font-mono">
+            <span class="text-slate-300">day-23-a3-curve25519-eddsa-ecdsa-nonce-reuse-invalid-curve.py</span>
+            <div class="flex items-center gap-2">
+              <button id="copy-lab-btn" type="button" class="cryptex-btn px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700">Copy Excerpt</button>
+              <a href="https://github.com/khoa-nd/blog/blob/main/books/cryptography-all-in-one/labs/day-23-a3-curve25519-eddsa-ecdsa-nonce-reuse-invalid-curve.py" target="_blank" rel="noopener" class="cryptex-btn px-2.5 py-1 rounded bg-emerald-950/90 hover:bg-emerald-900 text-emerald-300 border border-emerald-700/70">View Full Script on GitHub &rarr;</a>
+            </div>
+          </div>
+          <pre id="lab-code" class="p-4 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed"><code>def recover_privkey_from_reused_nonce(sig1, z1, sig2, z2, n=N_SECP):
+    r1, s1 = sig1; r2, s2 = sig2
+    assert r1 == r2, "Nonce was not reused!"
+    k = ((z1 - z2) * pow(s1 - s2, -1, n)) % n
+    d = ((s1 * k - z1) * pow(r1, -1, n)) % n
+    return k, d
+
+def x25519(scalar_bytes: bytes, u_bytes: bytes) -> bytes:
+    """RFC 7748 §5 constant-time x-only Montgomery ladder (mod 2^255 - 19)."""
+    k = clamp_scalar(scalar_bytes)  # k[0] &= 248 (kills cofactor-8 torsion)
+    u = int.from_bytes(u_bytes, "little") & ((1 << 255) - 1)
+    x_1, x_2, z_2, x_3, z_3, swap = u, 1, 0, u, 1, 0
+    for t in range(254, -1, -1):
+        k_t = (k >> t) & 1; swap ^= k_t
+        x_2, x_3 = cswap(swap, x_2, x_3); z_2, z_3 = cswap(swap, z_2, z_3)
+        swap = k_t
+        A = (x_2 + z_2) % P_25519; AA = (A * A) % P_25519
+        B = (x_2 - z_2) % P_25519; BB = (B * B) % P_25519
+        E = (AA - BB) % P_25519
+        C = (x_3 + z_3) % P_25519; D = (x_3 - z_3) % P_25519
+        DA = (D * A) % P_25519; CB = (C * B) % P_25519
+        x_3 = pow(DA + CB, 2, P_25519); z_3 = (x_1 * pow(DA - CB, 2, P_25519)) % P_25519
+        x_2 = (AA * BB) % P_25519; z_2 = (E * (AA + 121665 * E)) % P_25519
+    x_2, x_3 = cswap(swap, x_2, x_3); z_2, z_3 = cswap(swap, z_2, z_3)
+    return ((x_2 * pow(z_2, P_25519 - 2, P_25519)) % P_25519).to_bytes(32, "little")</code></pre>
+        </div>
+      </section>
+
+      <!-- 5. KEEPER'S 3-SEAL CHECK & BEYOND THE SEAL -->
+      <section id="sec-seal" class="space-y-6 scroll-mt-24">
+        <h2 class="text-xl font-bold text-slate-100">Keeper's 3-Seal Reconstruct Check</h2>
+        <div class="space-y-3">
+          <details class="rounded-xl bg-[#0c1322] border border-slate-800 p-4">
+            <summary class="flex items-center justify-between text-sm font-semibold text-amber-300">
+              <span>Seal I &middot; Why can an attacker immediately spot ECDSA nonce reuse on a public blockchain?</span>
+              <span class="text-xs font-mono text-slate-400">[Reveal]</span>
+            </summary>
+            <p class="mt-3 text-xs text-slate-300 leading-relaxed border-t border-slate-800 pt-3">
+              Because <code class="font-mono text-emerald-300">r = (k&middot;G)<sub>x</sub> mod n</code> depends <em>only</em> on the nonce <code class="font-mono">k</code> and public generator <code class="font-mono">G</code>. Two signatures with identical <code class="font-mono">r</code> under the same key prove <code class="font-mono">k&#8321; = &plusmn;k&#8322;</code>, immediately yielding <code class="font-mono">k = (z&#8321;&minus;z&#8322;)(s&#8321;&minus;s&#8322;)&#8315;&#185;</code> and <code class="font-mono">d = (ks&#8321;&minus;z&#8321;)r&#8315;&#185; mod n</code>.
+            </p>
+          </details>
+
+          <details class="rounded-xl bg-[#0c1322] border border-slate-800 p-4">
+            <summary class="flex items-center justify-between text-sm font-semibold text-rose-300">
+              <span>Seal II &middot; Why does an invalid-curve attack work on unvalidated Weierstrass ECDH, yet fail against X25519?</span>
+              <span class="text-xs font-mono text-slate-400">[Reveal]</span>
+            </summary>
+            <p class="mt-3 text-xs text-slate-300 leading-relaxed border-t border-slate-800 pt-3">
+              Short Weierstrass point addition ignores <code class="font-mono">b</code>, so an attacker can inject small-order points from weak curves <code class="font-mono">E<sub>a,b'</sub></code> and recover <code class="font-mono">d<sub>B</sub></code> via CRT. X25519 operates purely on x-coordinates in a Montgomery ladder; any 32-byte input lands either on Curve25519 or its quadratic twist, both of which have ~253-bit prime subgroups, while scalar clamping clears the bottom 3 bits to wipe out small cofactor-8 torsion.
+            </p>
+          </details>
+
+          <details class="rounded-xl bg-[#0c1322] border border-slate-800 p-4">
+            <summary class="flex items-center justify-between text-sm font-semibold text-emerald-300">
+              <span>Seal III &middot; What formal proof advantage does Schnorr / EdDSA hold over ECDSA (KL &sect;13.5)?</span>
+              <span class="text-xs font-mono text-slate-400">[Reveal]</span>
+            </summary>
+            <p class="mt-3 text-xs text-slate-300 leading-relaxed border-t border-slate-800 pt-3">
+              Schnorr/EdDSA applies the Fiat&ndash;Shamir transform directly to the Schnorr identification protocol by hashing <code class="font-mono">H(R || A || m)</code>, giving a clean EUF-CMA reduction to ECDLP in the Random Oracle Model. ECDSA instead collapses the commitment via <code class="font-mono">F((x,y)) = x mod n</code>, which cannot be modeled as a random oracle, leaving ECDSA without a full standard-model or ROM proof.
+            </p>
+          </details>
+        </div>
+
+        <!-- BEYOND THE SEAL 3-CARD GRID -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+          <a href="day-22-a3-elliptic-curves-group-law-ecdlp.html" class="block rounded-xl bg-[#0c1322] hover:bg-[#111b30] border border-slate-800 hover:border-amber-500/60 p-4 transition">
+            <div class="text-xs font-mono text-amber-300 mb-1">&larr; Prerequisite &middot; Day 22</div>
+            <div class="text-sm font-bold text-slate-100">Elliptic Curve Group Law</div>
+            <p class="text-xs text-slate-400 mt-1">Revisit chord-and-tangent slopes and why ECDLP resists index calculus.</p>
+          </a>
+
+          <div class="rounded-xl bg-[#0c1322] border border-slate-800 p-4">
+            <div class="text-xs font-mono text-sky-300 mb-1">Next Scroll &middot; Day 24 &rarr;</div>
+            <div class="text-sm font-bold text-slate-100">Cryptographic Protocols</div>
+            <p class="text-xs text-slate-400 mt-1">Protocol state machines, replay defenses, timeouts &amp; role-confusion traps.</p>
+          </div>
+
+          <div class="rounded-xl bg-[#0c1322] border border-slate-800 p-4">
+            <div class="text-xs font-mono text-emerald-300 mb-1">Arc IV Bridge &rarr;</div>
+            <div class="text-sm font-bold text-slate-100">TLS 1.3 &amp; Signal X3DH</div>
+            <p class="text-xs text-slate-400 mt-1">See X25519 &amp; Ed25519 power real-world forward secrecy and double ratchets.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- STICKY RIGHT TOC ("ON THIS SCROLL") -->
+    <aside class="lg:col-span-3 hidden lg:block sticky top-20 space-y-4">
+      <div class="rounded-xl bg-[#0c1322]/90 border border-slate-800 p-4 space-y-2">
+        <div class="text-xs font-mono font-bold uppercase tracking-wider text-slate-400 mb-2">On This Scroll</div>
+        <nav class="space-y-1">
+          <a href="#sec-hook" class="toc-link active">1. PS3 Nonce Apocalypse (10m)</a>
+          <a href="#sec-arch" class="toc-link">2. Architecture &amp; Matrix (25m)</a>
+          <a href="#sec-cryptex" class="toc-link">3. Cryptex Playground (10m)</a>
+          <a href="#sec-lab" class="toc-link">4. Python Hacker Lab (15m)</a>
+          <a href="#sec-seal" class="toc-link">5. Keeper's 3-Seal Check</a>
+        </nav>
+      </div>
+      <div class="rounded-xl bg-[#090e1a] border border-slate-800 p-4 text-xs font-mono space-y-1.5 text-slate-400">
+        <div class="text-emerald-300 font-bold">Study Telemetry</div>
+        <div>Day: <span class="text-slate-200">23 / 56</span></div>
+        <div>Arc: <span class="text-purple-300">III &middot; Asymmetric</span></div>
+        <div>Lab: <span class="text-emerald-300">Verified Stdlib Py3</span></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- VANILLA JS: CRYPTEX PLAYGROUND + SCROLL SPY + COPY -->
+  <script>
+    (function () {
+      const mod = (a, m) => ((a % m) + m) % m;
+      function modInv(a, m) {
+        let t = 0, newT = 1, r = m, newR = mod(a, m);
+        while (newR !== 0) {
+          const q = Math.floor(r / newR);
+          [t, newT] = [newT, t - q * newT];
+          [r, newR] = [newR, r - q * newR];
+        }
+        return r === 1 ? mod(t, m) : null;
+      }
+      function ecAdd(P, Q, a, p) {
+        if (!P) return Q;
+        if (!Q) return P;
+        const [x1, y1] = P, [x2, y2] = Q;
+        if (x1 === x2 && mod(y1 + y2, p) === 0) return null;
+        let lam;
+        if (x1 === x2 && y1 === y2) {
+          const inv = modInv(2 * y1, p);
+          if (inv === null) return null;
+          lam = mod((3 * x1 * x1 + a) * inv, p);
+        } else {
+          const inv = modInv(x2 - x1, p);
+          if (inv === null) return null;
+          lam = mod((y2 - y1) * inv, p);
+        }
+        const x3 = mod(lam * lam - x1 - x2, p);
+        const y3 = mod(lam * (x1 - x3) - y1, p);
+        return [x3, y3];
+      }
+      function ecMul(k, P, a, p) {
+        let res = null, add = P, n = k;
+        while (n > 0) {
+          if (n & 1) res = ecAdd(res, add, a, p);
+          add = ecAdd(add, add, a, p);
+          n >>= 1;
+        }
+        return res;
+      }
+
+      // ---- TAB SWITCHER ----
+      const tabPs3 = document.getElementById("tab-ps3");
+      const tabInv = document.getElementById("tab-inv");
+      const panelPs3 = document.getElementById("panel-ps3");
+      const panelInv = document.getElementById("panel-inv");
+      function setTab(which) {
+        const isPs3 = which === "ps3";
+        panelPs3.classList.toggle("hidden", !isPs3);
+        panelInv.classList.toggle("hidden", isPs3);
+        tabPs3.className = "cryptex-btn px-4 py-2 rounded-lg text-xs font-mono font-bold border " +
+          (isPs3 ? "bg-rose-950/90 text-rose-200 border-rose-500" : "bg-[#0c1322] text-slate-300 border-slate-700");
+        tabInv.className = "cryptex-btn px-4 py-2 rounded-lg text-xs font-mono font-bold border " +
+          (!isPs3 ? "bg-amber-950/90 text-amber-200 border-amber-500" : "bg-[#0c1322] text-slate-300 border-slate-700");
+      }
+      tabPs3.addEventListener("click", () => setTab("ps3"));
+      tabInv.addEventListener("click", () => setTab("inv"));
+
+      // ---- SIMULATOR 1: PS3 ECDSA NONCE-REUSE EXTRACTOR ----
+      // Curve: y^2 = x^3 + 2x + 14 (mod 97), prime order n = 101, G = (3, 12)
+      const P_E = 97, A_E = 2, N_E = 101, G_E = [3, 12];
+      let ps3Vulnerable = true;
+      const dEl = document.getElementById("ps3-d");
+      const z1El = document.getElementById("ps3-z1");
+      const z2El = document.getElementById("ps3-z2");
+      const modeBtn = document.getElementById("ps3-mode-btn");
+
+      function updatePs3() {
+        const d = parseInt(dEl.value, 10);
+        const z1 = parseInt(z1El.value, 10);
+        let z2 = parseInt(z2El.value, 10);
+        if (z2 === z1) z2 = (z2 % 99) + 1;
+        document.getElementById("ps3-d-val").textContent = d;
+        document.getElementById("ps3-z1-val").textContent = z1;
+        document.getElementById("ps3-z2-val").textContent = z2;
+
+        const k1 = ps3Vulnerable ? 17 : (mod(d * 13 + z1 * 7, 98) + 2);
+        let k2 = ps3Vulnerable ? 17 : (mod(d * 13 + z2 * 7, 98) + 2);
+        if (!ps3Vulnerable && k2 === k1) k2 = (k2 % 98) + 2;
+
+        const R1 = ecMul(k1, G_E, A_E, P_E);
+        const R2 = ecMul(k2, G_E, A_E, P_E);
+        const r1 = mod(R1[0], N_E), r2 = mod(R2[0], N_E);
+        const s1 = mod(modInv(k1, N_E) * (z1 + r1 * d), N_E);
+        const s2 = mod(modInv(k2, N_E) * (z2 + r2 * d), N_E);
+        const Q = ecMul(d, G_E, A_E, P_E);
+
+        document.getElementById("svg-s1-k").textContent = `k\u2081 = ${k1}, R\u2081 = (${R1[0]}, ${R1[1]})`;
+        document.getElementById("svg-s1-rs").textContent = `(r\u2081, s\u2081) = (${r1}, ${s1})`;
+        document.getElementById("svg-s2-k").textContent = `k\u2082 = ${k2}, R\u2082 = (${R2[0]}, ${R2[1]})`;
+        document.getElementById("svg-s2-rs").textContent = `(r\u2082, s\u2082) = (${r2}, ${s2})`;
+
+        const box = document.getElementById("svg-ps3-box");
+        const head = document.getElementById("svg-ps3-head");
+        const st1 = document.getElementById("svg-ps3-step1");
+        const st2 = document.getElementById("svg-ps3-step2");
+        const st3 = document.getElementById("svg-ps3-step3");
+        const note = document.getElementById("svg-ps3-note");
+
+        if (ps3Vulnerable && r1 === r2 && s1 !== s2) {
+          const kRec = mod((z1 - z2) * modInv(s1 - s2, N_E), N_E);
+          const dRec = mod((kRec * s1 - z1) * modInv(r1, N_E), N_E);
+          box.setAttribute("fill", "#2f090c");
+          box.setAttribute("stroke", "#f87171");
+          head.setAttribute("fill", "#fca5a5");
+          head.textContent = `ALERT: r\u2081 == r\u2082 == ${r1} COLLISION DETECTED!`;
+          st1.textContent = `1. k = (${z1} - ${z2}) \u00b7 (${s1} - ${s2})\u207b\u00b9 mod 101 = ${kRec}`;
+          st2.textContent = `2. d = (${kRec}\u00b7${s1} - ${z1}) \u00b7 ${r1}\u207b\u00b9 mod 101 = ${dRec}`;
+          st3.setAttribute("fill", "#fbbf24");
+          st3.textContent = `EXTRACTED PRIVATE KEY d = ${dRec} (EXACT MATCH!)`;
+          note.textContent = `Verified: ${dRec}\u00b7G = (${Q[0]}, ${Q[1]}) == Victim Public Key Q`;
+        } else {
+          box.setAttribute("fill", "#052e1c");
+          box.setAttribute("stroke", "#34d399");
+          head.setAttribute("fill", "#6ee7b7");
+          head.textContent = `SAFE: DISTINCT NONCES (r\u2081 = ${r1} \u2260 r\u2082 = ${r2})`;
+          st1.textContent = `1. Deterministic k\u2081 = H(priv||m\u2081) \u2260 k\u2082 = H(priv||m\u2082)`;
+          st2.textContent = `2. 2 equations, 3 unknowns (k\u2081, k\u2082, d) \u2192 underdetermined`;
+          st3.setAttribute("fill", "#34d399");
+          st3.textContent = `PRIVATE KEY d REMAINS SEALED (ECDLP INTACT)`;
+          note.textContent = `EdDSA & RFC 6979 eliminate PRNG nonce reuse permanently.`;
+        }
+      }
+
+      modeBtn.addEventListener("click", () => {
+        ps3Vulnerable = !ps3Vulnerable;
+        modeBtn.textContent = ps3Vulnerable ? "Mode: VULNERABLE (Reused k)" : "Mode: HARDENED (Deterministic k)";
+        modeBtn.className = "cryptex-btn px-3 py-1.5 rounded-lg text-xs font-mono font-bold border " +
+          (ps3Vulnerable ? "bg-rose-950 text-rose-300 border-rose-500/80" : "bg-emerald-950 text-emerald-300 border-emerald-500/80");
+        updatePs3();
+      });
+      [dEl, z1El, z2El].forEach((el) => el.addEventListener("input", updatePs3));
+      updatePs3();
+
+      // ---- SIMULATOR 2: INVALID-CURVE CRT HARVESTER ----
+      // Target curve: y^2 = x^3 + 2x + 3 (mod 101); Impostors with same a=2:
+      const P_I = 101, A_I = 2, B_I = 3;
+      const IMPOSTORS = {
+        3: { b: 2, pt: [26, 37] },
+        5: { b: 4, pt: [57, 28] },
+        7: { b: 12, pt: [69, 45] }
+      };
+      let invDefended = false;
+      let harvested = {};
+      const dbEl = document.getElementById("inv-db");
+      const invDefBtn = document.getElementById("inv-def-btn");
+      const invStatus = document.getElementById("inv-status");
+      const invLog = document.getElementById("inv-log");
+      const invCrt = document.getElementById("inv-crt");
+
+      function renderInv() {
+        const dB = parseInt(dbEl.value, 10);
+        document.getElementById("inv-db-val").textContent = dB;
+        const keys = Object.keys(harvested).map(Number).sort((a, b) => a - b);
+        invLog.innerHTML = "";
+        if (keys.length === 0) {
+          invCrt.textContent = "CRT Harvest Progress: 0 / 3 residues collected (mod 1 of 105)";
+          return;
+        }
+        let M = 1, acc = 0;
+        keys.forEach((m) => { M *= m; });
+        keys.forEach((m) => {
+          const { b, pt, res, shared } = harvested[m];
+          const Mi = M / m;
+          acc = mod(acc + res * Mi * modInv(Mi, m), M);
+          const row = document.createElement("div");
+          const sTxt = shared ? `(${shared[0]}, ${shared[1]})` : "\u221e";
+          row.innerHTML = `<span class="text-sky-300">[ord ${m}]</span> Impostor b'=${b}, P=(${pt[0]},${pt[1]}) &rarr; Bob returned ${sTxt} &rArr; <span class="text-rose-300 font-bold">d_B &equiv; ${res} (mod ${m})</span>`;
+          invLog.appendChild(row);
+        });
+        if (keys.length === 3) {
+          invStatus.className = "text-rose-300 font-bold";
+          invStatus.textContent = `FULL STATIC KEY EXTRACTED! CRT(mod 105) = ${acc} (matches Bob's secret ${dB})`;
+          invCrt.textContent = `CRT Harvest COMPLETE: d_B = ${acc} mod 105 (exact match: ${acc === dB})`;
+        } else {
+          invCrt.textContent = `CRT Harvest Progress: ${keys.length} / 3 residues collected -> d_B \u2261 ${acc} (mod ${M})`;
+        }
+      }
+
+      document.querySelectorAll(".inv-probe").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const ord = parseInt(btn.dataset.ord, 10);
+          const dB = parseInt(dbEl.value, 10);
+          const { b, pt } = IMPOSTORS[ord];
+          if (invDefended) {
+            const lhs = mod(pt[1] * pt[1], P_I);
+            const rhs = mod(pt[0] ** 3 + A_I * pt[0] + B_I, P_I);
+            invStatus.className = "text-emerald-300 font-bold";
+            invStatus.textContent = `BLOCKED! Point (${pt[0]},${pt[1]}) failed curve check (${lhs} \u2260 ${rhs} mod 101). On X25519, twist order ~2^253 prevents small subgroups.`;
+            return;
+          }
+          const shared = ecMul(dB, pt, A_I, P_I);
+          let res = 0;
+          for (let c = 0; c < ord; c++) {
+            const cand = ecMul(c, pt, A_I, P_I);
+            if ((!cand && !shared) || (cand && shared && cand[0] === shared[0] && cand[1] === shared[1])) {
+              res = c; break;
+            }
+          }
+          harvested[ord] = { b, pt, res, shared };
+          invStatus.className = "text-amber-300 font-bold";
+          invStatus.textContent = `Naive oracle ignored b=${B_I}! Leaked residue d_B \u2261 ${res} (mod ${ord}) in ${ord} steps.`;
+          renderInv();
+        });
+      });
+
+      dbEl.addEventListener("input", () => { harvested = {}; renderInv(); });
+      document.getElementById("inv-reset").addEventListener("click", () => {
+        harvested = {};
+        invStatus.className = "text-rose-300 font-bold";
+        invStatus.textContent = "Harvest cleared. Click the impostor probes to attack Bob's static ECDH key.";
+        renderInv();
+      });
+      invDefBtn.addEventListener("click", () => {
+        invDefended = !invDefended;
+        harvested = {};
+        invDefBtn.textContent = invDefended ? "Defense: ON (Curve Check / X25519)" : "Defense: OFF (Naive Weierstrass)";
+        invDefBtn.className = "cryptex-btn px-3 py-1.5 rounded-lg text-xs font-mono font-bold border " +
+          (invDefended ? "bg-emerald-950 text-emerald-300 border-emerald-500/80" : "bg-rose-950 text-rose-300 border-rose-500/80");
+        invStatus.className = invDefended ? "text-emerald-300 font-bold" : "text-rose-300 font-bold";
+        invStatus.textContent = invDefended
+          ? "Defense armed! Try sending an impostor point to see validation / X25519 seal the breach."
+          : "Defense disabled. Bob's Weierstrass oracle now accepts points without checking b.";
+        renderInv();
+      });
+      renderInv();
+
+      // ---- COPY LAB EXCERPT ----
+      const copyBtn = document.getElementById("copy-lab-btn");
+      copyBtn.addEventListener("click", () => {
+        const text = document.getElementById("lab-code").innerText;
+        navigator.clipboard.writeText(text).then(() => {
+          copyBtn.textContent = "Copied!";
+          setTimeout(() => { copyBtn.textContent = "Copy Excerpt"; }, 1600);
+        });
+      });
+
+      // ---- SCROLL-SPY TOC ----
+      const sections = document.querySelectorAll("main section[id]");
+      const tocLinks = document.querySelectorAll(".toc-link");
+      const obs = new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            tocLinks.forEach((l) => l.classList.toggle("active", l.getAttribute("href") === "#" + e.target.id));
+          }
+        });
+      }, { rootMargin: "-20% 0px -68% 0px" });
+      sections.forEach((s) => obs.observe(s));
+    })();
+  </script>
+</body>
+</html>
